@@ -26,6 +26,11 @@ export class NotificationAttachmentDto {
   @IsString()
   @IsOptional()
   content?: string;
+
+  @ApiPropertyOptional({ description: 'Optional encoding (e.g. base64)' })
+  @IsString()
+  @IsOptional()
+  encoding?: string;
 }
 
 export class SendNotificationDto {

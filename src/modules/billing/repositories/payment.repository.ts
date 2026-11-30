@@ -49,4 +49,17 @@ export class PaymentRepository {
       order: { created_at: 'DESC' },
     });
   }
+
+  findInitiatedLinksForInvoices(invoiceIds: string[]): Promise<Payment[]> {
+    if (!invoiceIds.length) return Promise.resolve([]);
+    return this.repository
+      .createQueryBuilder('p')
+      .where('p.invoice_id IN (:...invoiceIds)', { invoiceIds })
+      .andWhere('p.status = :status', { status: Status.ACTIVE })
+      .andWhere('p.payment_status = :pStatus', {
+        pStatus: PaymentStatus.INITIATED,
+      })
+      .andWhere('p.razorpay_payment_link_id IS NOT NULL')
+      .getMany();
+  }
 }

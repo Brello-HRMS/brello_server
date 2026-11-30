@@ -24,20 +24,36 @@ export interface BillingOverviewResponse {
     next_renewal_date: Date | null;
     pending_plan_id: string | null;
     pending_billing_cycle: BillingCycle | null;
-    renewal_cta: 'Upgrade Plan' | 'Renew Subscription' | 'Pay Invoice' | null;
+    renewal_cta:
+      | 'Upgrade Plan'
+      | 'Renew Subscription'
+      | 'Pay Invoice'
+      | 'Choose Plan'
+      | null;
   };
-  // Set when the user has queued a downgrade or cycle-change for the next renewal.
-  // null otherwise. The dashboard uses this to render a "Downgrading to X on Y" banner.
   pending_change: {
     plan: { id: string; name: string; tier_rank: number } | null;
     billing_cycle: BillingCycle | null;
     direction: 'tier_downgrade' | 'cycle_change' | null;
     effective_on: Date | null;
   } | null;
+  pending_invoice: {
+    id: string;
+    invoice_number: string;
+    plan_name: string;
+    billing_cycle: BillingCycle;
+    total: number;
+    due_date: Date;
+    invoice_status: InvoiceStatus;
+  } | null;
   trial: {
     is_trial: boolean;
     days_remaining: number | null;
     banner_level: 7 | 3 | 1 | null;
+  };
+  expiry: {
+    days_remaining: number | null;
+    is_expiring_soon: boolean;
   };
   employee_billing: {
     active_employees: number;
@@ -73,12 +89,15 @@ export class BillingOverviewService {
   ) {}
 
   async build(organizationId: string): Promise<BillingOverviewResponse> {
-    const sub = await this.subRepo.findActiveByOrganization(organizationId);
-    const plan = sub ? await this.planRepo.findOneById(sub.plan_id) : null;
-    const pendingPlan = sub?.pending_plan_id
-      ? await this.planRepo.findOneById(sub.pending_plan_id)
+    const sub = await this.subRepo.findLatestByOrganization(organizationId);
+    const plan = sub
+      ? await this.planRepo.findOneById(sub.plan_id).catch(() => null)
       : null;
-    const headcount = await this.employeeCount.getActiveEmployeeCount(organizationId);
+    const pendingPlan = sub?.pending_plan_id
+      ? await this.planRepo.findOneById(sub.pending_plan_id).catch(() => null)
+      : null;
+    const headcount =
+      await this.employeeCount.getActiveEmployeeCount(organizationId);
     const openInvoice = await this.invoiceService.findCurrent(organizationId);
 
     const unitPrice = plan
@@ -89,12 +108,22 @@ export class BillingOverviewService {
     const subtotal = round2(headcount * unitPrice);
     const breakdown = this.gst.compute(subtotal);
 
-    const daysRemaining = sub && sub.is_trial && sub.end_date
-      ? daysUntil(sub.end_date)
-      : null;
-    const bannerLevel = pickBannerLevel(daysRemaining);
+    const endDaysRemaining =
+      sub &&
+      sub.sub_status !== SubscriptionStatus.CANCELLED &&
+      sub.end_date
+        ? daysUntil(sub.end_date)
+        : null;
 
-    const cta = pickRenewalCta(sub, openInvoice?.invoice_status ?? null);
+    const trialDaysRemaining =
+      sub && sub.is_trial && sub.end_date ? daysUntil(sub.end_date) : null;
+    const bannerLevel = pickBannerLevel(trialDaysRemaining);
+
+    const cta = pickRenewalCta(
+      sub,
+      openInvoice?.invoice_status ?? null,
+      endDaysRemaining,
+    );
 
     return {
       subscription: {
@@ -113,10 +142,26 @@ export class BillingOverviewService {
         renewal_cta: cta,
       },
       pending_change: this.buildPendingChange(sub, plan, pendingPlan),
+      pending_invoice: openInvoice
+        ? {
+            id: openInvoice.id,
+            invoice_number: openInvoice.invoice_number,
+            plan_name: openInvoice.plan_name_snapshot,
+            billing_cycle: openInvoice.billing_cycle,
+            total: Number(openInvoice.total),
+            due_date: openInvoice.due_date,
+            invoice_status: openInvoice.invoice_status,
+          }
+        : null,
       trial: {
         is_trial: sub?.is_trial ?? false,
-        days_remaining: daysRemaining,
+        days_remaining: trialDaysRemaining,
         banner_level: bannerLevel,
+      },
+      expiry: {
+        days_remaining: endDaysRemaining,
+        is_expiring_soon:
+          endDaysRemaining !== null && endDaysRemaining <= 3,
       },
       employee_billing: {
         active_employees: headcount,
@@ -137,11 +182,15 @@ export class BillingOverviewService {
     currentPlan: Plan | null,
     pendingPlan: Plan | null,
   ): BillingOverviewResponse['pending_change'] {
-    if (!sub) return null;
+    if (!sub || sub.sub_status === SubscriptionStatus.CANCELLED) return null;
     if (!sub.pending_plan_id && !sub.pending_billing_cycle) return null;
 
     let direction: 'tier_downgrade' | 'cycle_change' | null = null;
-    if (pendingPlan && currentPlan && pendingPlan.tier_rank !== currentPlan.tier_rank) {
+    if (
+      pendingPlan &&
+      currentPlan &&
+      pendingPlan.tier_rank !== currentPlan.tier_rank
+    ) {
       direction = 'tier_downgrade';
     } else if (
       sub.pending_billing_cycle &&
@@ -166,7 +215,11 @@ export class BillingOverviewService {
 
   private buildTimeline(
     sub: OrganizationSubscription | null,
-    invoice: { invoice_date: Date; due_date: Date; invoice_status: InvoiceStatus } | null,
+    invoice: {
+      invoice_date: Date;
+      due_date: Date;
+      invoice_status: InvoiceStatus;
+    } | null,
   ): BillingOverviewResponse['timeline'] {
     const trialStart = sub?.is_trial ? sub.start_date : null;
     const trialEnd = sub?.is_trial ? sub.end_date : null;
@@ -209,8 +262,16 @@ export class BillingOverviewService {
 function pickRenewalCta(
   sub: OrganizationSubscription | null,
   invoiceStatus: InvoiceStatus | null,
-): 'Upgrade Plan' | 'Renew Subscription' | 'Pay Invoice' | null {
-  if (!sub) return 'Upgrade Plan';
+  endDaysRemaining: number | null,
+):
+  | 'Upgrade Plan'
+  | 'Renew Subscription'
+  | 'Pay Invoice'
+  | 'Choose Plan'
+  | null {
+  if (!sub || sub.sub_status === SubscriptionStatus.CANCELLED) {
+    return 'Choose Plan';
+  }
   if (
     invoiceStatus === InvoiceStatus.PENDING ||
     invoiceStatus === InvoiceStatus.FAILED ||
@@ -225,6 +286,9 @@ function pickRenewalCta(
     return 'Renew Subscription';
   }
   if (sub.is_trial) return 'Upgrade Plan';
+  if (endDaysRemaining !== null && endDaysRemaining <= 3) {
+    return 'Renew Subscription';
+  }
   return null;
 }
 

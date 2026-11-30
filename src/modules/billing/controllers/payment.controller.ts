@@ -18,6 +18,7 @@ import { PaymentService } from '../services/payment.service';
 import {
   InitiatePaymentDto,
   VerifyPaymentDto,
+  VerifyPaymentLinkDto,
 } from '../dto/initiate-payment.dto';
 
 @Controller('billing/payments')
@@ -66,6 +67,24 @@ export class PaymentController {
       organizationId: user.organizationId,
       razorpay_order_id: dto.razorpay_order_id,
       razorpay_payment_id: dto.razorpay_payment_id,
+      razorpay_signature: dto.razorpay_signature,
+    });
+  }
+
+  @Post('verify-link')
+  @RequirePermission('BILLING', 'create')
+  @HttpCode(HttpStatus.OK)
+  verifyLink(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body() dto: VerifyPaymentLinkDto,
+  ) {
+    return this.paymentService.verifyPaymentLink({
+      organizationId: user.organizationId,
+      razorpay_payment_id: dto.razorpay_payment_id,
+      razorpay_payment_link_id: dto.razorpay_payment_link_id,
+      razorpay_payment_link_reference_id:
+        dto.razorpay_payment_link_reference_id,
+      razorpay_payment_link_status: dto.razorpay_payment_link_status,
       razorpay_signature: dto.razorpay_signature,
     });
   }

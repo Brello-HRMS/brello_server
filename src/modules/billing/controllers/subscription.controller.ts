@@ -45,12 +45,4 @@ export class SubscriptionController {
   cancelPending(@LoggedInUser() user: LoggedInUserInterface) {
     return this.subService.cancelPendingChange(user.organizationId);
   }
-
-  @AuditLog(AuditLogModule.SUBSCRIPTION, AuditAction.CANCEL, 'subscription')
-  @Post('cancel')
-  @RequirePermission('BILLING', 'create')
-  @HttpCode(HttpStatus.OK)
-  cancel(@LoggedInUser() user: LoggedInUserInterface) {
-    return this.subService.cancelSubscription(user.organizationId);
-  }
 }

@@ -4,6 +4,20 @@ import { OrganizationSubscriptionRepository } from '../../plan/repositories/orga
 import { EmployeeCountService } from './employee-count.service';
 import { GstCalculatorService } from './gst-calculator.service';
 import { BillingCycle, Plan } from '../../plan/entities/plan.entity';
+import {
+  OrganizationSubscription,
+  SubscriptionStatus,
+} from '../../plan/entities/organization-subscription.entity';
+
+export type PlanCta =
+  | 'Current Plan'
+  | 'Upgrade Now'
+  | 'Downgrade Next Cycle'
+  | 'Switch to Annual'
+  | 'Switch to Monthly'
+  | 'Renew Plan'
+  | 'Scheduled'
+  | 'Choose Plan';
 
 export interface PlanComparisonRow {
   id: string;
@@ -26,13 +40,8 @@ export interface PlanComparisonRow {
   };
   is_current: boolean;
   is_current_cycle: boolean;
-  cta:
-    | 'Current Plan'
-    | 'Upgrade Now'
-    | 'Downgrade Next Cycle'
-    | 'Switch to Annual'
-    | 'Switch to Monthly'
-    | 'Choose Plan';
+  is_pending: boolean;
+  cta: PlanCta;
 }
 
 @Injectable()
@@ -48,18 +57,23 @@ export class PlanComparisonService {
     organizationId: string;
     cycle: BillingCycle;
   }): Promise<{ cycle: BillingCycle; plans: PlanComparisonRow[] }> {
-    const [plans, currentSub, headcount] = await Promise.all([
+    const [plans, latestSub, headcount] = await Promise.all([
       this.planRepo.findAll(),
-      this.subRepo.findActiveByOrganization(args.organizationId),
+      this.subRepo.findLatestByOrganization(args.organizationId),
       this.employeeCount.getActiveEmployeeCount(args.organizationId),
     ]);
 
-    const currentPlan = currentSub
-      ? plans.find((p) => p.id === currentSub.plan_id) ?? null
+    const effectiveSub =
+      latestSub && latestSub.sub_status !== SubscriptionStatus.CANCELLED
+        ? latestSub
+        : null;
+
+    const currentPlan = effectiveSub
+      ? plans.find((p) => p.id === effectiveSub.plan_id) ?? null
       : null;
 
     const rows = plans.map((p) =>
-      this.buildRow(p, args.cycle, currentSub, currentPlan, headcount),
+      this.buildRow(p, args.cycle, effectiveSub, currentPlan, headcount),
     );
     return { cycle: args.cycle, plans: rows };
   }
@@ -67,7 +81,7 @@ export class PlanComparisonService {
   private buildRow(
     plan: Plan,
     requestedCycle: BillingCycle,
-    currentSub: { plan_id: string; billing_cycle: BillingCycle } | null,
+    currentSub: OrganizationSubscription | null,
     currentPlan: Plan | null,
     headcount: number,
   ): PlanComparisonRow {
@@ -82,6 +96,11 @@ export class PlanComparisonService {
     const isCurrent = currentSub?.plan_id === plan.id;
     const isCurrentCycle =
       isCurrent && currentSub?.billing_cycle === requestedCycle;
+    const isPending =
+      !!currentSub?.pending_plan_id &&
+      currentSub.pending_plan_id === plan.id &&
+      (currentSub.pending_billing_cycle ?? currentSub.billing_cycle) ===
+        requestedCycle;
 
     return {
       id: plan.id,
@@ -104,13 +123,15 @@ export class PlanComparisonService {
       },
       is_current: isCurrent,
       is_current_cycle: isCurrentCycle,
+      is_pending: isPending,
       cta: pickCta({
         isCurrent,
         isCurrentCycle,
+        isPending,
         requestedCycle,
-        targetPlanTier: plan.tier_rank,
-        currentPlanTier: currentPlan?.tier_rank ?? null,
-        currentCycle: currentSub?.billing_cycle ?? null,
+        targetPlan: plan,
+        currentPlan,
+        currentSub,
       }),
     };
   }
@@ -119,13 +140,33 @@ export class PlanComparisonService {
 function pickCta(args: {
   isCurrent: boolean;
   isCurrentCycle: boolean;
+  isPending: boolean;
   requestedCycle: BillingCycle;
-  targetPlanTier: number;
-  currentPlanTier: number | null;
-  currentCycle: BillingCycle | null;
-}): PlanComparisonRow['cta'] {
+  targetPlan: Plan;
+  currentPlan: Plan | null;
+  currentSub: OrganizationSubscription | null;
+}): PlanCta {
+  if (!args.currentSub || !args.currentPlan) return 'Choose Plan';
+  if (args.isPending) return 'Scheduled';
+
+  const status = args.currentSub.sub_status;
+  if (
+    status === SubscriptionStatus.EXPIRED ||
+    status === SubscriptionStatus.GRACE
+  ) {
+    if (args.isCurrent && args.isCurrentCycle) return 'Renew Plan';
+    return args.targetPlan.tier_rank > args.currentPlan.tier_rank
+      ? 'Upgrade Now'
+      : 'Choose Plan';
+  }
+
+  if (args.currentSub.is_trial) {
+    return args.targetPlan.tier_rank > args.currentPlan.tier_rank
+      ? 'Upgrade Now'
+      : 'Choose Plan';
+  }
+
   if (args.isCurrent && args.isCurrentCycle) return 'Current Plan';
-  if (args.currentPlanTier === null) return 'Choose Plan';
 
   if (args.isCurrent && !args.isCurrentCycle) {
     return args.requestedCycle === BillingCycle.ANNUAL
@@ -133,9 +174,21 @@ function pickCta(args: {
       : 'Switch to Monthly';
   }
 
-  if (args.targetPlanTier > args.currentPlanTier) return 'Upgrade Now';
-  if (args.targetPlanTier < args.currentPlanTier) return 'Downgrade Next Cycle';
+  if (
+    args.targetPlan.tier_rank > args.currentPlan.tier_rank ||
+    (args.targetPlan.tier_rank === args.currentPlan.tier_rank &&
+      Number(args.targetPlan.price) > Number(args.currentPlan.price))
+  ) {
+    return 'Upgrade Now';
+  }
 
-  // Same tier, different cycle: handled above; fallback.
+  if (
+    args.targetPlan.tier_rank < args.currentPlan.tier_rank ||
+    (args.targetPlan.tier_rank === args.currentPlan.tier_rank &&
+      Number(args.targetPlan.price) < Number(args.currentPlan.price))
+  ) {
+    return 'Downgrade Next Cycle';
+  }
+
   return 'Choose Plan';
 }

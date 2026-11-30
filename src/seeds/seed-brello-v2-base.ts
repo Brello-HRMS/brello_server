@@ -94,10 +94,9 @@ const ADMIN_MODULES: Mod[] = [
   { wbs: '12.2', code: 'ACCESS_ROLES', name: 'Roles', parent_wbs: '12', icon: 'UserCog', path: '/admin/access/roles' },
   { wbs: '12.3', code: 'ACCESS_PERMISSIONS', name: 'Permissions', parent_wbs: '12', icon: 'Key', path: '/admin/access/permissions' },
 
-  { wbs: '13', code: 'BILLING', name: 'Billing', icon: 'CreditCard', path: '/admin/billing' },
-  { wbs: '13.1', code: 'BILLING_PLAN', name: 'Current Plan', parent_wbs: '13', icon: 'Tag', path: '/admin/billing/plan' },
-  { wbs: '13.2', code: 'BILLING_INVOICES', name: 'Invoices', parent_wbs: '13', icon: 'FileText', path: '/admin/billing/invoices' },
-  { wbs: '13.3', code: 'BILLING_HISTORY', name: 'Payment History', parent_wbs: '13', icon: 'History', path: '/admin/billing/history' },
+  { wbs: '13', code: 'BILLING', name: 'Billing', icon: 'CreditCard', path: '/billing' },
+  { wbs: '13.1', code: 'BILLING_PLAN', name: 'Plan', parent_wbs: '13', icon: 'Tag', path: '/billing/plan' },
+  { wbs: '13.2', code: 'BILLING_INVOICES', name: 'Invoice', parent_wbs: '13', icon: 'FileText', path: '/billing/invoice' },
 ];
 
 const EMPLOYEE_MODULES: Mod[] = [

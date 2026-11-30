@@ -196,16 +196,30 @@ export class PermissionResolverService {
       where: [
         {
           organization_id: organizationId,
+          status: Status.ACTIVE,
           sub_status: SubscriptionStatus.ACTIVE,
         },
         {
           organization_id: organizationId,
+          status: Status.ACTIVE,
           sub_status: SubscriptionStatus.TRIAL,
         },
+        {
+          organization_id: organizationId,
+          status: Status.ACTIVE,
+          sub_status: SubscriptionStatus.GRACE,
+        },
       ],
-      order: { start_date: 'DESC' },
+      order: { created_at: 'DESC' },
     });
-    if (!sub || sub.end_date < now) return null;
+    if (!sub) return null;
+    if (sub.sub_status === SubscriptionStatus.GRACE) {
+      if (sub.grace_period_ends_at && sub.grace_period_ends_at < now) {
+        return null;
+      }
+      return sub.plan_id;
+    }
+    if (sub.end_date && sub.end_date < now) return null;
     return sub.plan_id;
   }
 

@@ -50,7 +50,7 @@ export class OrganizationSubscription extends BaseEntity {
   end_date: Date;
 
   @Column({ type: 'timestamp', nullable: true })
-  next_renewal_date: Date;
+  next_renewal_date: Date | null;
 
   // Deferred plan change applied at next renewal.
   @Column({ type: 'uuid', nullable: true })

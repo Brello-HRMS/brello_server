@@ -18,3 +18,25 @@ export class VerifyPaymentDto {
   @IsNotEmpty()
   razorpay_signature: string;
 }
+
+export class VerifyPaymentLinkDto {
+  @IsString()
+  @IsNotEmpty()
+  razorpay_payment_id: string;
+
+  @IsString()
+  @IsNotEmpty()
+  razorpay_payment_link_id: string;
+
+  @IsString()
+  @IsNotEmpty()
+  razorpay_payment_link_reference_id: string;
+
+  @IsString()
+  @IsNotEmpty()
+  razorpay_payment_link_status: string;
+
+  @IsString()
+  @IsNotEmpty()
+  razorpay_signature: string;
+}

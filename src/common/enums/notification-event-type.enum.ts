@@ -25,6 +25,10 @@ export enum NotificationEventType {
 
   // Billing
   BILLING_TRIAL_REMINDER = 'billing.trial_reminder',
+  BILLING_PLAN_EXPIRY_REMINDER = 'billing.plan_expiry_reminder',
+  BILLING_INVOICE_SENT = 'billing.invoice_sent',
+  BILLING_PAYMENT_SUCCESS = 'billing.payment_success',
+  BILLING_SUBSCRIPTION_CANCELLED = 'billing.subscription_cancelled',
   BILLING_SUBSCRIPTION_EXPIRED = 'billing.subscription_expired',
   BILLING_GRACE_PERIOD = 'billing.grace_period',
 

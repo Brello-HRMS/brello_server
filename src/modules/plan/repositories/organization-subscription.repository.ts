@@ -63,6 +63,21 @@ export class OrganizationSubscriptionRepository {
     });
   }
 
+  // Returns the newest subscription row for the org regardless of sub_status
+  // (including CANCELLED) so billing overview & re-subscription can inspect it.
+  async findLatestByOrganization(
+    organizationId: string,
+  ): Promise<OrganizationSubscription | null> {
+    return this.repository.findOne({
+      where: {
+        organization_id: organizationId,
+        status: Status.ACTIVE,
+      },
+      relations: ['plan'],
+      order: { created_at: 'DESC' },
+    });
+  }
+
   async findByOrganizationId(
     organizationId: string,
   ): Promise<OrganizationSubscription[]> {

@@ -13,6 +13,10 @@ export class InvoicePdfService {
     private readonly invoiceService: InvoiceService,
   ) {}
 
+  async renderBuffer(invoice: Invoice): Promise<Buffer> {
+    return this.render(invoice);
+  }
+
   async ensurePdfUrl(invoice: Invoice): Promise<string> {
     if (!invoice.pdf_s3_key) {
       const key = `invoices/${invoice.organization_id}/${invoice.invoice_number}.pdf`;

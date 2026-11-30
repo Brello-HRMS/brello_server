@@ -6,31 +6,31 @@ import {
   OrganizationSubscription,
   SubscriptionStatus,
 } from '../../plan/entities/organization-subscription.entity';
-import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
-import { User } from '../../user/entities/user.entity';
-import { NotificationService } from '../../notification/services/notification.service';
-import { NotificationType } from '../../../common/enums/notification-type.enum';
+import { Plan } from '../../plan/entities/plan.entity';
+import { BillingNotificationService } from '../services/billing-notification.service';
 import { Status } from 'src/common/enums';
 
-const REMINDER_OFFSETS_DAYS = [7, 3, 1];
+const REMINDER_OFFSETS_DAYS = [3, 1];
 
 @Injectable()
 export class TrialReminderCron {
   private readonly logger = new Logger(TrialReminderCron.name);
+  private readonly sentKeys = new Set<string>();
 
   constructor(
     @InjectRepository(OrganizationSubscription)
     private readonly subRepo: Repository<OrganizationSubscription>,
-    @InjectRepository(UserRoleMap)
-    private readonly userRoleMapRepo: Repository<UserRoleMap>,
-    @InjectRepository(User)
-    private readonly userRepo: Repository<User>,
-    private readonly notificationService: NotificationService,
+    @InjectRepository(Plan)
+    private readonly planRepo: Repository<Plan>,
+    private readonly billingNotification: BillingNotificationService,
   ) {}
 
-  // Daily 09:00 server time. For each trial sub, emit a reminder at T-7/T-3/T-1.
+  // Daily 09:00 server time. Sends expiry reminder emails for both TRIAL and
+  // ACTIVE subscriptions at T-3 and T-1 days before expiry.
   @Cron('0 0 9 * * *')
   async run(): Promise<void> {
+    const todayKey = new Date().toISOString().slice(0, 10);
+
     for (const offset of REMINDER_OFFSETS_DAYS) {
       const target = new Date();
       target.setDate(target.getDate() + offset);
@@ -38,52 +38,41 @@ export class TrialReminderCron {
       const dayEnd = endOfDay(target);
 
       const subs = await this.subRepo.find({
-        where: {
-          status: Status.ACTIVE,
-          sub_status: SubscriptionStatus.TRIAL,
-          end_date: Between(dayStart, dayEnd),
-        },
+        where: [
+          {
+            status: Status.ACTIVE,
+            sub_status: SubscriptionStatus.TRIAL,
+            end_date: Between(dayStart, dayEnd),
+          },
+          {
+            status: Status.ACTIVE,
+            sub_status: SubscriptionStatus.ACTIVE,
+            end_date: Between(dayStart, dayEnd),
+          },
+        ],
       });
 
       for (const sub of subs) {
-        this.logger.log(`Trial reminder T-${offset} for org ${sub.organization_id}`);
+        const dedupeKey = `${todayKey}:${sub.id}:${offset}`;
+        if (this.sentKeys.has(dedupeKey)) continue;
+        this.sentKeys.add(dedupeKey);
 
-        // Notify all org users — org admin lookup via user_role_map
-        const orgUsers = await this.userRoleMapRepo.find({
-          where: { organization_id: sub.organization_id },
+        const plan = await this.planRepo.findOne({
+          where: { id: sub.plan_id },
         });
+        const planName = plan?.name ?? 'Current';
 
-        const userIds = [...new Set(orgUsers.map((m) => m.user_id))];
-        if (!userIds.length) continue;
+        this.logger.log(
+          `${sub.is_trial ? 'Trial' : 'Plan'} expiry reminder T-${offset} for org ${sub.organization_id}`,
+        );
 
-        const users = await this.userRepo
-          .createQueryBuilder('u')
-          .where('u.id IN (:...userIds)', { userIds })
-          .getMany();
-
-        const trialEndDate = sub.end_date
-          ? new Date(sub.end_date).toLocaleDateString('en-GB', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-            })
-          : 'soon';
-
-        for (const user of users) {
-          await this.notificationService.send({
-            user_id: user.id,
-            target_email: user.email,
-            title: `Your Brello trial ends in ${offset} day${offset === 1 ? '' : 's'}`,
-            message: `Your trial expires on ${trialEndDate}. Upgrade to keep access.`,
-            type: NotificationType.EMAIL,
-            metadata: {
-              template: 'trial-reminder',
-              organizationName: sub.organization_id,
-              daysRemaining: offset,
-              trialEndDate,
-            },
-          });
-        }
+        await this.billingNotification
+          .sendPlanExpiryReminder(sub, planName, offset)
+          .catch((err: Error) =>
+            this.logger.warn(
+              `Expiry reminder failed for sub ${sub.id}: ${err.message}`,
+            ),
+          );
       }
     }
   }
@@ -94,6 +83,7 @@ function startOfDay(d: Date): Date {
   x.setHours(0, 0, 0, 0);
   return x;
 }
+
 function endOfDay(d: Date): Date {
   const x = new Date(d);
   x.setHours(23, 59, 59, 999);

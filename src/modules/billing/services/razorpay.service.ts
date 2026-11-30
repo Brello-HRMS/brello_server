@@ -137,6 +137,23 @@ export class RazorpayService {
     return safeEqual(expected, args.signature);
   }
 
+  // Verify payment-link callback signature:
+  // HMAC_SHA256(paymentLinkId|paymentLinkReferenceId|paymentLinkStatus|paymentId, keySecret).
+  verifyPaymentLinkSignature(args: {
+    paymentLinkId: string;
+    paymentLinkReferenceId: string;
+    paymentLinkStatus: string;
+    paymentId: string;
+    signature: string;
+  }): boolean {
+    const payload = `${args.paymentLinkId}|${args.paymentLinkReferenceId}|${args.paymentLinkStatus}|${args.paymentId}`;
+    const expected = crypto
+      .createHmac('sha256', this.keySecret)
+      .update(payload)
+      .digest('hex');
+    return safeEqual(expected, args.signature);
+  }
+
   // Verify webhook signature: HMAC_SHA256(rawBody, webhookSecret).
   verifyWebhookSignature(rawBody: string, signature: string | undefined): void {
     if (!signature) {

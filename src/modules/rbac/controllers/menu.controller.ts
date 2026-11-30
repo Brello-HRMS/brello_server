@@ -28,12 +28,20 @@ export class MenuController {
   ): Promise<MenuItem[]> {
     const resolved = await this.permissionResolver.resolve(user);
 
-    // Build flat lookup
+    // Build flat lookup (hide deprecated Payment History submenu — merged into Invoice)
+    const DEPRECATED_MENU_CODES = new Set(['BILLING_HISTORY', 'BILLING_PAYMENT']);
+    const DEPRECATED_MENU_PATHS = new Set(['/billing/payments', '/admin/billing/history']);
+    const visibleModules = resolved.modules.filter(
+      (mod) =>
+        !DEPRECATED_MENU_CODES.has(mod.code) &&
+        !(mod.path && DEPRECATED_MENU_PATHS.has(mod.path)),
+    );
+
     const nodeMap = new Map<
       string,
       MenuItem & { id: string; wbs_code: string; parent_id: string | null }
     >();
-    for (const mod of resolved.modules) {
+    for (const mod of visibleModules) {
       nodeMap.set(mod.id, {
         id: mod.id,
         label: mod.name,
@@ -48,7 +56,7 @@ export class MenuController {
 
     // Build tree — attach children to their parents
     const roots: MenuItem[] = [];
-    for (const mod of resolved.modules) {
+    for (const mod of visibleModules) {
       const node = nodeMap.get(mod.id)!;
       if (mod.parent_id && nodeMap.has(mod.parent_id)) {
         nodeMap.get(mod.parent_id)!.children!.push(node);

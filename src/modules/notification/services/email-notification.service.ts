@@ -8,6 +8,9 @@ import { Resend } from 'resend';
 import { SendNotificationDto } from '../dto/send-notification.dto';
 import { OtpEmail } from '../templates/otp-email';
 import { TrialReminderEmail } from '../templates/trial-reminder';
+import { PlanExpiryReminderEmail } from '../templates/plan-expiry-reminder';
+import { BillingInvoiceEmail } from '../templates/billing-invoice';
+import { BillingStatusNoticeEmail } from '../templates/billing-status-notice';
 import { GmailSenderService } from '../../email-integration/services/gmail-sender.service';
 
 @Injectable()
@@ -74,7 +77,11 @@ export class EmailNotificationService {
       mailAttachments = await Promise.all(
         dto.attachments.map(async (att) => {
           if (att.content) {
-            return { filename: att.filename, content: att.content };
+            const content =
+              att.encoding === 'base64'
+                ? Buffer.from(att.content, 'base64')
+                : att.content;
+            return { filename: att.filename, content };
           } else if (att.url) {
             // Download the file from the URL to a Buffer
             try {
@@ -162,6 +169,47 @@ export class EmailNotificationService {
         daysRemaining: (dto.metadata?.daysRemaining as number) ?? 3,
         trialEndDate: (dto.metadata?.trialEndDate as string) ?? '',
         upgradeUrl: dto.metadata?.upgradeUrl as string | undefined,
+      });
+      return render(element);
+    }
+
+    if (templateType === 'plan-expiry-reminder') {
+      const element = React.createElement(PlanExpiryReminderEmail, {
+        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        planName: (dto.metadata?.planName as string) ?? 'Current',
+        daysRemaining: (dto.metadata?.daysRemaining as number) ?? 3,
+        expiryDate: (dto.metadata?.expiryDate as string) ?? '',
+        billingUrl: dto.metadata?.billingUrl as string | undefined,
+      });
+      return render(element);
+    }
+
+    if (templateType === 'billing-invoice') {
+      const element = React.createElement(BillingInvoiceEmail, {
+        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        invoiceNumber: (dto.metadata?.invoiceNumber as string) ?? '',
+        planName: (dto.metadata?.planName as string) ?? '',
+        billingCycle: (dto.metadata?.billingCycle as string) ?? '',
+        billingPeriod: (dto.metadata?.billingPeriod as string) ?? '',
+        employeeCount: (dto.metadata?.employeeCount as number) ?? 0,
+        subtotal: (dto.metadata?.subtotal as string) ?? '₹0.00',
+        gstAmount: (dto.metadata?.gstAmount as string) ?? '₹0.00',
+        total: (dto.metadata?.total as string) ?? '₹0.00',
+        dueDate: (dto.metadata?.dueDate as string) ?? '',
+        invoiceStatus: (dto.metadata?.invoiceStatus as string) ?? 'Pending',
+        invoiceUrl: dto.metadata?.invoiceUrl as string | undefined,
+      });
+      return render(element);
+    }
+
+    if (templateType === 'billing-status-notice') {
+      const element = React.createElement(BillingStatusNoticeEmail, {
+        previewText: (dto.metadata?.previewText as string) ?? dto.title,
+        headingText: (dto.metadata?.headingText as string) ?? dto.title,
+        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        bodyText: (dto.metadata?.bodyText as string) ?? dto.message,
+        ctaLabel: dto.metadata?.ctaLabel as string | undefined,
+        ctaUrl: dto.metadata?.ctaUrl as string | undefined,
       });
       return render(element);
     }
