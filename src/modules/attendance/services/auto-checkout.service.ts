@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationType } from '../../../common/enums/notification-type.enum';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { SYSTEM_USER_ID } from '../../../common/constants/system.constants';
 import { AttendanceSession } from '../entities/attendance-session.entity';
 import { AttendanceRecordRepository } from '../repositories/attendance-record.repository';
@@ -221,17 +222,29 @@ export class AutoCheckoutService {
     autoCheckoutAt: Date,
   ): Promise<void> {
     try {
-      await this.notificationService.send({
+      const checkoutTime = formatTime12(autoCheckoutAt);
+      await this.notificationService.broadcastAllChannels({
         user_id: session.employee_id,
-        type: NotificationType.IN_APP,
+        organization_id: session.organization_id,
+        event_type: NotificationEventType.ATTENDANCE_AUTO_CHECKOUT,
         title: 'Your attendance was auto-closed',
         message:
-          `Your attendance for ${date} was auto-closed at ${formatTime12(autoCheckoutAt)} ` +
+          `Your attendance for ${date} was auto-closed at ${checkoutTime} ` +
           `because no check-out was recorded. If this is incorrect, submit a correction request.`,
         metadata: {
           attendance_record_id: session.attendance_record_id,
           attendance_session_id: session.id,
           auto_checkout_at: autoCheckoutAt.toISOString(),
+          category: 'Attendance',
+          details: [
+            { label: 'Date', value: date },
+            { label: 'Auto Check-Out', value: checkoutTime },
+          ],
+          highlightText:
+            'If your actual departure time was earlier, submit a correction request before payroll locks.',
+          highlightTone: 'warning',
+          ctaLabel: 'Submit Correction Request',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/attendance/me`,
         },
       });
     } catch (err) {

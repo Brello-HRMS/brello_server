@@ -184,12 +184,16 @@ export class AuthService {
       attempts_count: 0,
     });
 
+    const expiration = this.configService.get<number>('otp.expirationMinutes', 10);
     this.notificationService.send({
       user_id: user.id,
       target_email: dto.email,
+      organization_id: user.organization_id ?? undefined,
+      event_type: 'auth.otp',
       title: 'Your Login OTP',
-      message: `Your one-time password is: ${otp}. It will expire in ${this.configService.get<number>('otp.expirationMinutes', 10)} minutes.`,
+      message: `Your one-time password is: ${otp}. It will expire in ${expiration} minutes.`,
       type: NotificationType.EMAIL,
+      metadata: { template: 'otp', otp, purpose: 'login', expiresInMinutes: expiration },
     });
 
     this.logger.log(`Login OTP sent to ${dto.email}`);
@@ -693,12 +697,28 @@ export class AuthService {
     // 6. Build dynamic notification based on purpose
     const notification = this.getNotificationDetails(dto.purpose, dto.email, otp);
 
+    const expiration = this.configService.get<number>('otp.expirationMinutes', 10);
+    const otpTemplatePurpose =
+      dto.purpose === OtpPurpose.RESET_PASSWORD
+        ? 'password-reset'
+        : dto.purpose === OtpPurpose.LEAD_VERIFICATION ||
+            dto.purpose === OtpPurpose.PLATFORM_ADMIN_REGISTER
+          ? 'signup'
+          : 'login';
+
     this.notificationService.send({
       user_id: userId,
       target_email: dto.email,
+      event_type: 'auth.otp',
       title: notification.title,
       message: notification.message,
       type: NotificationType.EMAIL,
+      metadata: {
+        template: 'otp',
+        otp,
+        purpose: otpTemplatePurpose,
+        expiresInMinutes: expiration,
+      },
     });
 
     this.logger.log(`Resent OTP to ${dto.email} for purpose ${dto.purpose}`);

@@ -3,8 +3,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { RejectRemoteDto } from '../dto/reject-remote.dto';
 import { AttendanceRecordRepository } from '../repositories/attendance-record.repository';
 import { AttendanceSessionRepository } from '../repositories/attendance-session.repository';
@@ -27,6 +30,8 @@ export class RemoteApprovalService {
     private readonly recordRepo: AttendanceRecordRepository,
     private readonly sessionRepo: AttendanceSessionRepository,
     private readonly ruleResolver: AttendanceRuleResolverService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   async listPending(user: LoggedInUser, page: number, limit: number) {
@@ -105,6 +110,28 @@ export class RemoteApprovalService {
       modified_by: user.userId,
     });
 
+    if (this.notificationService) {
+      void this.notificationService
+        .broadcastAllChannels({
+          user_id: record.employee_id,
+          organization_id: user.organizationId,
+          event_type: NotificationEventType.ATTENDANCE_REMOTE_APPROVED,
+          title: 'Remote work check-in approved',
+          message: `Your remote attendance request for ${record.date} has been approved.`,
+          metadata: {
+            category: 'Remote Attendance',
+            details: [
+              { label: 'Date', value: String(record.date) },
+              { label: 'Attendance Status', value: String(computed.attendance_status) },
+            ],
+            highlightTone: 'success',
+            ctaLabel: 'View Attendance',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/attendance/me`,
+          },
+        })
+        .catch(() => undefined);
+    }
+
     return {
       attendance_status: computed.attendance_status,
       approval_status: ApprovalStatus.APPROVED,
@@ -145,6 +172,26 @@ export class RemoteApprovalService {
       attendance_status: AttendanceStatus.ABSENT,
       modified_by: user.userId,
     });
+
+    if (this.notificationService) {
+      void this.notificationService
+        .broadcastAllChannels({
+          user_id: record.employee_id,
+          organization_id: user.organizationId,
+          event_type: NotificationEventType.ATTENDANCE_REMOTE_REJECTED,
+          title: 'Remote work check-in rejected',
+          message: `Your remote attendance request for ${record.date} was rejected.`,
+          metadata: {
+            category: 'Remote Attendance',
+            details: [{ label: 'Date', value: String(record.date) }],
+            highlightText: dto.reason ? `Reason: ${dto.reason}` : undefined,
+            highlightTone: 'danger',
+            ctaLabel: 'View Attendance',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/attendance/me`,
+          },
+        })
+        .catch(() => undefined);
+    }
 
     return {
       attendance_status: AttendanceStatus.ABSENT,

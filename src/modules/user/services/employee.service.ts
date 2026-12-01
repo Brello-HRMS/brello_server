@@ -66,6 +66,7 @@ import { FolderType } from '../../document/enums/document.enum';
 import { Document } from '../../document/entities/document.entity';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationType } from '../../../common/enums/notification-type.enum';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { ConfigService } from '@nestjs/config';
 import { Inject } from '@nestjs/common';
 import { AUDIT_SERVICE_TOKEN } from '../../audit/interfaces/audit-service.interface';
@@ -487,6 +488,8 @@ export class EmployeeService {
       );
     }
 
+    void this.notifyEmploymentProfileChange(user, updatedUser, dto);
+
     return { success: true };
   }
 
@@ -597,6 +600,8 @@ export class EmployeeService {
       id,
       'user',
     );
+
+    void this.notifyEmploymentProfileChange(user, updatedUser, dto);
 
     return { success: true };
   }
@@ -967,12 +972,18 @@ export class EmployeeService {
   // Exit
   async submitExit(id: string, dto: EmployeeExitDto): Promise<any> {
     const profile = await this.validateProfileAccess(id);
+    const lwd = dto.lastWorkingDay ? new Date(dto.lastWorkingDay) : undefined;
     await this.profileRepository.update(profile.id, {
       exit_type: dto.exitType,
-      last_working_day: dto.lastWorkingDay
-        ? new Date(dto.lastWorkingDay)
-        : undefined,
+      last_working_day: lwd,
       exit_reason: dto.exitReason,
+    });
+    void this.notifyOffboardingStatus({
+      employeeId: id,
+      status: 'initiated',
+      exitType: dto.exitType,
+      lastWorkingDay: lwd,
+      reason: dto.exitReason,
     });
     return { success: true };
   }
@@ -983,12 +994,13 @@ export class EmployeeService {
     actorId: string,
   ): Promise<any> {
     const profile = await this.validateProfileAccess(id);
+    const lwd = new Date(dto.last_working_day);
 
     await this.offboardingRepository.save({
       user_id: id,
       exit_type: dto.exit_type,
       reason: dto.reason,
-      last_working_day: new Date(dto.last_working_day),
+      last_working_day: lwd,
       notice_period: dto.notice_period || profile.notice_period,
       handover_to_user_id: dto.handover_to_user_id ?? null,
       assets_to_recover: dto.assets_to_recover ?? null,
@@ -1007,6 +1019,14 @@ export class EmployeeService {
       id,
       'user',
     );
+
+    void this.notifyOffboardingStatus({
+      employeeId: id,
+      status: 'initiated',
+      exitType: dto.exit_type,
+      lastWorkingDay: lwd,
+      reason: dto.reason,
+    });
 
     return { success: true };
   }
@@ -1065,6 +1085,11 @@ export class EmployeeService {
       id,
       'user',
     );
+
+    void this.notifyOffboardingStatus({
+      employeeId: id,
+      status: 'cancelled',
+    });
 
     return { success: true };
   }
@@ -1186,22 +1211,212 @@ export class EmployeeService {
 
     const publicUrl =
       this.configService.get<string>('app.publicUrl') ??
-      'http://localhost:5173';
+      this.notificationService.getFrontendUrl();
     const loginUrl = `${publicUrl.replace(/\/$/, '')}/auth/login`;
     const displayName = user.first_name || 'there';
 
     await this.notificationService.send({
       user_id: userId,
       target_email: user.email,
+      organization_id: user.organization_id ?? undefined,
+      event_type: NotificationEventType.EMPLOYEE_INVITED,
       title: "You've been invited to Brello",
       message:
-        `Hi ${displayName},\n\n` +
-        `Your team has invited you to Brello. Sign in with your work email ` +
-        `(${user.email}) to get started:\n\n${loginUrl}\n\n` +
-        `You'll receive a one-time password by email when you sign in. ` +
-        `If you weren't expecting this, you can ignore the message.`,
+        `Your team has invited you to Brello. Sign in with your work email (${user.email}) to activate your account and get started.\n\n` +
+        `You'll receive a one-time password by email when you sign in.`,
       type: NotificationType.EMAIL,
+      metadata: {
+        category: 'Invitation',
+        greeting: `Hi ${displayName},`,
+        details: [{ label: 'Work Email', value: user.email }],
+        ctaLabel: 'Sign In to Brello',
+        ctaUrl: loginUrl,
+        footerNote: "If you weren't expecting this invitation, you can safely ignore this email.",
+      },
     });
+  }
+
+  private async sendActivationWelcomeEmail(user: User): Promise<void> {
+    if (!user.email) return;
+    try {
+      const loginUrl = `${this.notificationService.getFrontendUrl()}/auth/login`;
+      const displayName = user.first_name || 'there';
+      await this.notificationService.broadcastAllChannels({
+        user_id: user.id,
+        target_email: user.email,
+        organization_id: user.organization_id ?? undefined,
+        event_type: NotificationEventType.EMPLOYEE_ACTIVATED,
+        title: 'Welcome to Brello — your account is active',
+        message:
+          'Your employee account has been activated. You can now view attendance, submit leave and reimbursement claims, and access company policies and payslips.',
+        metadata: {
+          category: 'Account Activated',
+          greeting: `Welcome aboard, ${displayName}!`,
+          details: [{ label: 'Account Email', value: user.email }],
+          ctaLabel: 'Open Brello',
+          ctaUrl: loginUrl,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Activation welcome notification failed for user ${user.id}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  private async notifyEmploymentProfileChange(
+    beforeUser: User,
+    afterUser: User | null,
+    dto: UpdateEmployeeBasicDto,
+  ): Promise<void> {
+    try {
+      const managerChanged =
+        !!dto.reportsTo && dto.reportsTo !== beforeUser.reports_to_id;
+      const departmentChanged =
+        !!dto.departmentId && dto.departmentId !== beforeUser.department_id;
+      const designationChanged =
+        !!dto.designationId && dto.designationId !== beforeUser.designation_id;
+      if (!managerChanged && !departmentChanged && !designationChanged) return;
+
+      const target = afterUser ?? beforeUser;
+      const fullName =
+        [target.first_name, target.last_name].filter(Boolean).join(' ').trim() ||
+        target.email;
+
+      const changedFields: string[] = [];
+      if (managerChanged) changedFields.push('Reporting Manager');
+      if (departmentChanged) changedFields.push('Department');
+      if (designationChanged) changedFields.push('Designation');
+
+      const details: { label: string; value: string }[] = [
+        { label: 'Updated Fields', value: changedFields.join(', ') },
+      ];
+      if (managerChanged && dto.reportsTo) {
+        const newManager = await this.userRepository
+          .findById(dto.reportsTo)
+          .catch(() => null);
+        if (newManager) {
+          const mgrName =
+            [newManager.first_name, newManager.last_name]
+              .filter(Boolean)
+              .join(' ')
+              .trim() || newManager.email;
+          details.push({ label: 'Reporting Manager', value: mgrName });
+
+          await this.notificationService.broadcastAllChannels({
+            user_id: newManager.id,
+            target_email: newManager.email,
+            organization_id: target.organization_id ?? undefined,
+            event_type: NotificationEventType.EMPLOYEE_UPDATED,
+            title: `New team member reporting to you: ${fullName}`,
+            message: `${fullName} now reports to you in Brello.`,
+            metadata: {
+              category: 'Team Update',
+              details: [{ label: 'Employee', value: fullName }],
+            },
+          });
+        }
+      }
+
+      await this.notificationService.broadcastAllChannels({
+        user_id: target.id,
+        target_email: target.email,
+        organization_id: target.organization_id ?? undefined,
+        event_type: NotificationEventType.EMPLOYEE_UPDATED,
+        title: 'Your employment profile was updated',
+        message: `Your HR administrator updated your ${changedFields.join(', ').toLowerCase()} in Brello.`,
+        metadata: {
+          category: 'Profile Update',
+          greeting: `Hi ${target.first_name || 'there'},`,
+          details,
+          ctaLabel: 'View Profile',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/profile`,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Profile update notification failed for user ${beforeUser.id}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  private async notifyOffboardingStatus(args: {
+    employeeId: string;
+    status: 'initiated' | 'cancelled';
+    exitType?: string;
+    lastWorkingDay?: Date;
+    reason?: string;
+  }): Promise<void> {
+    try {
+      const user = await this.userRepository.findById(args.employeeId);
+      if (!user) return;
+      const fullName =
+        [user.first_name, user.last_name].filter(Boolean).join(' ').trim() ||
+        user.email;
+      const formattedLwd = args.lastWorkingDay
+        ? args.lastWorkingDay.toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })
+        : null;
+
+      const isInitiated = args.status === 'initiated';
+      const eventType = isInitiated
+        ? NotificationEventType.EMPLOYEE_OFFBOARDING_INITIATED
+        : NotificationEventType.EMPLOYEE_OFFBOARDING_CANCELLED;
+      const details: { label: string; value: string }[] = [
+        { label: 'Employee', value: fullName },
+      ];
+      if (args.exitType) details.push({ label: 'Exit Type', value: String(args.exitType) });
+      if (formattedLwd) details.push({ label: 'Last Working Day', value: formattedLwd });
+
+      await this.notificationService.broadcastAllChannels({
+        user_id: user.id,
+        target_email: user.email,
+        organization_id: user.organization_id ?? undefined,
+        event_type: eventType,
+        title: isInitiated
+          ? 'Offboarding / Exit process initiated'
+          : 'Offboarding cancelled — account active',
+        message: isInitiated
+          ? `Your offboarding process has been initiated in Brello.${formattedLwd ? ` Your recorded last working day is ${formattedLwd}.` : ''}`
+          : 'Your offboarding process has been cancelled and your active employee access has been restored.',
+        metadata: {
+          category: 'Offboarding',
+          greeting: `Hi ${user.first_name || 'there'},`,
+          details,
+          highlightText: isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
+          highlightTone: isInitiated ? 'warning' : 'success',
+        },
+      });
+
+      if (user.organization_id) {
+        await this.notificationService.notifyManagerAndOrgAdmins({
+          employeeId: user.id,
+          organizationId: user.organization_id,
+          event_type: eventType,
+          title: isInitiated
+            ? `Offboarding initiated for ${fullName}`
+            : `Offboarding cancelled for ${fullName}`,
+          message: isInitiated
+            ? `An exit/offboarding workflow was initiated for ${fullName}.${formattedLwd ? ` Last working day: ${formattedLwd}.` : ''}`
+            : `The offboarding workflow for ${fullName} has been cancelled and active access restored.`,
+          metadata: {
+            category: 'Offboarding',
+            details,
+            highlightText: isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
+            highlightTone: isInitiated ? 'warning' : 'info',
+            ctaLabel: 'View Employee',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/employees/${user.id}`,
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Offboarding notification failed for user ${args.employeeId}: ${(err as Error).message}`,
+      );
+    }
   }
 
   /** Public accessor for the auth flow to check an employee's lifecycle state. */
@@ -1266,6 +1481,7 @@ export class EmployeeService {
     );
 
     this.logger.log(`Employee activated successfully: ${id}`);
+    void this.sendActivationWelcomeEmail(user);
     return { success: true, status: EmployeeStatus.ACTIVE };
   }
 

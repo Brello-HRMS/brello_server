@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -15,6 +16,8 @@ import { ReimbursementStatus } from '../enums/reimbursement.enum';
 import { SearchIndexingService } from '../../global-search/services/search-indexing.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { Document } from '../../document/entities/document.entity';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
 @Injectable()
 export class ReimbursementService {
@@ -24,6 +27,8 @@ export class ReimbursementService {
     private readonly auditContext: AuditContextService,
     @InjectRepository(Document)
     private readonly documentRepo: Repository<Document>,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   /**
@@ -85,7 +90,54 @@ export class ReimbursementService {
     );
 
     this.searchIndexingService.indexReimbursement(reimbursement, enterpriseId, orgId);
+    void this.notifyReimbursementSubmitted(userId, orgId, reimbursement);
     return reimbursement;
+  }
+
+  private async notifyReimbursementSubmitted(
+    userId: string,
+    organizationId: string,
+    reimbursement: {
+      id: string;
+      title: string;
+      amount: number;
+      currency?: string;
+      expense_date: Date;
+      expense_description?: string;
+    },
+  ): Promise<void> {
+    if (!this.notificationService) return;
+    const emp = await this.notificationService.resolveUserInfo(userId);
+    const empName = emp?.name ?? 'An employee';
+    const amountLabel = `₹${Number(reimbursement.amount).toFixed(2)}`;
+    const dateLabel = new Date(reimbursement.expense_date).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    await this.notificationService.notifyManagerAndOrgAdmins({
+      employeeId: userId,
+      organizationId,
+      event_type: NotificationEventType.REIMBURSEMENT_SUBMITTED,
+      title: `Reimbursement submitted by ${empName} (${amountLabel})`,
+      message: `${empName} submitted an expense claim "${reimbursement.title}" for ${amountLabel} dated ${dateLabel}.`,
+      metadata: {
+        category: 'Reimbursement',
+        details: [
+          { label: 'Employee', value: empName },
+          { label: 'Claim', value: reimbursement.title },
+          { label: 'Amount', value: amountLabel },
+          { label: 'Expense Date', value: dateLabel },
+        ],
+        highlightText: reimbursement.expense_description
+          ? `Notes: ${reimbursement.expense_description}`
+          : undefined,
+        highlightTone: 'info',
+        ctaLabel: 'Review Claims',
+        ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement`,
+      },
+    });
   }
 
   async findMine(

@@ -165,13 +165,31 @@ export class IssuedLetterService {
       );
     });
 
+    const response = await this.toGenerateResponse(user, issuedLetter);
+
     // Fire-and-forget — never let notification failures affect the response.
+    const letterUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/employee-letters`;
     this.notificationService
-      .send({
+      .broadcastAllChannels({
         user_id: dto.employee_id,
-        title: `${template.name} Generated`,
-        message: `Your ${template.name} is available for download.`,
-        type: NotificationType.IN_APP,
+        organization_id: user.organizationId,
+        event_type: NotificationEventType.LETTER_ISSUED,
+        title: `${template.name} Issued (${issuedLetter.letter_number})`,
+        message: `Your ${template.name} (${issuedLetter.letter_number}) has been issued. Please download, review, and acknowledge receipt in Brello.`,
+        attachments: response.downloadUrl
+          ? [{ filename: `${issuedLetter.letter_number}.pdf`, url: response.downloadUrl }]
+          : undefined,
+        metadata: {
+          category: 'HR Letter',
+          letterId: issuedLetter.id,
+          letterNumber: issuedLetter.letter_number,
+          details: [
+            { label: 'Letter', value: template.name },
+            { label: 'Letter No.', value: issuedLetter.letter_number },
+          ],
+          ctaLabel: 'View & Acknowledge Letter',
+          ctaUrl: letterUrl,
+        },
       })
       .catch(() => {});
 
@@ -193,7 +211,7 @@ export class IssuedLetterService {
       },
     });
 
-    return this.toGenerateResponse(user, issuedLetter);
+    return response;
   }
 
   private async toGenerateResponse(user: LoggedInUser, letter: IssuedLetter) {
@@ -295,13 +313,26 @@ export class IssuedLetterService {
     letter.acknowledged_at = acknowledgedAt;
     if (!letter.viewed_at) letter.viewed_at = acknowledgedAt;
 
+    const issuerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/letter-management/issued`;
     this.notificationService
-      .send({
+      .broadcastAllChannels({
         user_id: letter.generated_by,
-        title: 'Letter Acknowledged',
+        organization_id: user.organizationId,
+        title: `Letter Acknowledged (${letter.letter_number})`,
         message: `${letter.title} (${letter.letter_number}) was acknowledged by the employee.`,
-        type: NotificationType.IN_APP,
         event_type: NotificationEventType.LETTER_ACKNOWLEDGED,
+        metadata: {
+          category: 'HR Letter',
+          letterId: letter.id,
+          letterNumber: letter.letter_number,
+          details: [
+            { label: 'Letter', value: letter.title },
+            { label: 'Letter No.', value: letter.letter_number },
+          ],
+          highlightTone: 'success',
+          ctaLabel: 'View Issued Letters',
+          ctaUrl: issuerUrl,
+        },
       })
       .catch(() => {});
 

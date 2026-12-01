@@ -4,8 +4,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -94,6 +97,8 @@ export class LeaveBalanceService {
     private readonly userRepo: Repository<User>,
     @InjectRepository(LeaveRequest)
     private readonly leaveRequestRepo: Repository<LeaveRequest>,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   // ─── Public: Initialization ────────────────────────────────────────────
@@ -482,7 +487,22 @@ export class LeaveBalanceService {
     }
 
     const updated = (await this.balanceRepo.findById(id, user.organizationId))!;
-    return this.toBalanceView(updated, updated.leave_type);
+    const view = this.toBalanceView(updated, updated.leave_type);
+
+    if (oldAllocated !== newAllocated) {
+      const diff = newAllocated - oldAllocated;
+      void this.notifyBalanceChanged({
+        employeeId: updated.employee_id,
+        organizationId: user.organizationId,
+        leaveTypeName: updated.leave_type?.name ?? 'Leave',
+        direction: diff > 0 ? LedgerDirection.CREDIT : LedgerDirection.DEBIT,
+        days: Math.abs(diff),
+        availableDays: view.available_days ?? 0,
+        reason: dto.reason,
+      });
+    }
+
+    return view;
   }
 
   async getBalanceById(user: LoggedInUser, id: string): Promise<BalanceView> {
@@ -575,7 +595,7 @@ export class LeaveBalanceService {
       throw new BadRequestException('days must be in 0.5 increments');
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const locked = await this.balanceRepo.lockOneByCompositeKey(
         balance.employee_id,
         balance.leave_type_id,
@@ -633,6 +653,60 @@ export class LeaveBalanceService {
         ledger_entry_id: ledger.id,
       };
     });
+
+    void this.notifyBalanceChanged({
+      employeeId: balance.employee_id,
+      organizationId: user.organizationId,
+      leaveTypeName: balance.leave_type?.name ?? 'Leave',
+      direction: dto.direction,
+      days: dto.days,
+      availableDays: result.available_days,
+      reason: dto.reason,
+    });
+
+    return result;
+  }
+
+  private async notifyBalanceChanged(args: {
+    employeeId: string;
+    organizationId: string;
+    leaveTypeName: string;
+    direction: LedgerDirection;
+    days: number;
+    availableDays: number;
+    reason?: string;
+  }): Promise<void> {
+    if (!this.notificationService) return;
+    try {
+      const isCredit = args.direction === LedgerDirection.CREDIT;
+      const verb = isCredit ? 'credited with' : 'debited by';
+      await this.notificationService.broadcastAllChannels({
+        user_id: args.employeeId,
+        organization_id: args.organizationId,
+        event_type: NotificationEventType.LEAVE_BALANCE_ADJUSTED,
+        title: `Leave balance ${isCredit ? 'credited' : 'adjusted'}: ${args.leaveTypeName}`,
+        message: `Your ${args.leaveTypeName} balance was ${verb} ${args.days} day${args.days === 1 ? '' : 's'} by your HR administrator. Current available balance: ${args.availableDays} day(s).`,
+        metadata: {
+          category: 'Leave Balance',
+          details: [
+            { label: 'Leave Type', value: args.leaveTypeName },
+            {
+              label: 'Adjustment',
+              value: `${isCredit ? '+' : '-'}${args.days} day(s)`,
+            },
+            { label: 'Available Balance', value: `${args.availableDays} day(s)` },
+          ],
+          highlightText: args.reason ? `Reason: ${args.reason}` : undefined,
+          highlightTone: isCredit ? 'success' : 'info',
+          ctaLabel: 'View Leave Balance',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Leave balance notification failed: ${(err as Error).message}`,
+      );
+    }
   }
 
   async recompute(

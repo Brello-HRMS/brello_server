@@ -19,6 +19,8 @@ import { PushWorker } from './workers/push.worker';
 import { Notification } from './entities/notification.entity';
 import { NotificationPreference } from './entities/notification-preference.entity';
 import { PushSubscription } from './entities/push-subscription.entity';
+import { User } from '../user/entities/user.entity';
+import { UserRoleMap } from '../rbac/entities/user-role-map.entity';
 import { RbacModule } from '../rbac/rbac.module';
 import { EmailIntegrationModule } from '../email-integration/email-integration.module';
 
@@ -33,6 +35,8 @@ import { EmailIntegrationModule } from '../email-integration/email-integration.m
       Notification,
       NotificationPreference,
       PushSubscription,
+      User,
+      UserRoleMap,
     ]),
   ],
   controllers: [NotificationController, SseController],

@@ -4,7 +4,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { CheckInDto } from '../dto/check-in.dto';
 import { CheckOutDto } from '../dto/check-out.dto';
@@ -51,6 +54,8 @@ export class AttendanceService {
     private readonly auditContext: AuditContextService,
     private readonly redisService: RedisService,
     private readonly dataSource: DataSource,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   private async publishAttendanceUpdatedEvent(user: LoggedInUser) {
@@ -225,6 +230,35 @@ export class AttendanceService {
         approval_status: ApprovalStatus.PENDING,
         modified_by: user.userId,
       });
+
+      if (this.notificationService) {
+        const dateStr = String(record.date);
+        void (async () => {
+          const emp = await this.notificationService!.resolveUserInfo(user.userId);
+          const empName = emp?.name ?? 'An employee';
+          await this.notificationService!.notifyManagerAndOrgAdmins({
+            employeeId: user.userId,
+            organizationId: user.organizationId,
+            event_type: NotificationEventType.ATTENDANCE_REMOTE_SUBMITTED,
+            title: `Remote work request from ${empName}`,
+            message: `${empName} checked in remotely on ${dateStr} and requires approval.`,
+            metadata: {
+              category: 'Remote Attendance',
+              details: [
+                { label: 'Employee', value: empName },
+                { label: 'Date', value: dateStr },
+                ...(distanceMeters !== null
+                  ? [{ label: 'Distance from Office', value: `${Math.round(distanceMeters)}m` }]
+                  : []),
+              ],
+              highlightText: dto.remote_reason ? `Reason: ${dto.remote_reason}` : undefined,
+              highlightTone: 'info',
+              ctaLabel: 'Review Remote Requests',
+              ctaUrl: `${this.notificationService!.getFrontendUrl()}/attendance`,
+            },
+          });
+        })();
+      }
     }
 
     if (attendanceMode === AttendanceMode.OFFICE_IN) {

@@ -94,8 +94,10 @@ export class PlatformAdminAuthService {
     this.notificationService.send({
       type: NotificationType.EMAIL,
       target_email: registerDto.email,
+      event_type: 'auth.otp',
       title: 'Platform Admin Registration OTP',
       message: `Your registration OTP is ${otp}. Please use it to activate your admin account.`,
+      metadata: { template: 'otp', otp, purpose: 'signup', expiresInMinutes: 10 },
     });
   }
 
@@ -160,8 +162,10 @@ export class PlatformAdminAuthService {
     this.notificationService.send({
       type: NotificationType.EMAIL,
       target_email: loginDto.email,
+      event_type: 'auth.otp',
       title: 'Platform Admin Login OTP',
       message: `Your login OTP is ${otp}. Please use it to access your admin account.`,
+      metadata: { template: 'otp', otp, purpose: 'login', expiresInMinutes: 10 },
     });
   }
 

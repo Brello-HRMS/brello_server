@@ -13,7 +13,7 @@ import { PlatformAddCommentDto } from '../dto/platform-add-comment.dto';
 import { PlatformQueryFeedbackDto } from '../dto/platform-query-feedback.dto';
 import { VALID_TRANSITIONS } from '../enums/feedback-status.enum';
 import { NotificationService } from '../../notification/services/notification.service';
-import { NotificationType } from '../../../common/enums/notification-type.enum';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
 @Injectable()
 export class PlatformFeedbackService {
@@ -83,9 +83,23 @@ export class PlatformFeedbackService {
     if (dto.status) {
       this.notifySubmitter(
         ticket.submitted_by,
-        'Your ticket status has been updated',
-        `Your ticket "${ticket.title}" is now ${dto.status}.`,
-        { ticket_id: id, new_status: dto.status },
+        ticket.organization_id,
+        `Ticket status updated: ${ticket.title}`,
+        `Your support ticket "${ticket.title}" has been updated to ${dto.status}.`,
+        {
+          ticket_id: id,
+          new_status: dto.status,
+          event_type: NotificationEventType.FEEDBACK_STATUS_UPDATED,
+          category: 'Support Ticket',
+          details: [
+            { label: 'Ticket', value: ticket.title },
+            { label: 'New Status', value: String(dto.status) },
+          ],
+          highlightText: dto.note ? `Note: ${dto.note}` : undefined,
+          highlightTone: 'info',
+          ctaLabel: 'View Ticket',
+          ctaUrl: `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/support/tickets`,
+        },
       );
     }
 
@@ -106,9 +120,18 @@ export class PlatformFeedbackService {
     if (!dto.is_internal) {
       this.notifySubmitter(
         ticket.submitted_by,
-        'New reply on your ticket',
-        `The Brello team replied to "${ticket.title}".`,
-        { ticket_id: id },
+        ticket.organization_id,
+        `New reply on your ticket: ${ticket.title}`,
+        `The Brello support team replied to your ticket "${ticket.title}".`,
+        {
+          ticket_id: id,
+          event_type: NotificationEventType.FEEDBACK_REPLIED,
+          category: 'Support Reply',
+          highlightText: dto.body,
+          highlightTone: 'info',
+          ctaLabel: 'Reply in Brello',
+          ctaUrl: `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/support/tickets`,
+        },
       );
     }
 
@@ -121,16 +144,18 @@ export class PlatformFeedbackService {
 
   private notifySubmitter(
     userId: string,
+    organizationId: string | undefined,
     title: string,
     message: string,
     metadata: Record<string, any>,
   ) {
     this.notificationService
-      .send({
+      .broadcastAllChannels({
         user_id: userId,
+        organization_id: organizationId,
+        event_type: metadata.event_type,
         title,
         message,
-        type: NotificationType.IN_APP,
         metadata,
       })
       .catch(() => {

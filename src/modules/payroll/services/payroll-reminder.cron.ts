@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -6,17 +6,15 @@ import { PayrollSetting } from '../entities/payroll-setting.entity';
 import { PayrollSourceRepository } from '../repositories/payroll-source.repository';
 import { LeaveRequest } from '../../leave-request/entities/leave-request.entity';
 import { LeaveRequestStatus } from '../../leave-request/enums';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
- * A few days before each org's payout date, warns when payroll inputs aren't ready
- * — unfinalized (pending-approval) attendance, pending auto-checkout corrections,
- * or undecided leave requests in the current month. Replaces the previously mocked
- * checks with real queries.
- *
- * TODO(notification): dispatch these warnings to each org's payroll admins via
- * NotificationService once recipient resolution (RBAC role lookup) is wired.
+ * A few days before each org's payout date, warns payroll admins when inputs
+ * aren't ready — unfinalized (pending-approval) attendance, pending
+ * auto-checkout corrections, or undecided leave requests in the current month.
  */
 @Injectable()
 export class PayrollReminderCron {
@@ -28,6 +26,8 @@ export class PayrollReminderCron {
     @InjectRepository(LeaveRequest)
     private readonly leaveRepo: Repository<LeaveRequest>,
     private readonly sourceRepo: PayrollSourceRepository,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -81,6 +81,39 @@ export class PayrollReminderCron {
               `${pendingCorrections.length} auto-checkout correction(s) pending, ` +
               `${pendingLeaves} leave request(s) pending. Resolve before processing payroll.`,
           );
+
+          if (this.notificationService) {
+            await this.notificationService.notifyOrgAdmins({
+              organizationId: setting.organization_id,
+              event_type: NotificationEventType.PAYROLL_REMINDER,
+              title: 'Action Required: Pending items before upcoming payroll run',
+              message:
+                `Your payroll payout date (${setting.payout_date ?? 28}th) is approaching, ` +
+                `and there are unresolved items that could affect salary calculations.`,
+              metadata: {
+                category: 'Payroll Readiness',
+                details: [
+                  {
+                    label: 'Pending Remote Attendance',
+                    value: String(pendingAttendance.length),
+                  },
+                  {
+                    label: 'Pending Auto-Checkout Corrections',
+                    value: String(pendingCorrections.length),
+                  },
+                  {
+                    label: 'Pending Leave Requests',
+                    value: String(pendingLeaves),
+                  },
+                ],
+                highlightText:
+                  'Please approve or reject all pending items before processing and locking payroll.',
+                highlightTone: 'warning',
+                ctaLabel: 'Open Payroll',
+                ctaUrl: `${this.notificationService.getFrontendUrl()}/payroll`,
+              },
+            });
+          }
         }
       } catch (err) {
         this.logger.error(

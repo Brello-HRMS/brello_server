@@ -98,7 +98,11 @@ export class OfferApprovalService {
     });
 
     const firstStep = steps[0];
-    await this.notificationService.notifyApprover(firstStep.approver_id, offer.offer_number ?? offerId);
+    await this.notificationService.notifyApprover(
+      firstStep.approver_id,
+      offer.offer_number ?? offerId,
+      user.organizationId,
+    );
   }
 
   async approve(user: LoggedInUser, offerId: string, dto: ApproveOfferStepDto): Promise<void> {
@@ -115,12 +119,24 @@ export class OfferApprovalService {
 
     if (nextStep) {
       await this.offerRepo.update(offerId, { current_approval_step: nextStep.step_order });
-      await this.notificationService.notifyApprover(nextStep.approver_id, offer.offer_number ?? offerId);
+      await this.notificationService.notifyApprover(
+        nextStep.approver_id,
+        offer.offer_number ?? offerId,
+        user.organizationId,
+      );
     } else {
       // All steps approved
       await this.offerRepo.update(offerId, {
         offer_status: OfferStatus.APPROVED,
         current_approval_step: null,
+      });
+      const hrUserId = offer.modified_by ?? user.userId;
+      await this.notificationService.notifyHrApprovalCompleted({
+        hrUserId,
+        organizationId: user.organizationId,
+        offerNumber: offer.offer_number ?? offerId,
+        approved: true,
+        comment: dto.comment,
       });
     }
 
@@ -135,7 +151,7 @@ export class OfferApprovalService {
   }
 
   async reject(user: LoggedInUser, offerId: string, dto: RejectOfferStepDto): Promise<void> {
-    const { step } = await this.findCurrentStep(user, offerId);
+    const { step, offer } = await this.findCurrentStep(user, offerId);
 
     await this.stepRepo.update(step.id, {
       approval_status: OfferApprovalStatus.REJECTED,
@@ -146,6 +162,15 @@ export class OfferApprovalService {
     await this.offerRepo.update(offerId, {
       offer_status: OfferStatus.DRAFT,
       current_approval_step: null,
+    });
+
+    const hrUserId = offer.modified_by ?? user.userId;
+    await this.notificationService.notifyHrApprovalCompleted({
+      hrUserId,
+      organizationId: user.organizationId,
+      offerNumber: offer.offer_number ?? offerId,
+      approved: false,
+      comment: dto.comment,
     });
 
     await this.timelineRepo.record({

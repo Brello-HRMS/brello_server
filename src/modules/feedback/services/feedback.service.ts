@@ -13,10 +13,11 @@ import { FeedbackPriority } from '../enums/feedback-priority.enum';
 import { FeedbackType } from '../enums/feedback-type.enum';
 import { FEEDBACK_CATEGORIES, ISSUE_CATEGORIES } from '../enums/feedback-category.enum';
 import { NotificationService } from '../../notification/services/notification.service';
-import { NotificationType } from '../../../common/enums/notification-type.enum';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
-// Platform admin user ID to notify — resolved via env/config in production
+// Platform admin user ID / email to notify — resolved via env/config in production
 const PLATFORM_ADMIN_NOTIFICATION_USER_ID = process.env.PLATFORM_ADMIN_USER_ID ?? null;
+const PLATFORM_ADMIN_NOTIFICATION_EMAIL = process.env.PLATFORM_ADMIN_EMAIL ?? null;
 
 @Injectable()
 export class FeedbackService {
@@ -49,10 +50,40 @@ export class FeedbackService {
       created_by: userId,
     });
 
+    void this.notificationService
+      .broadcastAllChannels({
+        user_id: userId,
+        organization_id: organizationId,
+        event_type: NotificationEventType.FEEDBACK_SUBMITTED,
+        title: `Support Ticket Received: ${dto.title}`,
+        message: 'Thank you for reaching out! We have received your ticket and our support team will review it shortly.',
+        metadata: {
+          ticket_id: ticket.id,
+          category: 'Support Ticket',
+          details: [
+            { label: 'Ticket Title', value: dto.title },
+            { label: 'Type', value: String(dto.type) },
+            { label: 'Category', value: String(dto.category) },
+            { label: 'Status', value: FeedbackStatus.SUBMITTED },
+          ],
+          ctaLabel: 'View Ticket',
+          ctaUrl: `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/support/tickets`,
+        },
+      })
+      .catch(() => {});
+
     this.notifyPlatformAdmin(
       `New ${dto.type === FeedbackType.FEEDBACK ? 'Feedback' : 'Issue Report'} submitted`,
       `"${dto.title}" submitted by an org user.`,
-      { ticket_id: ticket.id },
+      {
+        ticket_id: ticket.id,
+        event_type: NotificationEventType.FEEDBACK_SUBMITTED,
+        category: 'Support Ticket',
+        details: [
+          { label: 'Title', value: dto.title },
+          { label: 'Category', value: String(dto.category) },
+        ],
+      },
     );
 
     return ticket;
@@ -97,7 +128,13 @@ export class FeedbackService {
     this.notifyPlatformAdmin(
       'New follow-up comment',
       `A follow-up was added to ticket "${ticket.title}".`,
-      { ticket_id: ticketId },
+      {
+        ticket_id: ticketId,
+        event_type: NotificationEventType.FEEDBACK_REPLIED,
+        category: 'Support Ticket',
+        highlightText: dto.body,
+        highlightTone: 'info',
+      },
     );
 
     return comment;
@@ -117,13 +154,14 @@ export class FeedbackService {
   }
 
   private notifyPlatformAdmin(title: string, message: string, metadata: Record<string, any>) {
-    if (!PLATFORM_ADMIN_NOTIFICATION_USER_ID) return;
+    if (!PLATFORM_ADMIN_NOTIFICATION_USER_ID && !PLATFORM_ADMIN_NOTIFICATION_EMAIL) return;
     this.notificationService
-      .send({
-        user_id: PLATFORM_ADMIN_NOTIFICATION_USER_ID,
+      .broadcastAllChannels({
+        user_id: PLATFORM_ADMIN_NOTIFICATION_USER_ID ?? undefined,
+        target_email: PLATFORM_ADMIN_NOTIFICATION_EMAIL ?? undefined,
+        event_type: metadata.event_type,
         title,
         message,
-        type: NotificationType.IN_APP,
         metadata,
       })
       .catch(() => {

@@ -380,7 +380,15 @@ export class PaymentService {
         payment.invoice_id,
         payment.organization_id,
       );
-      if (invoice) await this.invoiceService.markFailed(invoice);
+      if (invoice) {
+        await this.invoiceService.markFailed(invoice);
+        await this.safeNotify(() =>
+          this.billingNotification.sendPaymentFailedNotice(
+            invoice,
+            payment.failure_reason,
+          ),
+        );
+      }
     }
   }
 

@@ -60,14 +60,46 @@ export class OfferNotificationService {
     });
   }
 
-  async sendOfferEmail(payload: CandidateEmailPayload): Promise<void> {
+  async sendOfferEmail(
+    payload: CandidateEmailPayload & { isRevision?: boolean; changeSummary?: string | null },
+  ): Promise<void> {
+    const versionNum = payload.offer.current_version ?? 1;
+    const isRevision = payload.isRevision ?? versionNum > 1;
+    const positionTitle = payload.offer.position ?? 'our company';
+    const title = isRevision
+      ? `Updated Offer Letter (v${versionNum}) from ${positionTitle}`
+      : `Your Offer Letter from ${positionTitle}`;
+
     await this.notificationService.send({
       target_email: payload.candidate.email,
-      title: `Your Offer Letter from ${payload.offer.position ?? 'our company'}`,
+      organization_id: payload.offer.organization_id,
+      title,
       message: this.buildOfferEmailBody(payload),
       type: NotificationType.EMAIL,
-      event_type: NotificationEventType.OFFER_SENT,
-      metadata: { offer_number: payload.offer.offer_number, portal_link: payload.portalLink },
+      event_type: isRevision
+        ? NotificationEventType.OFFER_UPDATED
+        : NotificationEventType.OFFER_SENT,
+      metadata: {
+        offer_number: payload.offer.offer_number,
+        portal_link: payload.portalLink,
+        category: isRevision ? 'Revised Offer' : 'Offer Letter',
+        details: [
+          ...(payload.offer.offer_number
+            ? [{ label: 'Offer Number', value: payload.offer.offer_number }]
+            : []),
+          ...(payload.offer.position
+            ? [{ label: 'Role', value: payload.offer.position }]
+            : []),
+          { label: 'Version', value: `v${versionNum}` },
+        ],
+        highlightText:
+          isRevision && payload.changeSummary
+            ? `Summary of changes: ${payload.changeSummary}`
+            : undefined,
+        highlightTone: 'info',
+        ctaLabel: 'View & Respond to Offer',
+        ctaUrl: payload.portalLink,
+      },
     });
   }
 
@@ -164,14 +196,119 @@ export class OfferNotificationService {
     });
   }
 
-  async notifyApprover(approverUserId: string, offerNumber: string): Promise<void> {
-    await this.notificationService.send({
+  async notifyApprover(
+    approverUserId: string,
+    offerNumber: string,
+    organizationId?: string,
+  ): Promise<void> {
+    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management`;
+    await this.notificationService.broadcastAllChannels({
       user_id: approverUserId,
-      title: 'Offer Pending Your Approval',
-      message: `Offer ${offerNumber} is waiting for your approval.`,
-      type: NotificationType.IN_APP,
+      organization_id: organizationId,
+      title: `Offer Pending Your Approval (${offerNumber})`,
+      message: `Offer ${offerNumber} has been submitted and is awaiting your approval.`,
       event_type: NotificationEventType.OFFER_APPROVAL_PENDING,
+      metadata: {
+        category: 'Offer Approval',
+        details: [{ label: 'Offer Reference', value: offerNumber }],
+        ctaLabel: 'Review Offer',
+        ctaUrl: offerUrl,
+      },
     });
+  }
+
+  async notifyHrApprovalCompleted(args: {
+    hrUserId: string;
+    organizationId: string;
+    offerNumber: string;
+    approved: boolean;
+    comment?: string;
+  }): Promise<void> {
+    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management`;
+    await this.notificationService.broadcastAllChannels({
+      user_id: args.hrUserId,
+      organization_id: args.organizationId,
+      title: args.approved
+        ? `Offer Approved (${args.offerNumber}) — Ready to Send`
+        : `Offer Approval Rejected (${args.offerNumber})`,
+      message: args.approved
+        ? `All approval steps for offer ${args.offerNumber} have been completed. You can now send it to the candidate.`
+        : `Offer ${args.offerNumber} was rejected during approval and returned to draft.`,
+      event_type: NotificationEventType.OFFER_APPROVAL_COMPLETED,
+      metadata: {
+        category: 'Offer Approval',
+        details: [{ label: 'Offer Reference', value: args.offerNumber }],
+        highlightText: args.comment ? `Comment: ${args.comment}` : undefined,
+        highlightTone: args.approved ? 'success' : 'danger',
+        ctaLabel: 'Open Offer Management',
+        ctaUrl: offerUrl,
+      },
+    });
+  }
+
+  async notifyOfferExpired(args: {
+    offer: Offer;
+    candidate: OfferCandidate | null;
+  }): Promise<void> {
+    const offerRef = args.offer.offer_number ?? args.offer.id;
+    const hrTitle = `Offer Expired (${offerRef})`;
+    const candidateLabel = args.candidate
+      ? this.candidateName(args.candidate)
+      : 'candidate';
+    const hrMessage = `Offer ${offerRef} for ${candidateLabel} (${args.offer.position ?? 'role'}) has passed its expiry deadline without completion.`;
+    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management`;
+
+    if (args.offer.modified_by) {
+      await this.notificationService.broadcastAllChannels({
+        user_id: args.offer.modified_by,
+        organization_id: args.offer.organization_id,
+        title: hrTitle,
+        message: hrMessage,
+        event_type: NotificationEventType.OFFER_EXPIRED,
+        metadata: {
+          category: 'Offer Expired',
+          details: [
+            { label: 'Offer Reference', value: offerRef },
+            { label: 'Candidate', value: candidateLabel },
+          ],
+          highlightTone: 'warning',
+          ctaLabel: 'Manage Offers',
+          ctaUrl: offerUrl,
+        },
+      });
+    } else {
+      await this.notificationService.notifyOrgAdmins({
+        organizationId: args.offer.organization_id,
+        title: hrTitle,
+        message: hrMessage,
+        event_type: NotificationEventType.OFFER_EXPIRED,
+        metadata: {
+          category: 'Offer Expired',
+          details: [
+            { label: 'Offer Reference', value: offerRef },
+            { label: 'Candidate', value: candidateLabel },
+          ],
+          highlightTone: 'warning',
+          ctaLabel: 'Manage Offers',
+          ctaUrl: offerUrl,
+        },
+      });
+    }
+
+    if (args.candidate?.email) {
+      await this.notificationService.send({
+        target_email: args.candidate.email,
+        organization_id: args.offer.organization_id,
+        title: `Your Offer (${offerRef}) Has Expired`,
+        message: `Hi ${args.candidate.first_name},\n\nThe offer (${offerRef}) extended to you for ${args.offer.position ?? 'the role'} has expired. Please reach out to your recruiter if you'd like to request an extension.`,
+        type: NotificationType.EMAIL,
+        event_type: NotificationEventType.OFFER_EXPIRED,
+        metadata: {
+          category: 'Offer Notice',
+          details: [{ label: 'Offer Reference', value: offerRef }],
+        },
+      });
+    }
   }
 
   private candidateName(candidate: OfferCandidate): string {

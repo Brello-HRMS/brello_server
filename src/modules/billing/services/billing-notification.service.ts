@@ -14,7 +14,8 @@ import { Organization } from '../../organization/entities/organization.entity';
 import { OrganizationSubscription } from '../../plan/entities/organization-subscription.entity';
 import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
 import { User } from '../../user/entities/user.entity';
-import { Invoice } from '../entities/invoice.entity';
+import { BillingCycle } from '../../plan/entities/plan.entity';
+import { Invoice, InvoiceStatus } from '../entities/invoice.entity';
 import { BillingProfileService } from './billing-profile.service';
 import { InvoicePdfService } from './invoice-pdf.service';
 
@@ -90,9 +91,19 @@ export class BillingNotificationService {
     const invoiceUrl = `${this.frontendUrl}/billing/invoice?id=${invoice.id}`;
     const dueDate = formatDate(invoice.due_date);
     const period = `${formatDate(invoice.billing_period_start)} – ${formatDate(invoice.billing_period_end)}`;
-    const prefix = opts?.isReminder ? 'Reminder: ' : '';
+    const isOverdue = invoice.invoice_status === InvoiceStatus.OVERDUE;
+    const prefix = isOverdue
+      ? 'Overdue Reminder: '
+      : opts?.isReminder
+        ? 'Reminder: '
+        : '';
     const title = `${prefix}Invoice ${invoice.invoice_number} for ${invoice.plan_name_snapshot} (${formatMoney(invoice.total)})`;
-    const message = `Invoice ${invoice.invoice_number} for ${invoice.plan_name_snapshot} (${invoice.billing_cycle}) totaling ${formatMoney(invoice.total)} is due on ${dueDate}.`;
+    const message = isOverdue
+      ? `Invoice ${invoice.invoice_number} for ${invoice.plan_name_snapshot} (${invoice.billing_cycle}) totaling ${formatMoney(invoice.total)} was due on ${dueDate} and is now overdue. Please pay immediately at ${invoiceUrl} to avoid service interruption.`
+      : `Invoice ${invoice.invoice_number} for ${invoice.plan_name_snapshot} (${invoice.billing_cycle}) totaling ${formatMoney(invoice.total)} is due on ${dueDate}.`;
+    const eventType = isOverdue
+      ? NotificationEventType.BILLING_INVOICE_OVERDUE
+      : NotificationEventType.BILLING_INVOICE_SENT;
 
     const sentTo: string[] = [];
 
@@ -102,7 +113,7 @@ export class BillingNotificationService {
           user_id: recipient.userId,
           target_email: recipient.email,
           organization_id: invoice.organization_id,
-          event_type: NotificationEventType.BILLING_INVOICE_SENT,
+          event_type: eventType,
           type: NotificationType.EMAIL,
           title,
           message,
@@ -129,7 +140,7 @@ export class BillingNotificationService {
           await this.notificationService.send({
             user_id: recipient.userId,
             organization_id: invoice.organization_id,
-            event_type: NotificationEventType.BILLING_INVOICE_SENT,
+            event_type: eventType,
             type: NotificationType.IN_APP,
             title,
             message,
@@ -327,6 +338,86 @@ export class BillingNotificationService {
       ctaLabel: 'View Invoices',
       ctaUrl: `${this.frontendUrl}/billing/invoice?id=${invoice.id}`,
       actionUrl: `/billing/invoice?id=${invoice.id}`,
+    });
+  }
+
+  async sendPaymentFailedNotice(
+    invoice: Invoice,
+    failureReason?: string | null,
+  ): Promise<void> {
+    const orgName = await this.getOrganizationName(invoice.organization_id);
+    const recipients = await this.resolveRecipients(invoice.organization_id);
+    if (recipients.length === 0) return;
+
+    const reasonText = failureReason ? ` Reason: ${failureReason}.` : '';
+    const retryUrl = `${this.frontendUrl}/billing/invoice?id=${invoice.id}`;
+    const title = `Payment failed for ${invoice.invoice_number} (${formatMoney(invoice.total)})`;
+    const bodyText = `Your payment attempt of ${formatMoney(invoice.total)} for ${invoice.plan_name_snapshot} (${invoice.billing_cycle}) did not go through.${reasonText} Please retry payment to keep your subscription uninterrupted.`;
+
+    await this.sendStatusNoticeToRecipients(recipients, {
+      organizationId: invoice.organization_id,
+      eventType: NotificationEventType.BILLING_PAYMENT_FAILED,
+      title,
+      headingText: 'Payment failed',
+      orgName,
+      bodyText,
+      ctaLabel: 'Retry Payment',
+      ctaUrl: retryUrl,
+      actionUrl: `/billing/invoice?id=${invoice.id}`,
+    });
+  }
+
+  async sendScheduledPlanChangeNotice(
+    sub: OrganizationSubscription,
+    targetPlanName: string,
+    targetCycle: BillingCycle | string,
+  ): Promise<void> {
+    const orgName = await this.getOrganizationName(sub.organization_id);
+    const recipients = await this.resolveRecipients(sub.organization_id);
+    if (recipients.length === 0) return;
+
+    const effectiveText = sub.end_date
+      ? ` on ${formatDate(sub.end_date)}`
+      : ' at the end of your current billing cycle';
+    const title = `Plan change scheduled: ${targetPlanName} (${targetCycle})`;
+    const bodyText = `Your subscription for ${orgName} is scheduled to switch to the ${targetPlanName} (${targetCycle}) plan${effectiveText}. Your current plan remains active until then.`;
+
+    await this.sendStatusNoticeToRecipients(recipients, {
+      organizationId: sub.organization_id,
+      eventType: NotificationEventType.BILLING_PLAN_CHANGE_SCHEDULED,
+      title,
+      headingText: 'Plan change scheduled',
+      orgName,
+      bodyText,
+      ctaLabel: 'View Plan Details',
+      ctaUrl: `${this.frontendUrl}/billing/plan`,
+      actionUrl: '/billing/plan',
+    });
+  }
+
+  async sendPendingChangeCancelledNotice(
+    sub: OrganizationSubscription,
+    currentPlanName: string,
+    cancelledPlanName?: string | null,
+  ): Promise<void> {
+    const orgName = await this.getOrganizationName(sub.organization_id);
+    const recipients = await this.resolveRecipients(sub.organization_id);
+    if (recipients.length === 0) return;
+
+    const cancelledLabel = cancelledPlanName ? ` to ${cancelledPlanName}` : '';
+    const title = 'Scheduled plan change cancelled';
+    const bodyText = `The scheduled plan change${cancelledLabel} for ${orgName} has been cancelled. Your organization remains on the ${currentPlanName} (${sub.billing_cycle}) plan.`;
+
+    await this.sendStatusNoticeToRecipients(recipients, {
+      organizationId: sub.organization_id,
+      eventType: NotificationEventType.BILLING_PLAN_CHANGE_CANCELLED,
+      title,
+      headingText: 'Scheduled plan change cancelled',
+      orgName,
+      bodyText,
+      ctaLabel: 'Manage Subscription',
+      ctaUrl: `${this.frontendUrl}/billing/plan`,
+      actionUrl: '/billing/plan',
     });
   }
 

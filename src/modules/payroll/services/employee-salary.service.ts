@@ -1,7 +1,10 @@
 import {
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { EmployeeSalary } from '../entities/employee-salary.entity';
 import { EmployeeSalaryComponent } from '../entities/employee-salary-component.entity';
 import {
@@ -32,6 +35,8 @@ export class EmployeeSalaryEngine {
     private readonly employeeSalaryRepository: EmployeeSalaryRepository,
     private readonly templateEngine: SalaryTemplateEngine,
     private readonly auditContext: AuditContextService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   async assignSalary(
@@ -48,7 +53,7 @@ export class EmployeeSalaryEngine {
       dto.overrides,
     );
 
-    return this.employeeSalaryRepository.createNewVersion({
+    const saved = await this.employeeSalaryRepository.createNewVersion({
       user_id: dto.user_id,
       ctc: dto.ctc,
       effective_from: effectiveFrom,
@@ -56,6 +61,16 @@ export class EmployeeSalaryEngine {
       organization_id: organizationId,
       components: snapshot,
     });
+
+    void this.notifySalaryRevised({
+      userId: dto.user_id,
+      organizationId,
+      ctc: dto.ctc,
+      effectiveFrom,
+      isUpdate: false,
+    });
+
+    return saved;
   }
 
   /**
@@ -101,6 +116,13 @@ export class EmployeeSalaryEngine {
           components: snapshot,
         });
         assigned++;
+        void this.notifySalaryRevised({
+          userId,
+          organizationId,
+          ctc: dto.ctc,
+          effectiveFrom,
+          isUpdate: false,
+        });
       } catch {
         failed.push(userId);
       }
@@ -268,15 +290,62 @@ export class EmployeeSalaryEngine {
       }
     }
 
+    const effectiveFrom = new Date(dto.effective_from);
     await this.employeeSalaryRepository.createNewVersion({
       user_id: userId,
       ctc: Number(existing.ctc),
-      effective_from: new Date(dto.effective_from),
+      effective_from: effectiveFrom,
       enterprise_id: enterpriseId,
       organization_id: organizationId,
       components: updatedComponents,
     });
 
+    void this.notifySalaryRevised({
+      userId,
+      organizationId,
+      ctc: Number(existing.ctc),
+      effectiveFrom,
+      isUpdate: true,
+    });
+
     return { message: 'Salary updated successfully.' };
+  }
+
+  private async notifySalaryRevised(args: {
+    userId: string;
+    organizationId: string;
+    ctc: number;
+    effectiveFrom: Date;
+    isUpdate: boolean;
+  }): Promise<void> {
+    if (!this.notificationService) return;
+    try {
+      const ctcLabel = `₹${Number(args.ctc).toLocaleString('en-IN')}`;
+      const effectiveLabel = args.effectiveFrom.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+      await this.notificationService.broadcastAllChannels({
+        user_id: args.userId,
+        organization_id: args.organizationId,
+        event_type: NotificationEventType.PAYROLL_SALARY_REVISED,
+        title: args.isUpdate
+          ? 'Your salary structure has been revised'
+          : 'Your salary structure has been assigned',
+        message: `Your compensation structure (Annual CTC: ${ctcLabel}) is effective from ${effectiveLabel}.`,
+        metadata: {
+          category: 'Compensation',
+          details: [
+            { label: 'Annual CTC', value: ctcLabel },
+            { label: 'Effective From', value: effectiveLabel },
+          ],
+          ctaLabel: 'View Salary & Payslips',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/payroll/payslips`,
+        },
+      });
+    } catch {
+      // Non-fatal
+    }
   }
 }

@@ -5,9 +5,13 @@ import {
   BadRequestException,
   Logger,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationType } from '../../../common/enums/notification-type.enum';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { UserRepository } from '../repositories/user.repository';
 import { UserDepartmentRepository } from '../repositories/department.repository';
 import { UserDesignationRepository } from '../repositories/designation.repository';
@@ -37,6 +41,8 @@ export class UserService {
     private readonly enterpriseService: EnterpriseService,
     @Inject(forwardRef(() => OrganizationService))
     private readonly organizationService: OrganizationService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) { }
 
   // Hash password using bcrypt
@@ -329,7 +335,7 @@ export class UserService {
     this.logger.log(`Updating user: ${id}`);
 
     // Verify user exists
-    await this.findOne(id, loggedInUser);
+    const existingUser = await this.findOne(id, loggedInUser);
 
     // Validate enterprise if being updated
     if (updateUserDto.enterprise_id) {
@@ -376,6 +382,47 @@ export class UserService {
     }
 
     this.logger.log(`User updated successfully: ${id}`);
+
+    if (
+      this.notificationService &&
+      updateUserDto.email &&
+      existingUser.email &&
+      existingUser.email.toLowerCase() !== updatedUser.email.toLowerCase()
+    ) {
+      const details = [
+        { label: 'Previous Email', value: existingUser.email },
+        { label: 'New Work Email', value: updatedUser.email },
+      ];
+      void Promise.allSettled([
+        this.notificationService.send({
+          target_email: existingUser.email,
+          organization_id: updatedUser.organization_id ?? undefined,
+          event_type: NotificationEventType.EMPLOYEE_UPDATED,
+          type: NotificationType.EMAIL,
+          title: 'Security Notice: Your Brello work email was changed',
+          message: `The work email on your Brello account was changed from ${existingUser.email} to ${updatedUser.email}. If you did not expect this change, contact your administrator immediately.`,
+          metadata: {
+            category: 'Security Notice',
+            details,
+            highlightText: 'Future sign-in OTPs will be sent to the new work email.',
+            highlightTone: 'warning',
+          },
+        }),
+        this.notificationService.broadcastAllChannels({
+          user_id: updatedUser.id,
+          target_email: updatedUser.email,
+          organization_id: updatedUser.organization_id ?? undefined,
+          event_type: NotificationEventType.EMPLOYEE_UPDATED,
+          title: 'Your Brello work email has been updated',
+          message: `Your Brello work email has been updated to ${updatedUser.email}. Use this email address next time you sign in.`,
+          metadata: {
+            category: 'Account Update',
+            details,
+          },
+        }),
+      ]);
+    }
+
     return updatedUser;
   }
 
@@ -384,7 +431,7 @@ export class UserService {
     this.logger.log(`Deleting user: ${id}`);
 
     // Verify user exists
-    await this.findOne(id, loggedInUser);
+    const existingUser = await this.findOne(id, loggedInUser);
 
     await this.userRepository.softDelete(id);
 

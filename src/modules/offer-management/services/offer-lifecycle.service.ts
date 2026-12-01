@@ -181,7 +181,13 @@ export class OfferLifecycleService {
     const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, user.organizationId);
     if (candidate) {
       const portalLink = buildPortalLink(token);
-      await this.notificationService.sendOfferEmail({ candidate, offer: updatedOffer, portalLink });
+      await this.notificationService.sendOfferEmail({
+        candidate,
+        offer: updatedOffer,
+        portalLink,
+        isRevision: newVersionNumber > 1,
+        changeSummary: dto.change_summary ?? null,
+      });
     }
 
     return updatedOffer;

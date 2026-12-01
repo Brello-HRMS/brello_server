@@ -111,6 +111,13 @@ export class SubscriptionBillingService {
       current.pending_plan_id = newPlan.id;
       current.pending_billing_cycle = args.newCycle;
       await this.subOrm.save(current);
+      await this.safeNotify(() =>
+        this.billingNotification.sendScheduledPlanChangeNotice(
+          current,
+          newPlan.name,
+          args.newCycle,
+        ),
+      );
       return { subscription: current, invoice: null, applied: 'next_cycle' };
     }
 
@@ -221,9 +228,26 @@ export class SubscriptionBillingService {
     this.auditContext.setPreValue(
       current as unknown as Record<string, unknown>,
     );
+    const prevPendingPlanId = current.pending_plan_id;
     current.pending_plan_id = null;
     current.pending_billing_cycle = null;
-    return this.subOrm.save(current);
+    const saved = await this.subOrm.save(current);
+
+    const [currentPlan, cancelledPlan] = await Promise.all([
+      this.planRepo.findOneById(saved.plan_id).catch(() => null),
+      prevPendingPlanId
+        ? this.planRepo.findOneById(prevPendingPlanId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    await this.safeNotify(() =>
+      this.billingNotification.sendPendingChangeCancelledNotice(
+        saved,
+        currentPlan?.name ?? 'Current',
+        cancelledPlan?.name ?? null,
+      ),
+    );
+
+    return saved;
   }
 
   private shouldApplyImmediately(

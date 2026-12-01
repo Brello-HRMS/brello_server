@@ -11,6 +11,7 @@ import { LeaveType } from '../leave-config/entities/leave-type.entity';
 import { User } from '../user/entities/user.entity';
 import { LeaveRequest } from '../leave-request/entities/leave-request.entity';
 import { RbacModule } from '../rbac/rbac.module';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { RbacModule } from '../rbac/rbac.module';
       LeaveRequest,
     ]),
     RbacModule,
+    NotificationModule,
   ],
   controllers: [LeaveBalanceController],
   providers: [

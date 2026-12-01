@@ -179,8 +179,10 @@ export class LeadService {
     this.notificationService.send({
       type: NotificationType.EMAIL,
       target_email: email,
+      event_type: 'auth.otp',
       title: 'Verify Your Email',
       message: `Your verification OTP is ${otp}. It will expire in 10 minutes.`,
+      metadata: { template: 'otp', otp, purpose: 'signup', expiresInMinutes: 10 },
     });
 
   }

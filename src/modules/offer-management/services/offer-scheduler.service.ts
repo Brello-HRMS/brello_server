@@ -42,6 +42,19 @@ export class OfferSchedulerService {
         organization_id: offer.organization_id,
         enterprise_id: offer.enterprise_id,
       });
+
+      const candidate = offer.candidate_id
+        ? await this.candidateRepo
+            .findOneByOrg(offer.candidate_id, offer.organization_id)
+            .catch(() => null)
+        : null;
+      await this.notificationService
+        .notifyOfferExpired({ offer, candidate })
+        .catch((err: Error) =>
+          this.logger.warn(
+            `Offer expiry notification failed for ${offer.id}: ${err.message}`,
+          ),
+        );
     }
   }
 

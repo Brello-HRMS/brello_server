@@ -11,6 +11,7 @@ import { TrialReminderEmail } from '../templates/trial-reminder';
 import { PlanExpiryReminderEmail } from '../templates/plan-expiry-reminder';
 import { BillingInvoiceEmail } from '../templates/billing-invoice';
 import { BillingStatusNoticeEmail } from '../templates/billing-status-notice';
+import { NotificationEmail, type EmailDetailRow, type HighlightTone } from '../templates/notification-email';
 import { GmailSenderService } from '../../email-integration/services/gmail-sender.service';
 
 @Injectable()
@@ -214,7 +215,21 @@ export class EmailNotificationService {
       return render(element);
     }
 
-    // Generic fallback — plain message wrapped in minimal HTML
-    return `<div style="font-family: sans-serif; padding: 32px"><p>${dto.message}</p></div>`;
+    // Branded general HTML email template for all non-specialized events
+    const element = React.createElement(NotificationEmail, {
+      title: dto.title,
+      message: dto.message,
+      category: dto.metadata?.category as string | undefined,
+      greeting: dto.metadata?.greeting as string | undefined,
+      details: Array.isArray(dto.metadata?.details)
+        ? (dto.metadata.details as EmailDetailRow[])
+        : undefined,
+      highlightText: dto.metadata?.highlightText as string | undefined,
+      highlightTone: dto.metadata?.highlightTone as HighlightTone | undefined,
+      ctaLabel: dto.metadata?.ctaLabel as string | undefined,
+      ctaUrl: dto.metadata?.ctaUrl as string | undefined,
+      footerNote: dto.metadata?.footerNote as string | undefined,
+    });
+    return render(element);
   }
 }

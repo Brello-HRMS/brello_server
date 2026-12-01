@@ -36,6 +36,7 @@ import { AuditContextService } from '../../audit/services/audit-context.service'
 import { Holiday } from '../../holiday/entities/holiday.entity';
 import { AttendanceMaterializationService } from '../../attendance/services/attendance-materialization.service';
 import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
 const LWP_CODE = 'LWP';
 
@@ -112,7 +113,7 @@ export class LeaveRequestService {
       await this.validateForSubmit(user, dto, ctx, undefined);
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const created = manager.create(LeaveRequest, {
         employee_id: user.userId,
         leave_type_id: dto.leave_type_id,
@@ -183,6 +184,19 @@ export class LeaveRequestService {
         submitted_at: saved.submitted_at,
       };
     });
+
+    if (submit) {
+      void this.notifyLeaveSubmitted({
+        user,
+        leaveTypeName: ctx.leaveType.name,
+        fromDate: result.from_date,
+        toDate: result.to_date,
+        totalDays: result.total_days,
+        reason: dto.reason,
+      });
+    }
+
+    return result;
   }
 
   async validate(
@@ -357,7 +371,7 @@ export class LeaveRequestService {
     };
     await this.validateForSubmit(user, dtoForValidation, ctx, request.id);
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const submittedAt = new Date();
       await manager.update(LeaveRequest, id, {
         request_status: LeaveRequestStatus.PENDING,
@@ -386,15 +400,23 @@ export class LeaveRequestService {
         manager,
       );
 
-      // Notify manager/admin (simplification: we might need a specific manager ID here, but for now we can just log or broadcast to a role if supported. We'll skip manager notification if reports_to_id isn't resolved, or we can send it to HR admin)
-      // Since reports_to_id isn't fully integrated, we'll leave a comment for the workflow engine phase.
-      
       return {
         id,
         status: LeaveRequestStatus.PENDING,
         submitted_at: submittedAt,
       };
     });
+
+    void this.notifyLeaveSubmitted({
+      user,
+      leaveTypeName: ctx.leaveType.name,
+      fromDate: request.from_date,
+      toDate: request.to_date,
+      totalDays: ctx.totalDays,
+      reason: request.reason,
+    });
+
+    return result;
   }
 
   async cancelMine(
@@ -717,9 +739,24 @@ export class LeaveRequestService {
 
       await this.notificationService.broadcastAllChannels({
         user_id: request.employee_id,
+        organization_id: user.organizationId,
         title: 'Leave Request Approved',
-        message: `Your leave request from ${request.from_date} to ${request.to_date} has been approved.`,
-        event_type: 'LEAVE_APPROVED',
+        message: `Your leave request from ${request.from_date} to ${request.to_date} (${totalDays} day${totalDays === 1 ? '' : 's'}) has been approved.`,
+        event_type: NotificationEventType.LEAVE_APPROVED,
+        metadata: {
+          category: 'Leave Request',
+          details: [
+            { label: 'Dates', value: `${request.from_date} to ${request.to_date}` },
+            { label: 'Duration', value: `${totalDays} day${totalDays === 1 ? '' : 's'}` },
+            ...(availableAfter !== null
+              ? [{ label: 'Remaining Balance', value: `${availableAfter} day(s)` }]
+              : []),
+          ],
+          highlightText: dto.comment ? `Approver note: ${dto.comment}` : undefined,
+          highlightTone: 'success',
+          ctaLabel: 'View My Leaves',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
+        },
       }).catch(err => this.logger.error(`Notification failed: ${err.message}`));
 
       return {
@@ -802,9 +839,23 @@ export class LeaveRequestService {
 
       await this.notificationService.broadcastAllChannels({
         user_id: request.employee_id,
+        organization_id: user.organizationId,
         title: 'Leave Request Rejected',
-        message: `Your leave request from ${request.from_date} to ${request.to_date} has been rejected.`,
-        event_type: 'LEAVE_REJECTED',
+        message: `Your leave request from ${request.from_date} to ${request.to_date} (${Number(request.total_days)} day${Number(request.total_days) === 1 ? '' : 's'}) has been rejected.`,
+        event_type: NotificationEventType.LEAVE_REJECTED,
+        metadata: {
+          category: 'Leave Request',
+          details: [
+            { label: 'Dates', value: `${request.from_date} to ${request.to_date}` },
+            { label: 'Duration', value: `${Number(request.total_days)} day(s)` },
+          ],
+          highlightText: dto.rejection_reason
+            ? `Rejection reason: ${dto.rejection_reason}`
+            : undefined,
+          highlightTone: 'danger',
+          ctaLabel: 'View Leave Requests',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
+        },
       }).catch(err => this.logger.error(`Notification failed: ${err.message}`));
 
       return {
@@ -939,7 +990,98 @@ export class LeaveRequestService {
         );
     }
 
+    void this.notifyLeaveCancelled({
+      user,
+      request,
+      reason,
+      isAdmin,
+    });
+
     return result;
+  }
+
+  private async notifyLeaveSubmitted(args: {
+    user: LoggedInUser;
+    leaveTypeName: string;
+    fromDate: string;
+    toDate: string;
+    totalDays: number;
+    reason?: string | null;
+  }): Promise<void> {
+    const emp = await this.notificationService.resolveUserInfo(args.user.userId);
+    const empName = emp?.name ?? 'An employee';
+    await this.notificationService.notifyManagerAndOrgAdmins({
+      employeeId: args.user.userId,
+      organizationId: args.user.organizationId,
+      event_type: NotificationEventType.LEAVE_SUBMITTED,
+      title: `Leave request submitted by ${empName}`,
+      message: `${empName} submitted a ${args.leaveTypeName} request from ${args.fromDate} to ${args.toDate} (${args.totalDays} day${args.totalDays === 1 ? '' : 's'}).`,
+      metadata: {
+        category: 'Leave Request',
+        details: [
+          { label: 'Employee', value: empName },
+          { label: 'Leave Type', value: args.leaveTypeName },
+          { label: 'Dates', value: `${args.fromDate} to ${args.toDate}` },
+          { label: 'Duration', value: `${args.totalDays} day(s)` },
+        ],
+        highlightText: args.reason ? `Reason: ${args.reason}` : undefined,
+        highlightTone: 'info',
+        ctaLabel: 'Review Leave Requests',
+        ctaUrl: `${this.notificationService.getFrontendUrl()}/leave`,
+      },
+    });
+  }
+
+  private async notifyLeaveCancelled(args: {
+    user: LoggedInUser;
+    request: LeaveRequest;
+    reason: string | undefined;
+    isAdmin: boolean;
+  }): Promise<void> {
+    try {
+      const days = Number(args.request.total_days);
+      const details = [
+        { label: 'Dates', value: `${args.request.from_date} to ${args.request.to_date}` },
+        { label: 'Duration', value: `${days} day(s)` },
+      ];
+      if (args.isAdmin) {
+        await this.notificationService.broadcastAllChannels({
+          user_id: args.request.employee_id,
+          organization_id: args.user.organizationId,
+          event_type: NotificationEventType.LEAVE_CANCELLED,
+          title: 'Your leave request was cancelled by HR/Admin',
+          message: `Your leave request from ${args.request.from_date} to ${args.request.to_date} has been cancelled.`,
+          metadata: {
+            category: 'Leave Request',
+            details,
+            highlightText: args.reason ? `Reason: ${args.reason}` : undefined,
+            highlightTone: 'warning',
+            ctaLabel: 'View My Leaves',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
+          },
+        });
+      } else {
+        const emp = await this.notificationService.resolveUserInfo(args.request.employee_id);
+        const empName = emp?.name ?? 'An employee';
+        await this.notificationService.notifyManagerAndOrgAdmins({
+          employeeId: args.request.employee_id,
+          organizationId: args.user.organizationId,
+          event_type: NotificationEventType.LEAVE_CANCELLED,
+          title: `Leave request cancelled by ${empName}`,
+          message: `${empName} cancelled their leave request for ${args.request.from_date} to ${args.request.to_date}.`,
+          metadata: {
+            category: 'Leave Request',
+            details: [{ label: 'Employee', value: empName }, ...details],
+            highlightText: args.reason ? `Reason: ${args.reason}` : undefined,
+            highlightTone: 'info',
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Leave cancellation notification failed: ${(err as Error).message}`,
+      );
+    }
   }
 
   private async holdBalance(

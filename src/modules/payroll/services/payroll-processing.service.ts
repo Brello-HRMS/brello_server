@@ -15,6 +15,7 @@ import { PayrollRunService } from './payroll-run.service';
 import { PayslipPdfService } from './payslip-pdf.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollRunItem } from '../entities/payroll-run-item.entity';
 import {
@@ -155,16 +156,56 @@ export class PayrollProcessingService {
 
     this.logger.log(`Payroll run ${runId} locked by ${user.userId}`);
     
-    // Notify employees
+    // Notify employees with payslip PDF attachment & portal link
     const allItems = await this.itemRepo.findAllByRun(runId);
+    const periodLabel = `${String(run.month).toUpperCase()} ${run.year}`;
+    const payslipsUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/payroll/payslips`;
+
     for (const item of allItems) {
       if (item.item_status === PayrollItemStatus.PROCESSED) {
-        this.notificationService.broadcastAllChannels({
-          user_id: item.user_id,
-          title: 'Payslip Available',
-          message: `Your payslip for ${run.month} ${run.year} is now available.`,
-          event_type: 'PAYROLL_LOCKED',
-        }).catch(err => this.logger.error(`Failed to notify user ${item.user_id}: ${err.message}`));
+        let attachments: { filename: string; url: string }[] | undefined;
+        try {
+          const pdf = await this.payslipPdf.getDownloadUrl(user, run.id, item.id);
+          if (pdf?.url) {
+            attachments = [
+              {
+                filename: `Payslip_${String(run.month).toUpperCase()}_${run.year}.pdf`,
+                url: pdf.url,
+              },
+            ];
+          }
+        } catch {
+          // Non-fatal: still send payslip availability email with portal link
+        }
+
+        const netPayLabel = `₹${Number(item.net ?? 0).toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+
+        this.notificationService
+          .broadcastAllChannels({
+            user_id: item.user_id,
+            organization_id: run.organization_id,
+            title: `Payslip Available — ${periodLabel}`,
+            message: `Your payslip for ${periodLabel} is now finalized and available to view and download.`,
+            event_type: NotificationEventType.PAYROLL_LOCKED,
+            attachments,
+            metadata: {
+              category: 'Payslip',
+              details: [
+                { label: 'Pay Period', value: periodLabel },
+                { label: 'Net Pay', value: netPayLabel },
+              ],
+              ctaLabel: 'View Payslip',
+              ctaUrl: payslipsUrl,
+            },
+          })
+          .catch((err) =>
+            this.logger.error(
+              `Failed to notify user ${item.user_id}: ${err.message}`,
+            ),
+          );
       }
     }
 

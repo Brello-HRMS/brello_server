@@ -3,10 +3,14 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
+import { formatTime12 } from './attendance-calc.util';
 import { AttendanceSession } from '../entities/attendance-session.entity';
 import { AttendanceCorrectionRequest } from '../entities/attendance-correction-request.entity';
 import { AttendanceCorrectionRequestRepository } from '../repositories/attendance-correction-request.repository';
@@ -36,6 +40,8 @@ export class CorrectionRequestService {
     private readonly shiftRepo: ShiftRepository,
     private readonly ruleRepo: AttendanceRuleRepository,
     private readonly attendanceService: AttendanceService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   async submit(user: LoggedInUser, dto: SubmitCorrectionDto) {
@@ -107,6 +113,34 @@ export class CorrectionRequestService {
       modified_by: user.userId,
     });
 
+    if (this.notificationService) {
+      const dateStr = String(record.date);
+      const reqTime = formatTime12(requested);
+      void (async () => {
+        const emp = await this.notificationService!.resolveUserInfo(user.userId);
+        const empName = emp?.name ?? 'An employee';
+        await this.notificationService!.notifyManagerAndOrgAdmins({
+          employeeId: user.userId,
+          organizationId: user.organizationId,
+          event_type: NotificationEventType.ATTENDANCE_CORRECTION_SUBMITTED,
+          title: `Attendance correction requested by ${empName}`,
+          message: `${empName} requested a checkout correction for ${dateStr} (requested checkout: ${reqTime}).`,
+          metadata: {
+            category: 'Attendance Correction',
+            details: [
+              { label: 'Employee', value: empName },
+              { label: 'Date', value: dateStr },
+              { label: 'Requested Checkout', value: reqTime },
+            ],
+            highlightText: dto.employee_reason ? `Reason: ${dto.employee_reason}` : undefined,
+            highlightTone: 'info',
+            ctaLabel: 'Review Corrections',
+            ctaUrl: `${this.notificationService!.getFrontendUrl()}/attendance`,
+          },
+        });
+      })();
+    }
+
     return request;
   }
 
@@ -165,11 +199,40 @@ export class CorrectionRequestService {
       modified_by: user.userId,
     });
 
+    if (this.notificationService) {
+      const dateStr = String(record.date);
+      const reqTime = formatTime12(request.requested_check_out_at);
+      void this.notificationService
+        .broadcastAllChannels({
+          user_id: request.employee_id,
+          organization_id: user.organizationId,
+          event_type: NotificationEventType.ATTENDANCE_CORRECTION_APPROVED,
+          title: 'Attendance correction approved',
+          message: `Your attendance correction for ${dateStr} (${reqTime}) has been approved and your attendance summary was updated.`,
+          metadata: {
+            category: 'Attendance Correction',
+            details: [
+              { label: 'Date', value: dateStr },
+              { label: 'Approved Checkout', value: reqTime },
+              { label: 'Status', value: String(computed.attendance_status) },
+            ],
+            highlightTone: 'success',
+            ctaLabel: 'View Attendance',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/attendance/me`,
+          },
+        })
+        .catch(() => undefined);
+    }
+
     return { id: request.id, approval_status: CorrectionStatus.APPROVED, computed };
   }
 
   async reject(user: LoggedInUser, id: string, dto: RejectCorrectionDto) {
     const request = await this.requirePending(user, id);
+    const record = await this.recordRepo.findById(
+      request.attendance_record_id,
+      user.organizationId,
+    );
 
     await this.correctionRepo.update(request.id, {
       approval_status: CorrectionStatus.REJECTED,
@@ -182,6 +245,27 @@ export class CorrectionRequestService {
       correction_status: CorrectionStatus.REJECTED,
       modified_by: user.userId,
     });
+
+    if (this.notificationService) {
+      const dateStr = record ? String(record.date) : 'your session';
+      void this.notificationService
+        .broadcastAllChannels({
+          user_id: request.employee_id,
+          organization_id: user.organizationId,
+          event_type: NotificationEventType.ATTENDANCE_CORRECTION_REJECTED,
+          title: 'Attendance correction rejected',
+          message: `Your attendance correction request for ${dateStr} was rejected.`,
+          metadata: {
+            category: 'Attendance Correction',
+            details: [{ label: 'Date', value: dateStr }],
+            highlightText: dto.reviewer_notes ? `Reviewer note: ${dto.reviewer_notes}` : undefined,
+            highlightTone: 'danger',
+            ctaLabel: 'View Attendance',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/attendance/me`,
+          },
+        })
+        .catch(() => undefined);
+    }
 
     return { id: request.id, approval_status: CorrectionStatus.REJECTED };
   }

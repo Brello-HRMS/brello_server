@@ -12,6 +12,7 @@ import { UpdateStatusDto } from '../dto/update-status.dto';
 import { ReimbursementStatus } from '../enums/reimbursement.enum';
 import { User } from '../../user/entities/user.entity';
 import { NotificationService } from '../../notification/services/notification.service';
+import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
 @Injectable()
 export class AdminReimbursementService {
@@ -88,16 +89,36 @@ export class AdminReimbursementService {
       adminId,
     );
 
-    const title = dto.status === ReimbursementStatus.APPROVED ? 'Reimbursement Approved' : 'Reimbursement Rejected';
-    const body = dto.status === ReimbursementStatus.APPROVED
-      ? `Your reimbursement for ${reimbursement.title} has been approved.`
-      : `Your reimbursement for ${reimbursement.title} was rejected.`;
+    const isApproved = dto.status === ReimbursementStatus.APPROVED;
+    const amountLabel = `₹${Number(reimbursement.amount).toFixed(2)}`;
+    const title = isApproved ? 'Reimbursement Approved' : 'Reimbursement Rejected';
+    const body = isApproved
+      ? `Your reimbursement claim "${reimbursement.title}" (${amountLabel}) has been approved for payout.`
+      : `Your reimbursement claim "${reimbursement.title}" (${amountLabel}) has been rejected.`;
 
     await this.notificationService.broadcastAllChannels({
       user_id: reimbursement.employee_id,
+      organization_id: reimbursement.organization_id,
       title,
       message: body,
-      event_type: dto.status === ReimbursementStatus.APPROVED ? 'REIMBURSEMENT_APPROVED' : 'REIMBURSEMENT_REJECTED',
+      event_type: isApproved
+        ? NotificationEventType.REIMBURSEMENT_APPROVED
+        : NotificationEventType.REIMBURSEMENT_REJECTED,
+      metadata: {
+        category: 'Reimbursement',
+        details: [
+          { label: 'Claim', value: reimbursement.title },
+          { label: 'Amount', value: amountLabel },
+          { label: 'Status', value: isApproved ? 'Approved' : 'Rejected' },
+        ],
+        highlightText:
+          !isApproved && dto.rejection_reason
+            ? `Rejection reason: ${dto.rejection_reason}`
+            : undefined,
+        highlightTone: isApproved ? 'success' : 'danger',
+        ctaLabel: 'View My Reimbursements',
+        ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement/me`,
+      },
     }).catch(err => console.error(err));
 
     return updated;
@@ -116,12 +137,26 @@ export class AdminReimbursementService {
     }
 
     const updated = await this.reimbursementRepository.markPaid(reimbursement, adminId);
+    const amountLabel = `₹${Number(reimbursement.amount).toFixed(2)}`;
+    const refLabel = `Claim ${reimbursement.id.slice(0, 8).toUpperCase()}`;
 
     await this.notificationService.broadcastAllChannels({
       user_id: reimbursement.employee_id,
-      title: 'Reimbursement Paid',
-      message: `Your reimbursement for ${reimbursement.title} has been marked as paid.`,
-      event_type: 'REIMBURSEMENT_PAID',
+      organization_id: reimbursement.organization_id,
+      title: `Reimbursement Paid (${amountLabel})`,
+      message: `Your reimbursement of ${amountLabel} for "${reimbursement.title}" has been paid.`,
+      event_type: NotificationEventType.REIMBURSEMENT_PAID,
+      metadata: {
+        category: 'Reimbursement Payout',
+        details: [
+          { label: 'Claim', value: reimbursement.title },
+          { label: 'Payout Amount', value: amountLabel },
+          { label: 'Reference', value: refLabel },
+        ],
+        highlightTone: 'success',
+        ctaLabel: 'View Payout History',
+        ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement/me`,
+      },
     }).catch(err => console.error(err));
 
     return updated;

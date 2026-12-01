@@ -61,6 +61,7 @@ describe('PaymentService', () => {
     };
     billingNotification = {
       sendPaymentSuccessReceipt: jest.fn(async () => undefined),
+      sendPaymentFailedNotice: jest.fn(async () => undefined),
     };
     config = { get: jest.fn() };
 
@@ -338,5 +339,44 @@ describe('PaymentService', () => {
         razorpay_signature: 'bad_sig',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('marks invoice FAILED and sends retry email when payment.failed webhook arrives', async () => {
+    const invoice = {
+      id: 'inv-fail',
+      invoice_number: 'BRL-202611-0100',
+      organization_id: 'org-1',
+      plan_name_snapshot: 'Premium',
+      billing_cycle: BillingCycle.MONTHLY,
+      total: 1180,
+      invoice_status: InvoiceStatus.PENDING,
+    };
+    paymentRepo.findByRazorpayPaymentId.mockResolvedValue(null);
+    paymentRepo.findByRazorpayOrderId.mockResolvedValue({
+      id: 'pay-fail-1',
+      invoice_id: 'inv-fail',
+      organization_id: 'org-1',
+      payment_status: PaymentStatus.INITIATED,
+    });
+    invoiceRepo.findOneById.mockResolvedValue(invoice);
+
+    await service.handleWebhookEvent({
+      event: 'payment.failed',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_rzp_fail',
+            order_id: 'order_fail_1',
+            error_description: 'Card declined',
+          },
+        },
+      },
+    });
+
+    expect(invoice.invoice_status).toBe(InvoiceStatus.FAILED);
+    expect(billingNotification.sendPaymentFailedNotice).toHaveBeenCalledWith(
+      invoice,
+      'Card declined',
+    );
   });
 });

@@ -109,6 +109,8 @@ describe('SubscriptionBillingService', () => {
     billingNotification = {
       sendInvoiceEmail: jest.fn(async () => ({ sentTo: ['admin@org.com'] })),
       sendSubscriptionCancelledNotice: jest.fn(async () => undefined),
+      sendScheduledPlanChangeNotice: jest.fn(async () => undefined),
+      sendPendingChangeCancelledNotice: jest.fn(async () => undefined),
     };
     auditContext = { setPreValue: jest.fn() };
 
@@ -249,6 +251,11 @@ describe('SubscriptionBillingService', () => {
       expect(res.invoice).toBeNull();
       expect(current.pending_plan_id).toBe(stdPlan.id);
       expect(current.pending_billing_cycle).toBe(BillingCycle.MONTHLY);
+      expect(billingNotification.sendScheduledPlanChangeNotice).toHaveBeenCalledWith(
+        current,
+        stdPlan.name,
+        BillingCycle.MONTHLY,
+      );
     });
 
     it('rejects duplicate identical scheduled downgrade', async () => {
@@ -320,6 +327,11 @@ describe('SubscriptionBillingService', () => {
       const res = await service.cancelPendingChange('org-1');
       expect(res.pending_plan_id).toBeNull();
       expect(res.pending_billing_cycle).toBeNull();
+      expect(billingNotification.sendPendingChangeCancelledNotice).toHaveBeenCalledWith(
+        current,
+        premPlan.name,
+        stdPlan.name,
+      );
     });
   });
 });
