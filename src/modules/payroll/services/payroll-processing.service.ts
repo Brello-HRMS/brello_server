@@ -3,13 +3,17 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
+  Optional,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { PayrollRunRepository } from '../repositories/payroll-run.repository';
 import { PayrollRunItemRepository } from '../repositories/payroll-run-item.repository';
 import { PayrollAdjustmentRepository } from '../repositories/payroll-adjustment.repository';
 import { PayrollReimbursementRepository } from '../repositories/payroll-reimbursement.repository';
 import { EmployeeSalaryRepository } from '../repositories/employee-salary.repository';
+import { PayrollSourceRepository } from '../repositories/payroll-source.repository';
 import { PayrollCalculationEngine } from './payroll-calculation.service';
 import { PayrollRunService } from './payroll-run.service';
 import { PayslipPdfService } from './payslip-pdf.service';
@@ -18,6 +22,8 @@ import { NotificationService } from '../../notification/services/notification.se
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollRunItem } from '../entities/payroll-run-item.entity';
+import { PayrollSetting } from '../entities/payroll-setting.entity';
+import { buildAttendancePayrollSnapshot } from '../utils/payroll-attendance.util';
 import {
   AuditAction,
   ComponentType,
@@ -50,6 +56,11 @@ export class PayrollProcessingService {
     private readonly payslipPdf: PayslipPdfService,
     private readonly auditContext: AuditContextService,
     private readonly notificationService: NotificationService,
+    @Optional()
+    private readonly sourceRepo?: PayrollSourceRepository,
+    @Optional()
+    @InjectRepository(PayrollSetting)
+    private readonly settingRepo?: Repository<PayrollSetting>,
   ) {}
 
   async process(user: LoggedInUser, runId: string) {
@@ -334,6 +345,31 @@ export class PayrollProcessingService {
       run.pay_period_to,
     );
 
+    // Refresh attendance + leave + overtime directly before payout so any
+    // approved regularizations, remote approvals, half-days, or OT are included.
+    let overtimeMinutes = 0;
+    let overtimeMultiplier = 1;
+    let fullDayHours = 8;
+    if (this.sourceRepo && run.pay_period_from && run.pay_period_to) {
+      const snapshot = await buildAttendancePayrollSnapshot({
+        sourceRepo: this.sourceRepo,
+        settingRepo: this.settingRepo,
+        organizationId: user.organizationId,
+        enterpriseId: user.enterpriseId,
+        userId: item.user_id,
+        run,
+      });
+      if (!snapshot.no_data || item.total_working_days === 0) {
+        item.total_working_days = snapshot.working_days;
+        item.present_days = snapshot.present_days;
+        item.paid_leave_days = snapshot.paid_leave_days;
+        item.lop_days = snapshot.lop_days;
+      }
+      overtimeMinutes = snapshot.overtime_minutes;
+      overtimeMultiplier = snapshot.overtime_multiplier;
+      fullDayHours = snapshot.full_day_hours;
+    }
+
     const result = await this.calcEngine.calculate(
       user.enterpriseId,
       user.organizationId,
@@ -342,6 +378,9 @@ export class PayrollProcessingService {
         bonus: adjustments.bonus || undefined,
         lwp_days: item.lop_days || undefined,
         total_working_days: item.total_working_days || undefined,
+        overtime_minutes: overtimeMinutes || undefined,
+        overtime_multiplier: overtimeMinutes ? overtimeMultiplier : undefined,
+        full_day_hours: overtimeMinutes ? fullDayHours : undefined,
       },
       statutoryOverride
         ? {
@@ -396,6 +435,15 @@ export class PayrollProcessingService {
       earnings: result.earnings,
       deductions: result.deductions,
       warnings: result.warnings,
+      attendance: {
+        total_working_days: Number(item.total_working_days ?? 0),
+        present_days: Number(item.present_days ?? 0),
+        paid_leave_days: Number(item.paid_leave_days ?? 0),
+        lop_days: Number(item.lop_days ?? 0),
+        lop_deduction: round2((result as { lop_deduction?: number }).lop_deduction ?? 0),
+        overtime_minutes: overtimeMinutes,
+        overtime_pay: round2((result as { overtime_pay?: number }).overtime_pay ?? 0),
+      },
     };
     item.item_status = PayrollItemStatus.PROCESSED;
     item.error_message = null;

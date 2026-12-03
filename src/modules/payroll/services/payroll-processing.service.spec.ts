@@ -313,4 +313,78 @@ describe('PayrollProcessingService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
+
+  describe('live attendance + overtime refresh during processing', () => {
+    it('refreshes live attendance, half-day LOP, and overtime before computing payout', async () => {
+      const sourceRepo = {
+        getAttendanceSummary: jest.fn().mockResolvedValue({
+          no_data: false,
+          working_days: 22,
+          present_days: 21,
+          absent_days: 0,
+          half_days: 2,
+          overtime_minutes: 180,
+          overtime_multiplier: 1.5,
+          full_day_hours: 8,
+        }),
+        getLeaveSummary: jest.fn().mockResolvedValue({
+          paid_leave_days: 0,
+          unpaid_leave_days: 0,
+          half_day_paid_leave_days: 0,
+        }),
+      } as any;
+      const settingRepo = { findOne: jest.fn().mockResolvedValue(null) } as any;
+
+      const liveService = new PayrollProcessingService(
+        runRepo,
+        itemRepo,
+        adjustmentRepo,
+        reimbursementRepo,
+        salaryRepo,
+        calcEngine,
+        runService,
+        payslipPdf,
+        auditContext,
+        notificationService,
+        sourceRepo,
+        settingRepo,
+      );
+
+      runService.getRun.mockResolvedValue({
+        id: 'run-live',
+        run_status: PayrollRunStatus.DRAFT,
+        pay_period_from: new Date('2026-06-01T00:00:00Z'),
+        pay_period_to: new Date('2026-06-30T00:00:00Z'),
+        total_working_days: 30,
+      });
+      const item = makeItem({ total_working_days: 30, present_days: 30, lop_days: 0 });
+      itemRepo.findAllByRun.mockResolvedValue([item]);
+      calcEngine.calculate.mockResolvedValue({
+        ...makeEngineResult(),
+        lop_deduction: 454.55,
+        overtime_pay: 681.82,
+      });
+
+      await liveService.process(user, 'run-live');
+
+      expect(item.total_working_days).toBe(22);
+      expect(item.present_days).toBe(21);
+      expect(item.lop_days).toBe(1);
+      const [, , , dynamic] = calcEngine.calculate.mock.calls[0];
+      expect(dynamic.lwp_days).toBe(1);
+      expect(dynamic.total_working_days).toBe(22);
+      expect(dynamic.overtime_minutes).toBe(180);
+      expect(dynamic.overtime_multiplier).toBe(1.5);
+      expect(dynamic.full_day_hours).toBe(8);
+      expect(item.calc_breakdown.attendance).toEqual({
+        total_working_days: 22,
+        present_days: 21,
+        paid_leave_days: 0,
+        lop_days: 1,
+        lop_deduction: 454.55,
+        overtime_minutes: 180,
+        overtime_pay: 681.82,
+      });
+    });
+  });
 });

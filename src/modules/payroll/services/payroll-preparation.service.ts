@@ -13,14 +13,16 @@ import { EmployeeSalaryRepository } from '../repositories/employee-salary.reposi
 import { PayrollRunService } from './payroll-run.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { PayrollRun } from '../entities/payroll-run.entity';
-import { PayrollRunItem } from '../entities/payroll-run-item.entity';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
 import {
-  AttendanceCutoffType,
-  AuditAction,
   PayrollItemStatus,
   PayrollRunStatus,
 } from '../enums/payroll.enum';
+import {
+  buildAttendancePayrollSnapshot,
+  resolveAttendanceWindowEnd,
+  toPayrollDateStr,
+} from '../utils/payroll-attendance.util';
 
 export interface PrepareSummary {
   run_id: string;
@@ -61,17 +63,6 @@ export class PayrollPreparationService {
       );
     }
 
-    const fromDate = toDateStr(run.pay_period_from);
-    // Attendance/leave are counted only up to the configured cutoff; days after it
-    // roll into the next cycle (PayrollSetting.attendance_cutoff_*).
-    const setting = await this.settingRepo.findOne({
-      where: {
-        enterprise_id: user.enterpriseId,
-        organization_id: user.organizationId,
-      },
-    });
-    const toDate = this.resolveAttendanceWindowEnd(run, setting);
-
     const employees = await this.sourceRepo.findEligibleEmployees(
       user.enterpriseId,
       user.organizationId,
@@ -101,27 +92,19 @@ export class PayrollPreparationService {
       item.calc_breakdown = null;
       item.modified_by = user.userId;
 
-      const attendance = await this.sourceRepo.getAttendanceSummary(
-        user.organizationId,
-        emp.user_id,
-        fromDate,
-        toDate,
-      );
-      const leave = await this.sourceRepo.getLeaveSummary(
-        user.organizationId,
-        emp.user_id,
-        fromDate,
-        toDate,
-      );
+      const snapshot = await buildAttendancePayrollSnapshot({
+        sourceRepo: this.sourceRepo,
+        settingRepo: this.settingRepo,
+        organizationId: user.organizationId,
+        enterpriseId: user.enterpriseId,
+        userId: emp.user_id,
+        run,
+      });
 
-      const workingDays = attendance.no_data
-        ? run.total_working_days
-        : attendance.working_days;
-
-      item.total_working_days = workingDays;
-      item.present_days = attendance.present_days;
-      item.paid_leave_days = leave.paid_leave_days;
-      item.lop_days = attendance.absent_days + leave.unpaid_leave_days;
+      item.total_working_days = snapshot.working_days;
+      item.present_days = snapshot.present_days;
+      item.paid_leave_days = snapshot.paid_leave_days;
+      item.lop_days = snapshot.lop_days;
 
       const salary = await this.salaryRepo.findActiveSalary(emp.user_id);
       if (!salary) {
@@ -138,7 +121,7 @@ export class PayrollPreparationService {
           ctc: salary.ctc,
         };
         pending++;
-        if (attendance.no_data) {
+        if (snapshot.no_data) {
           warnings.push({
             user_id: emp.user_id,
             message: 'No attendance records found for this period.',
@@ -166,34 +149,6 @@ export class PayrollPreparationService {
   }
 
   /**
-   * The last calendar day of the pay period that attendance/leave is counted for,
-   * honoring PayrollSetting.attendance_cutoff_*. Defaults to the period end when
-   * no setting/cutoff is configured.
-   */
-  private resolveAttendanceWindowEnd(
-    run: PayrollRun,
-    setting: PayrollSetting | null,
-  ): string {
-    const periodTo = toDateStr(run.pay_period_to);
-    if (!setting || setting.attendance_cutoff_value == null) return periodTo;
-
-    const [year, month] = periodTo.split('-').map(Number);
-    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-
-    let day = lastDay;
-    if (setting.attendance_cutoff_type === AttendanceCutoffType.FIXED_DATE) {
-      day = Math.min(setting.attendance_cutoff_value || lastDay, lastDay);
-    } else if (
-      setting.attendance_cutoff_type ===
-      AttendanceCutoffType.DAYS_BEFORE_MONTH_END
-    ) {
-      day = Math.max(1, lastDay - (setting.attendance_cutoff_value || 0));
-    }
-
-    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  }
-
-  /**
    * Pre-process validation: lists items that would block a clean run (ERROR
    * status). Returned alongside counts so the UI can gate the Process action.
    */
@@ -201,6 +156,15 @@ export class PayrollPreparationService {
     const run = await this.runService.getRun(user, runId);
     const counts = await this.itemRepo.countByStatus(runId);
     const items = await this.itemRepo.findAllByRun(runId);
+
+    const setting = await this.settingRepo.findOne({
+      where: {
+        enterprise_id: user.enterpriseId,
+        organization_id: user.organizationId,
+      },
+    });
+    const fromDate = toPayrollDateStr(run.pay_period_from);
+    const toDate = resolveAttendanceWindowEnd(run, setting);
 
     const blocking = items
       .filter((i) => i.item_status === PayrollItemStatus.ERROR)
@@ -216,8 +180,8 @@ export class PayrollPreparationService {
     const pendingAttendanceEmployees =
       await this.sourceRepo.findEmployeesWithPendingAttendance(
         user.organizationId,
-        toDateStr(run.pay_period_from),
-        toDateStr(run.pay_period_to),
+        fromDate,
+        toDate,
       );
 
     // Auto-checkout correction requests still pending HR review block the run —
@@ -225,8 +189,8 @@ export class PayrollPreparationService {
     const pendingCorrectionEmployees =
       await this.sourceRepo.findEmployeesWithPendingCorrections(
         user.organizationId,
-        toDateStr(run.pay_period_from),
-        toDateStr(run.pay_period_to),
+        fromDate,
+        toDate,
       );
 
     return {
@@ -248,10 +212,4 @@ export class PayrollPreparationService {
       },
     };
   }
-}
-
-/** Normalizes a TypeORM `date` column (string or Date) to `YYYY-MM-DD`. */
-function toDateStr(value: Date | string): string {
-  if (typeof value === 'string') return value.slice(0, 10);
-  return value.toISOString().slice(0, 10);
 }

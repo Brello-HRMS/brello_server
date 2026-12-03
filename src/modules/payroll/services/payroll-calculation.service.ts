@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PfConfigService } from './pf-config.service';
 
+const round2 = (n: number): number =>
+  Math.round((n + Number.EPSILON) * 100) / 100;
+
 @Injectable()
 export class PayrollCalculationEngine {
   constructor(private readonly pfConfigService: PfConfigService) {}
@@ -14,6 +17,9 @@ export class PayrollCalculationEngine {
       loan_emi?: number;
       lwp_days?: number;
       total_working_days?: number;
+      overtime_minutes?: number;
+      overtime_multiplier?: number;
+      full_day_hours?: number;
     },
     /**
      * Optional per-employee statutory overrides (from EmployeeStatutoryOverride).
@@ -29,19 +35,58 @@ export class PayrollCalculationEngine {
     const { earnings, deductions } = salaryStructure;
     let gross = 0;
 
-    // LWP Calculation factor
+    // LWP Calculation factor — clamped to [0, 1] so LOP exceeding working days
+    // never yields negative salary earnings.
     let lwpFactor = 1;
-    if (dynamicInputs.lwp_days && dynamicInputs.total_working_days) {
-      lwpFactor =
+    if (
+      dynamicInputs.lwp_days &&
+      dynamicInputs.lwp_days > 0 &&
+      dynamicInputs.total_working_days &&
+      dynamicInputs.total_working_days > 0
+    ) {
+      lwpFactor = Math.max(
+        0,
         (dynamicInputs.total_working_days - dynamicInputs.lwp_days) /
-        dynamicInputs.total_working_days;
+          dynamicInputs.total_working_days,
+      );
     }
 
+    let monthlyFixedGross = 0;
     const calculatedEarnings = earnings.map((earningItem) => {
-      const calculatedValue = earningItem.value * lwpFactor;
+      const baseValue = Number(earningItem.value) || 0;
+      monthlyFixedGross += baseValue;
+      const calculatedValue = baseValue * lwpFactor;
       gross += calculatedValue;
       return { ...earningItem, calculated_value: calculatedValue };
     });
+    const lopDeduction = round2(Math.max(0, monthlyFixedGross - gross));
+
+    // Attendance overtime payout based on hourly rate & rule multiplier
+    let overtimePay = 0;
+    const otMinutes = dynamicInputs.overtime_minutes ?? 0;
+    if (otMinutes > 0 && monthlyFixedGross > 0) {
+      const workingDays = dynamicInputs.total_working_days || 30;
+      const fullDayHours =
+        dynamicInputs.full_day_hours && dynamicInputs.full_day_hours > 0
+          ? dynamicInputs.full_day_hours
+          : 8;
+      const multiplier =
+        dynamicInputs.overtime_multiplier != null &&
+        dynamicInputs.overtime_multiplier >= 0
+          ? dynamicInputs.overtime_multiplier
+          : 1;
+      const hourlyRate = monthlyFixedGross / (workingDays * fullDayHours);
+      overtimePay = round2((otMinutes / 60) * hourlyRate * multiplier);
+      if (overtimePay > 0) {
+        gross += overtimePay;
+        calculatedEarnings.push({
+          name: 'Overtime Pay',
+          type: 'overtime',
+          value: overtimePay,
+          calculated_value: overtimePay,
+        });
+      }
+    }
 
     if (dynamicInputs.bonus) {
       gross += dynamicInputs.bonus;
@@ -95,6 +140,8 @@ export class PayrollCalculationEngine {
         deductions_total: totalDeductions,
         net: gross - totalDeductions,
         employer_contribution: employerContribution,
+        lop_deduction: lopDeduction,
+        overtime_pay: overtimePay,
         earnings: calculatedEarnings,
         deductions: calculatedDeductions,
         warnings: [
@@ -114,6 +161,8 @@ export class PayrollCalculationEngine {
         deductions_total: totalDeductions,
         net: gross - totalDeductions,
         employer_contribution: employerContribution,
+        lop_deduction: lopDeduction,
+        overtime_pay: overtimePay,
         earnings: calculatedEarnings,
         deductions: calculatedDeductions,
         warnings,
@@ -133,6 +182,8 @@ export class PayrollCalculationEngine {
         deductions_total: totalDeductions,
         net: gross - totalDeductions,
         employer_contribution: employerContribution,
+        lop_deduction: lopDeduction,
+        overtime_pay: overtimePay,
         earnings: calculatedEarnings,
         deductions: calculatedDeductions,
         warnings: [
@@ -187,6 +238,8 @@ export class PayrollCalculationEngine {
       deductions_total: totalDeductions,
       net,
       employer_contribution: employerContribution,
+      lop_deduction: lopDeduction,
+      overtime_pay: overtimePay,
       earnings: calculatedEarnings,
       deductions: calculatedDeductions,
       warnings,

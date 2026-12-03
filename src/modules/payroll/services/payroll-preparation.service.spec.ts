@@ -145,4 +145,54 @@ describe('PayrollPreparationService', () => {
     expect(blocked.can_process).toBe(false);
     expect(blocked.corrections.pending_count).toBe(1);
   });
+
+  it('deducts LOP for uncovered HALF_DAY attendance and shields half-days covered by half-day paid leave', async () => {
+    const run = {
+      id: 'run-2',
+      run_status: PayrollRunStatus.DRAFT,
+      pay_period_from: new Date('2026-06-01T00:00:00Z'),
+      pay_period_to: new Date('2026-06-30T00:00:00Z'),
+      total_working_days: 22,
+    };
+    runService.getRun.mockResolvedValue(run);
+    sourceRepo.findEligibleEmployees.mockResolvedValue([
+      { user_id: 'emp-uncovered' },
+      { user_id: 'emp-covered' },
+    ]);
+    sourceRepo.getAttendanceSummary
+      .mockResolvedValueOnce({
+        no_data: false,
+        working_days: 22,
+        present_days: 21,
+        absent_days: 0,
+        half_days: 2,
+      })
+      .mockResolvedValueOnce({
+        no_data: false,
+        working_days: 22,
+        present_days: 21,
+        absent_days: 0,
+        half_days: 2,
+      });
+    sourceRepo.getLeaveSummary
+      .mockResolvedValueOnce({
+        paid_leave_days: 0,
+        unpaid_leave_days: 0,
+        half_day_paid_leave_days: 0,
+      })
+      .mockResolvedValueOnce({
+        paid_leave_days: 1,
+        unpaid_leave_days: 0,
+        half_day_paid_leave_days: 1,
+      });
+    salaryRepo.findActiveSalary.mockResolvedValue({ id: 'sal-1', version_number: 1, ctc: 50000 });
+
+    await service.prepare(user, 'run-2');
+
+    const uncoveredSaved = itemRepo.save.mock.calls[0][0];
+    expect(uncoveredSaved.lop_days).toBe(1); // 2 uncovered half-days = 1 LOP day
+
+    const coveredSaved = itemRepo.save.mock.calls[1][0];
+    expect(coveredSaved.lop_days).toBe(0); // shielded by 1.0 day of paid half-day leave
+  });
 });

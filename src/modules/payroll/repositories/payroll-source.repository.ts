@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
 import { AttendanceRecord } from '../../attendance/entities/attendance-record.entity';
+import { AttendanceRule } from '../../attendance/entities/attendance-rule.entity';
 import { AttendanceStatus } from '../../attendance/enums/attendance-status.enum';
 import { LeaveRequest } from '../../leave-request/entities/leave-request.entity';
 import { LeaveRequestStatus } from '../../leave-request/enums';
@@ -22,6 +23,11 @@ export interface AttendanceSummary {
   /** Present-equivalent days (half-days counted as 0.5). */
   present_days: number;
   absent_days: number;
+  half_days?: number;
+  pending_approval_days?: number;
+  overtime_minutes?: number;
+  overtime_multiplier?: number;
+  full_day_hours?: number;
   /** True when no attendance rows exist for the period (data-quality flag). */
   no_data: boolean;
 }
@@ -29,6 +35,7 @@ export interface AttendanceSummary {
 export interface LeaveSummary {
   paid_leave_days: number;
   unpaid_leave_days: number;
+  half_day_paid_leave_days?: number;
 }
 
 const PRESENT_STATUSES = [
@@ -136,32 +143,73 @@ export class PayrollSourceRepository {
       .createQueryBuilder('r')
       .select('r.attendance_status', 'status')
       .addSelect('COUNT(*)', 'count')
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN r.attendance_status IN ('PRESENT','LATE','OVERTIME','HALF_DAY') THEN r.overtime_minutes ELSE 0 END), 0)`,
+        'overtime_minutes',
+      )
+      .addSelect('MAX(r.rule_id::text)', 'sample_rule_id')
       .where('r.organization_id = :organizationId', { organizationId })
       .andWhere('r.employee_id = :employeeId', { employeeId })
       .andWhere('r.is_deleted = false')
       .andWhere('r.date BETWEEN :fromDate AND :toDate', { fromDate, toDate })
       .groupBy('r.attendance_status')
-      .getRawMany<{ status: AttendanceStatus; count: string }>();
+      .getRawMany<{
+        status: AttendanceStatus;
+        count: string;
+        overtime_minutes?: string;
+        sample_rule_id?: string | null;
+      }>();
 
     let total = 0;
     let nonWorking = 0;
     let present = 0;
     let absent = 0;
     let halfDays = 0;
+    let pendingApproval = 0;
+    let overtimeMinutes = 0;
+    let sampleRuleId: string | null = null;
 
     for (const row of rows) {
       const count = Number(row.count);
       total += count;
+      if (!sampleRuleId && row.sample_rule_id) {
+        sampleRuleId = row.sample_rule_id;
+      }
+      overtimeMinutes += Number(row.overtime_minutes ?? 0);
       if (NON_WORKING_STATUSES.includes(row.status)) nonWorking += count;
       if (PRESENT_STATUSES.includes(row.status)) present += count;
       if (row.status === AttendanceStatus.ABSENT) absent += count;
       if (row.status === AttendanceStatus.HALF_DAY) halfDays += count;
+      if (row.status === AttendanceStatus.PENDING_APPROVAL) pendingApproval += count;
+    }
+
+    let overtimeMultiplier = 1;
+    let fullDayHours = 8;
+    if (sampleRuleId && overtimeMinutes > 0 && this.attendanceRepo.manager) {
+      const rule = await this.attendanceRepo.manager
+        .createQueryBuilder(AttendanceRule, 'rule')
+        .where('rule.id = :ruleId', { ruleId: sampleRuleId })
+        .andWhere('rule.is_deleted = false')
+        .getOne();
+      if (rule) {
+        if (rule.overtime_multiplier != null) {
+          overtimeMultiplier = Number(rule.overtime_multiplier);
+        }
+        if (rule.full_day_hours != null && Number(rule.full_day_hours) > 0) {
+          fullDayHours = Number(rule.full_day_hours);
+        }
+      }
     }
 
     return {
       working_days: total - nonWorking,
       present_days: present + halfDays * 0.5,
       absent_days: absent,
+      half_days: halfDays,
+      pending_approval_days: pendingApproval,
+      overtime_minutes: overtimeMinutes,
+      overtime_multiplier: overtimeMultiplier,
+      full_day_hours: fullDayHours,
       no_data: total === 0,
     };
   }
@@ -191,6 +239,7 @@ export class PayrollSourceRepository {
 
     let paid = 0;
     let unpaid = 0;
+    let halfDayPaid = 0;
 
     for (const leave of leaves) {
       const days = this.overlapDays(
@@ -200,11 +249,19 @@ export class PayrollSourceRepository {
         toDate,
         leave.is_half_day,
       );
-      if (leave.leave_type?.is_paid) paid += days;
-      else unpaid += days;
+      if (leave.leave_type?.is_paid) {
+        paid += days;
+        if (leave.is_half_day) halfDayPaid += days;
+      } else {
+        unpaid += days;
+      }
     }
 
-    return { paid_leave_days: paid, unpaid_leave_days: unpaid };
+    return {
+      paid_leave_days: paid,
+      unpaid_leave_days: unpaid,
+      half_day_paid_leave_days: halfDayPaid,
+    };
   }
 
   /** Inclusive calendar-day overlap between a leave request and the pay period. */

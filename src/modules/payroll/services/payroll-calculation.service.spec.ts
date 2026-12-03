@@ -140,4 +140,48 @@ describe('PayrollCalculationEngine', () => {
     expect(result.warnings[0]).toMatch(/No "Basic" component/i);
     expect(result.net).toBe(10000);
   });
+
+  it('adds Overtime Pay from attendance overtime_minutes & multiplier and clamps negative LOP factor to 0', async () => {
+    pfConfigService.getConfig.mockResolvedValue({
+      is_enabled: true,
+      employee_contribution: 12,
+      employer_contribution: 12,
+      minimum_salary_threshold: 15000,
+      restrict_to_ceiling: true,
+    });
+
+    // 48000 / (30 * 8) = 200/hr * 1.5x * 4h = 1200 OT pay
+    const withOt = await engine.calculate(
+      'ent-1',
+      'org-1',
+      {
+        earnings: [
+          { name: 'Basic Salary', type: 'earning', value: 30000 },
+          { name: 'HRA', type: 'earning', value: 18000 },
+        ],
+        deductions: [],
+      },
+      {
+        lwp_days: 0,
+        total_working_days: 30,
+        overtime_minutes: 240,
+        overtime_multiplier: 1.5,
+        full_day_hours: 8,
+      },
+    );
+    expect(withOt.overtime_pay).toBe(1200);
+    expect(withOt.gross).toBe(49200);
+    expect(withOt.deductions_total).toBe(1800); // PF remains capped on Basic ceiling
+    expect(withOt.earnings.find((e) => e.name === 'Overtime Pay')?.calculated_value).toBe(1200);
+
+    // LOP > working_days must clamp fixed earnings to 0 instead of negative
+    const clamped = await engine.calculate(
+      'ent-1',
+      'org-1',
+      { earnings: [{ name: 'Basic Salary', type: 'earning', value: 30000 }], deductions: [] },
+      { lwp_days: 35, total_working_days: 30 },
+    );
+    expect(clamped.gross).toBe(0);
+    expect(clamped.lop_deduction).toBe(30000);
+  });
 });
