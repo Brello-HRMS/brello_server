@@ -6,11 +6,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
-import { formatTime12 } from './attendance-calc.util';
+import { assertPayrollUnlocked, formatTime12 } from './attendance-calc.util';
 import { AttendanceSession } from '../entities/attendance-session.entity';
 import { AttendanceCorrectionRequest } from '../entities/attendance-correction-request.entity';
 import { AttendanceCorrectionRequestRepository } from '../repositories/attendance-correction-request.repository';
@@ -42,6 +42,8 @@ export class CorrectionRequestService {
     private readonly attendanceService: AttendanceService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
   async submit(user: LoggedInUser, dto: SubmitCorrectionDto) {
@@ -93,6 +95,12 @@ export class CorrectionRequestService {
       user.organizationId,
     );
     if (!record) throw new NotFoundException('Attendance record not found.');
+    if (record.correction_status === CorrectionStatus.CLOSED) {
+      throw new BadRequestException(
+        'The correction window for this attendance record has closed.',
+      );
+    }
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
 
     const request = await this.correctionRepo.create({
       enterprise_id: user.enterpriseId,
@@ -160,6 +168,7 @@ export class CorrectionRequestService {
     if (!session || !record) {
       throw new NotFoundException('Attendance session or record not found.');
     }
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
     if (!record.shift_id || !record.rule_id) {
       throw new BadRequestException(
         'Attendance record is missing shift/rule; cannot recompute.',
@@ -233,6 +242,9 @@ export class CorrectionRequestService {
       request.attendance_record_id,
       user.organizationId,
     );
+    if (record) {
+      await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+    }
 
     await this.correctionRepo.update(request.id, {
       approval_status: CorrectionStatus.REJECTED,

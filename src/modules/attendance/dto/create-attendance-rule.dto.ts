@@ -77,6 +77,18 @@ export class CreateAttendanceRuleDto {
   require_geo_fencing?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  allow_remote_in?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  require_remote_reason?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  remote_approval_required?: boolean;
+
+  @IsOptional()
   @ValidateIf((o) => o.require_geo_fencing === true)
   @ValidateNested()
   @Type(() => GeoFenceDto)

@@ -1,3 +1,7 @@
+import { ConflictException } from '@nestjs/common';
+import { DataSource, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { PayrollRun } from '../../payroll/entities/payroll-run.entity';
+import { PayrollRunStatus } from '../../payroll/enums/payroll.enum';
 import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { Shift } from '../entities/shift.entity';
 import { WeeklyOff } from '../entities/weekly-off.entity';
@@ -66,13 +70,95 @@ export function isCheckInLate(
   shift: Shift,
 ): { isLate: boolean; lateMinutes: number } {
   const shiftStart = timeToMinutes(shift.start_time);
+  const shiftEnd = shift.end_time ? timeToMinutes(shift.end_time) : shiftStart;
   const grace = shift.late_grace_minutes ?? 0;
-  const checkInMinutes = checkInAt.getHours() * 60 + checkInAt.getMinutes();
+  let checkInMinutes = checkInAt.getHours() * 60 + checkInAt.getMinutes();
+
+  // For cross-midnight night shifts (e.g. 22:00 -> 06:00), post-midnight check-ins
+  // prior to the daytime midpoint belong to the shift that began the previous evening.
+  if (shift.is_night_shift && shiftEnd <= shiftStart) {
+    const dayMidpoint = (shiftStart + shiftEnd) / 2;
+    if (checkInMinutes < dayMidpoint) {
+      checkInMinutes += 24 * 60;
+    }
+  }
+
   const lateBy = checkInMinutes - (shiftStart + grace);
   return {
     isLate: lateBy > 0,
     lateMinutes: Math.max(0, lateBy),
   };
+}
+
+/**
+ * Resolves the logical shift calendar date (YYYY-MM-DD) for a timestamp.
+ * Cross-midnight night-shift check-ins occurring after midnight belong to the
+ * previous calendar date on which the shift started.
+ */
+export function resolveShiftDate(
+  at: Date,
+  shift?: Pick<Shift, 'start_time' | 'end_time' | 'is_night_shift'> | null,
+): string {
+  if (shift?.is_night_shift) {
+    const shiftStart = timeToMinutes(shift.start_time);
+    const shiftEnd = timeToMinutes(shift.end_time);
+    if (shiftEnd <= shiftStart) {
+      const minutes = at.getHours() * 60 + at.getMinutes();
+      const dayMidpoint = (shiftStart + shiftEnd) / 2;
+      if (minutes < dayMidpoint) {
+        const prev = new Date(at);
+        prev.setDate(prev.getDate() - 1);
+        return todayLocalDate(prev);
+      }
+    }
+  }
+  return todayLocalDate(at);
+}
+
+/**
+ * Combines a YYYY-MM-DD date and HH:mm time, optionally rolling check-out
+ * forward by 1 day for cross-midnight shifts.
+ */
+export function combineDateTime(
+  date: string,
+  time: string,
+  nextDay = false,
+): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const dt = new Date(y, (m ?? 1) - 1, d, hh ?? 0, mm ?? 0, 0, 0);
+  if (nextDay) {
+    dt.setDate(dt.getDate() + 1);
+  }
+  return dt;
+}
+
+/**
+ * Checks if the organization has a locked payroll run covering `dateStr`.
+ * Gracefully no-ops in lightweight unit tests where DataSource has no repo stub.
+ */
+export async function assertPayrollUnlocked(
+  dataSource: DataSource | undefined | null,
+  organizationId: string,
+  dateStr: string,
+): Promise<void> {
+  const repo = dataSource?.getRepository?.(PayrollRun);
+  if (!repo || typeof repo.findOne !== 'function') return;
+
+  const lockedRun = await repo.findOne({
+    where: {
+      organization_id: organizationId,
+      run_status: PayrollRunStatus.LOCKED,
+      pay_period_from: LessThanOrEqual(dateStr as unknown as Date),
+      pay_period_to: MoreThanOrEqual(dateStr as unknown as Date),
+    },
+  });
+
+  if (lockedRun) {
+    throw new ConflictException(
+      `Attendance for ${dateStr} cannot be modified because payroll for this period is locked.`,
+    );
+  }
 }
 
 export interface ComputedAttendance {

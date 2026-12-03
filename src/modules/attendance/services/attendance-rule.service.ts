@@ -60,6 +60,15 @@ export class AttendanceRuleService {
       overtime_multiplier: dto.overtime_multiplier,
       allow_multiple_checkins: dto.allow_multiple_checkins,
       require_geo_fencing: dto.require_geo_fencing,
+      ...(dto.allow_remote_in !== undefined
+        ? { allow_remote_in: dto.allow_remote_in }
+        : {}),
+      ...(dto.require_remote_reason !== undefined
+        ? { require_remote_reason: dto.require_remote_reason }
+        : {}),
+      ...(dto.remote_approval_required !== undefined
+        ? { remote_approval_required: dto.remote_approval_required }
+        : {}),
       organization_id: user.organizationId,
       enterprise_id: user.enterpriseId,
       modified_by: user.userId,

@@ -4,7 +4,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { AdminDailyPreviewQueryDto } from '../dto/admin-daily-preview-query.dto';
 import { EmployeeHistoryQueryDto } from '../dto/employee-history-query.dto';
@@ -18,10 +20,13 @@ import { AttendanceMode } from '../enums/attendance-mode.enum';
 import { AttendanceSource } from '../enums/attendance-source.enum';
 import { GeoStatus } from '../enums/geo-status.enum';
 import {
+  assertPayrollUnlocked,
+  combineDateTime,
   computeAttendanceStatus,
   formatHmm,
   formatTime12,
   isCheckInLate,
+  timeToMinutes,
   todayLocalDate,
 } from './attendance-calc.util';
 
@@ -34,6 +39,8 @@ export class AdminAttendanceService {
     private readonly sessionRepo: AttendanceSessionRepository,
     private readonly ruleResolver: AttendanceRuleResolverService,
     private readonly auditContext: AuditContextService,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
   async dailyPreview(user: LoggedInUser, query: AdminDailyPreviewQueryDto) {
@@ -88,6 +95,8 @@ export class AdminAttendanceService {
   }
 
   async createManual(user: LoggedInUser, dto: ManualEntryDto) {
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, dto.date);
+
     const existing = await this.recordRepo.findForEmployeeOnDate(
       user.organizationId,
       dto.employee_id,
@@ -104,9 +113,13 @@ export class AdminAttendanceService {
       dto.employee_id,
     );
 
-    const checkInAt = this.combineDateTime(dto.date, dto.check_in);
+    const checkInAt = combineDateTime(dto.date, dto.check_in);
+    const shouldRollCheckout =
+      Boolean(dto.check_out) &&
+      Boolean(shift.is_night_shift) &&
+      timeToMinutes(dto.check_out!) < timeToMinutes(dto.check_in);
     const checkOutAt = dto.check_out
-      ? this.combineDateTime(dto.date, dto.check_out)
+      ? combineDateTime(dto.date, dto.check_out, shouldRollCheckout)
       : null;
 
     if (checkOutAt && checkOutAt < checkInAt) {
@@ -184,6 +197,7 @@ export class AdminAttendanceService {
       user.organizationId,
     );
     if (!record) throw new NotFoundException('Attendance record not found');
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
 
     const { rule, shift } = await this.ruleResolver.resolveForEmployee(
@@ -192,11 +206,16 @@ export class AdminAttendanceService {
     );
 
     const newCheckIn = dto.check_in
-      ? this.combineDateTime(record.date, dto.check_in)
+      ? combineDateTime(record.date, dto.check_in)
       : record.first_check_in_at;
-    const newCheckOut = dto.check_out
-      ? this.combineDateTime(record.date, dto.check_out)
-      : record.last_check_out_at;
+    let newCheckOut = record.last_check_out_at;
+    if (dto.check_out) {
+      let candidateOut = combineDateTime(record.date, dto.check_out);
+      if (newCheckIn && candidateOut < newCheckIn && shift.is_night_shift) {
+        candidateOut = combineDateTime(record.date, dto.check_out, true);
+      }
+      newCheckOut = candidateOut;
+    }
 
     if (newCheckIn && newCheckOut && newCheckOut < newCheckIn) {
       throw new BadRequestException('check_out must be after check_in');
@@ -245,6 +264,24 @@ export class AdminAttendanceService {
       modified_by: user.userId,
     });
 
+    // Close any lingering open session when admin overrides checkout
+    if (newCheckOut && typeof this.sessionRepo.findByRecord === 'function') {
+      const sessions = await this.sessionRepo.findByRecord(record.id);
+      for (const s of sessions) {
+        if (!s.check_out_at && newCheckOut >= new Date(s.check_in_at)) {
+          const sMins = Math.max(
+            0,
+            Math.round((newCheckOut.getTime() - new Date(s.check_in_at).getTime()) / 60000),
+          );
+          await this.sessionRepo.update(s.id, {
+            check_out_at: newCheckOut,
+            worked_minutes: sMins,
+            modified_by: user.userId,
+          });
+        }
+      }
+    }
+
     return { success: true };
   }
 
@@ -254,6 +291,7 @@ export class AdminAttendanceService {
       user.organizationId,
     );
     if (!record) throw new NotFoundException('Attendance record not found');
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
 
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
     await this.sessionRepo.deleteByRecord(record.id);
@@ -309,11 +347,5 @@ export class AdminAttendanceService {
       })),
       pagination: { page, limit, total },
     };
-  }
-
-  private combineDateTime(date: string, time: string): Date {
-    const [y, m, d] = date.split('-').map(Number);
-    const [hh, mm] = time.split(':').map(Number);
-    return new Date(y, (m ?? 1) - 1, d, hh ?? 0, mm ?? 0, 0, 0);
   }
 }

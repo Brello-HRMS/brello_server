@@ -28,6 +28,7 @@ import { AttendanceStatus } from '../enums/attendance-status.enum';
 import { GeoStatus } from '../enums/geo-status.enum';
 import { ApprovalStatus } from '../enums/approval-status.enum';
 import {
+  assertPayrollUnlocked,
   computeAttendanceStatus,
   ComputedAttendance,
   diffMinutes,
@@ -36,6 +37,7 @@ import {
   haversineDistance,
   isCheckInLate,
   isWeeklyOffDay,
+  resolveShiftDate,
   todayLocalDate,
 } from './attendance-calc.util';
 import { DataSource } from 'typeorm';
@@ -77,7 +79,29 @@ export class AttendanceService {
     }
   }
 
+  private validateCoordinates(
+    latitude?: number | null,
+    longitude?: number | null,
+  ): void {
+    const hasLat = latitude !== undefined && latitude !== null;
+    const hasLng = longitude !== undefined && longitude !== null;
+    if (hasLat !== hasLng) {
+      throw new BadRequestException({
+        message: 'Both latitude and longitude must be provided together',
+        error_code: 'INVALID_GPS_COORDINATES',
+      });
+    }
+    if (hasLat && (!Number.isFinite(latitude) || !Number.isFinite(longitude))) {
+      throw new BadRequestException({
+        message: 'Invalid GPS coordinates provided',
+        error_code: 'INVALID_GPS_COORDINATES',
+      });
+    }
+  }
+
   async checkIn(user: LoggedInUser, dto: CheckInDto, ipAddress?: string) {
+    this.validateCoordinates(dto.latitude, dto.longitude);
+
     const { rule, shift, geoFence } =
       await this.ruleResolver.resolveForEmployee(
         user.organizationId,
@@ -93,15 +117,34 @@ export class AttendanceService {
       throw new ConflictException('Employee already checked in');
     }
 
-    const date = todayLocalDate();
+    const checkInAt = new Date();
+    const date = resolveShiftDate(checkInAt, shift);
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, date);
+
     const existing = await this.recordRepo.findForEmployeeOnDate(
       user.organizationId,
       user.userId,
       date,
     );
+    if (existing?.attendance_status === AttendanceStatus.ON_LEAVE) {
+      throw new ConflictException(
+        'Cannot check in on an approved leave date. Cancel leave first.',
+      );
+    }
+
     const allowMultiple =
       rule.allow_multiple_checkins || shift.allow_multiple_checkins;
-    if (existing && !allowMultiple) {
+    const isPreMaterializedNonWorked = Boolean(
+      existing &&
+        !existing.first_check_in_at &&
+        [
+          AttendanceStatus.ABSENT,
+          AttendanceStatus.HOLIDAY,
+          AttendanceStatus.WEEKLY_OFF,
+        ].includes(existing.attendance_status),
+    );
+    const hasPriorCheckIn = Boolean(existing && !isPreMaterializedNonWorked);
+    if (existing && hasPriorCheckIn && !allowMultiple) {
       throw new ConflictException(
         'Already checked in once today. Multiple check-ins are not allowed for your shift.',
       );
@@ -150,18 +193,30 @@ export class AttendanceService {
       }
     }
 
-    const checkInAt = new Date();
-    const { isLate, lateMinutes } = isCheckInLate(
-      existing?.first_check_in_at ?? checkInAt,
-      shift,
-    );
+    const trimmedRemoteReason = dto.remote_reason?.trim() || null;
+    if (
+      attendanceMode === AttendanceMode.REMOTE_IN &&
+      (rule.require_remote_reason || rule.remote_approval_required) &&
+      !trimmedRemoteReason
+    ) {
+      throw new BadRequestException({
+        message: 'A reason is required for remote check-in',
+        error_code: 'REMOTE_REASON_REQUIRED',
+      });
+    }
+
+    const effectiveFirstCheckIn =
+      hasPriorCheckIn && existing?.first_check_in_at
+        ? existing.first_check_in_at
+        : checkInAt;
+    const { isLate, lateMinutes } = isCheckInLate(effectiveFirstCheckIn, shift);
 
     const requiresApproval =
       attendanceMode === AttendanceMode.REMOTE_IN &&
       rule.remote_approval_required;
     const initialStatus: AttendanceStatus = requiresApproval
       ? AttendanceStatus.PENDING_APPROVAL
-      : existing
+      : existing && hasPriorCheckIn
         ? existing.attendance_status === AttendanceStatus.PENDING_APPROVAL
           ? AttendanceStatus.PENDING_APPROVAL
           : existing.is_late
@@ -186,12 +241,38 @@ export class AttendanceService {
         source: dto.device ?? AttendanceSource.WEB,
         is_late: isLate,
         late_minutes: lateMinutes || null,
-        remote_reason: dto.remote_reason ?? null,
+        remote_reason: trimmedRemoteReason,
         notes: dto.notes ?? null,
         office_id: geoFence?.id ?? null,
         office_name: geoFence?.office_name ?? null,
         modified_by: user.userId,
       });
+    } else if (!hasPriorCheckIn) {
+      // Upgrading a pre-materialized non-worked day (e.g. ABSENT / HOLIDAY / WEEKLY_OFF)
+      await this.recordRepo.update(record.id, {
+        shift_id: shift.id,
+        rule_id: rule.id,
+        first_check_in_at: checkInAt,
+        last_check_out_at: null,
+        attendance_status: initialStatus,
+        attendance_mode: attendanceMode,
+        source: dto.device ?? AttendanceSource.WEB,
+        is_late: isLate,
+        late_minutes: lateMinutes || null,
+        remote_reason: trimmedRemoteReason,
+        notes: dto.notes ?? record.notes,
+        office_id: geoFence?.id ?? null,
+        office_name: geoFence?.office_name ?? null,
+        modified_by: user.userId,
+      });
+      record = {
+        ...record,
+        first_check_in_at: checkInAt,
+        last_check_out_at: null,
+        attendance_status: initialStatus,
+        attendance_mode: attendanceMode,
+        is_late: isLate,
+      };
     } else {
       // Multi-session: keep first record, just append a new session
       await this.recordRepo.update(record.id, {
@@ -213,25 +294,33 @@ export class AttendanceService {
       check_in_latitude: dto.latitude ?? null,
       check_in_longitude: dto.longitude ?? null,
       distance_from_office_meters: distanceMeters,
-      remote_reason: dto.remote_reason ?? null,
+      remote_reason: trimmedRemoteReason,
       notes: dto.notes ?? null,
       check_in_ip: ipAddress ?? null,
       modified_by: user.userId,
     });
 
+    let approvalCreated = false;
     if (requiresApproval) {
-      await this.approvalRepo.create({
-        attendance_record_id: record.id,
-        employee_id: user.userId,
-        organization_id: user.organizationId,
-        enterprise_id: user.enterpriseId,
-        remote_reason: dto.remote_reason!,
-        distance_from_office_meters: distanceMeters,
-        approval_status: ApprovalStatus.PENDING,
-        modified_by: user.userId,
-      });
+      const existingApproval = await this.approvalRepo.findByRecord?.(
+        record.id,
+        user.organizationId,
+      );
+      if (!existingApproval) {
+        await this.approvalRepo.create({
+          attendance_record_id: record.id,
+          employee_id: user.userId,
+          organization_id: user.organizationId,
+          enterprise_id: user.enterpriseId,
+          remote_reason: trimmedRemoteReason!,
+          distance_from_office_meters: distanceMeters,
+          approval_status: ApprovalStatus.PENDING,
+          modified_by: user.userId,
+        });
+        approvalCreated = true;
+      }
 
-      if (this.notificationService) {
+      if (approvalCreated && this.notificationService) {
         const dateStr = String(record.date);
         void (async () => {
           const emp = await this.notificationService!.resolveUserInfo(user.userId);
@@ -251,7 +340,7 @@ export class AttendanceService {
                   ? [{ label: 'Distance from Office', value: `${Math.round(distanceMeters)}m` }]
                   : []),
               ],
-              highlightText: dto.remote_reason ? `Reason: ${dto.remote_reason}` : undefined,
+              highlightText: trimmedRemoteReason ? `Reason: ${trimmedRemoteReason}` : undefined,
               highlightTone: 'info',
               ctaLabel: 'Review Remote Requests',
               ctaUrl: `${this.notificationService!.getFrontendUrl()}/attendance`,
@@ -260,6 +349,8 @@ export class AttendanceService {
         })();
       }
     }
+
+    await this.publishAttendanceUpdatedEvent(user);
 
     if (attendanceMode === AttendanceMode.OFFICE_IN) {
       return {
@@ -283,8 +374,6 @@ export class AttendanceService {
       };
     }
 
-    await this.publishAttendanceUpdatedEvent(user);
-
     return {
       attendance_id: record.id,
       attendance_session_id: session.id,
@@ -292,7 +381,7 @@ export class AttendanceService {
       attendance_status: initialStatus,
       geo_status: geoStatus,
       distance_from_office_meters: distanceMeters,
-      remote_reason: dto.remote_reason,
+      remote_reason: trimmedRemoteReason ?? undefined,
       check_in_time: checkInAt.toISOString(),
       requires_approval: requiresApproval,
       approval_status: requiresApproval ? ApprovalStatus.PENDING : null,
@@ -327,13 +416,27 @@ export class AttendanceService {
     }
 
     const checkInAt = new Date();
-    const { isLate, lateMinutes } = isCheckInLate(checkInAt, shift);
+    const shiftDate = resolveShiftDate(checkInAt, shift);
+    const existing = await this.recordRepo.findForEmployeeOnDate(
+      user.organizationId,
+      user.userId,
+      shiftDate,
+    );
+    const { isLate, lateMinutes } = existing?.first_check_in_at
+      ? { isLate: false, lateMinutes: 0 }
+      : isCheckInLate(checkInAt, shift);
 
     let isRemote = false;
     let distanceMeters: number | null = null;
 
     if (rule.require_geo_fencing) {
-      if (lat != null && lng != null && geoFence) {
+      if (
+        lat != null &&
+        lng != null &&
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        geoFence
+      ) {
         distanceMeters = Math.round(
           haversineDistance(
             lat,
@@ -346,7 +449,7 @@ export class AttendanceService {
           isRemote = true;
         }
       } else {
-        // Missing GPS or geoFence, can't verify distance
+        // Missing/invalid GPS or geoFence, can't verify distance
         isRemote = true;
       }
     }
@@ -355,7 +458,10 @@ export class AttendanceService {
       is_late: isLate,
       late_minutes: lateMinutes || 0,
       is_remote: isRemote,
-      require_remote_reason: rule.require_remote_reason,
+      require_remote_reason:
+        rule.require_remote_reason || rule.remote_approval_required,
+      geo_fencing_enabled: rule.require_geo_fencing,
+      allow_remote_in: rule.allow_remote_in,
       distance_meters: distanceMeters,
       office_name: geoFence?.office_name ?? null,
       office_latitude: geoFence?.latitude ? Number(geoFence.latitude) : null,
@@ -369,17 +475,37 @@ export class AttendanceService {
   }
 
   async checkOut(user: LoggedInUser, dto: CheckOutDto, ipAddress?: string) {
+    this.validateCoordinates(dto.latitude, dto.longitude);
+
     const session = await this.sessionRepo.findOpenSession(
       user.organizationId,
       user.userId,
     );
     if (!session) {
-      const date = todayLocalDate();
-      const existingRecord = await this.recordRepo.findForEmployeeOnDate(
+      let resolvedShift: Shift | null = null;
+      try {
+        resolvedShift = (
+          await this.ruleResolver.resolveForEmployee(
+            user.organizationId,
+            user.userId,
+          )
+        ).shift;
+      } catch {
+        resolvedShift = null;
+      }
+      const date = resolveShiftDate(new Date(), resolvedShift);
+      let existingRecord = await this.recordRepo.findForEmployeeOnDate(
         user.organizationId,
         user.userId,
         date,
       );
+      if (!existingRecord && date !== todayLocalDate()) {
+        existingRecord = await this.recordRepo.findForEmployeeOnDate(
+          user.organizationId,
+          user.userId,
+          todayLocalDate(),
+        );
+      }
       if (existingRecord && existingRecord.last_check_out_at) {
         return {
           attendance_id: existingRecord.id,
@@ -392,6 +518,7 @@ export class AttendanceService {
           is_half_day: existingRecord.is_half_day,
           is_overtime: existingRecord.is_overtime,
           overtime_minutes: existingRecord.overtime_minutes,
+          already_checked_out: true,
         };
       }
       throw new NotFoundException('No active check-in found');
@@ -404,6 +531,7 @@ export class AttendanceService {
     if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
+    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
 
     const { rule, shift } = await this.ruleResolver.resolveForEmployee(
@@ -412,6 +540,12 @@ export class AttendanceService {
     );
 
     const checkOutAt = new Date();
+    if (checkOutAt < new Date(session.check_in_at)) {
+      throw new BadRequestException(
+        'Check-out time cannot be earlier than check-in time',
+      );
+    }
+
     const computed = await this.applyCheckout({
       session,
       record,
@@ -486,7 +620,17 @@ export class AttendanceService {
       sessionUpdate.source = AttendanceSource.AUTO;
       sessionUpdate.is_auto_checkout = true;
     }
-    await this.sessionRepo.update(session.id, sessionUpdate);
+    if (typeof this.sessionRepo.claimOpenSessionCheckout === 'function') {
+      const claimed = await this.sessionRepo.claimOpenSessionCheckout(
+        session.id,
+        sessionUpdate,
+      );
+      if (!claimed) {
+        throw new ConflictException('Attendance session was already checked out');
+      }
+    } else {
+      await this.sessionRepo.update(session.id, sessionUpdate);
+    }
 
     const allSessions = await this.sessionRepo.findByRecord(record.id);
     const totalWorkedMinutes = allSessions.reduce((sum, s) => {
@@ -534,19 +678,14 @@ export class AttendanceService {
   }
 
   async getToday(user: LoggedInUser) {
-    const date = todayLocalDate();
-    const record = await this.recordRepo.findForEmployeeOnDate(
-      user.organizationId,
-      user.userId,
-      date,
-    );
-
     let shiftBlock: {
       shift_name: string;
       start_time: string;
       end_time: string;
     } | null = null;
     let officeBlock: { office_name: string } | null = null;
+    let resolvedShift: Shift | null = null;
+    let resolvedRule: AttendanceRule | null = null;
 
     let allowMultipleCheckins = false;
     try {
@@ -555,6 +694,8 @@ export class AttendanceService {
           user.organizationId,
           user.userId,
         );
+      resolvedRule = rule;
+      resolvedShift = shift;
       allowMultipleCheckins =
         rule.allow_multiple_checkins || shift.allow_multiple_checkins || false;
       shiftBlock = {
@@ -567,6 +708,34 @@ export class AttendanceService {
       }
     } catch {
       // No rule assigned: still return null today payload below
+    }
+
+    const openSession = await this.sessionRepo.findOpenSession(
+      user.organizationId,
+      user.userId,
+    );
+    let date = resolveShiftDate(new Date(), resolvedShift);
+    let record = await this.recordRepo.findForEmployeeOnDate(
+      user.organizationId,
+      user.userId,
+      date,
+    );
+    if (!record && date !== todayLocalDate()) {
+      date = todayLocalDate();
+      record = await this.recordRepo.findForEmployeeOnDate(
+        user.organizationId,
+        user.userId,
+        date,
+      );
+    }
+    if (!record && openSession && typeof this.recordRepo.findById === 'function') {
+      record = await this.recordRepo.findById(
+        openSession.attendance_record_id,
+        user.organizationId,
+      );
+      if (record) {
+        date = record.date;
+      }
     }
 
     if (!record) {
@@ -582,15 +751,12 @@ export class AttendanceService {
         worked_seconds: 0,
         live_session: false,
         allow_multiple_checkins: allowMultipleCheckins,
+        geo_fencing_enabled: resolvedRule?.require_geo_fencing ?? null,
+        allow_remote_in: resolvedRule?.allow_remote_in ?? null,
         shift: shiftBlock,
         office: officeBlock,
       };
     }
-
-    const openSession = await this.sessionRepo.findOpenSession(
-      user.organizationId,
-      user.userId,
-    );
 
     const allSessions = record
       ? await this.sessionRepo.findByRecord(record.id)
@@ -649,6 +815,8 @@ export class AttendanceService {
       worked_seconds: totalWorkedSeconds,
       live_session: !!openSession,
       allow_multiple_checkins: allowMultipleCheckins,
+      geo_fencing_enabled: resolvedRule?.require_geo_fencing ?? null,
+      allow_remote_in: resolvedRule?.allow_remote_in ?? null,
       shift: shiftBlock,
       office: officeBlock,
     };

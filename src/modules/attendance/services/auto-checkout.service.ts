@@ -1,7 +1,7 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationType } from '../../../common/enums/notification-type.enum';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
@@ -17,7 +17,11 @@ import {
 import type { IAuditService } from '../../audit/interfaces/audit-service.interface';
 import { AuditAction } from '../../audit/enums/audit-action.enum';
 import { AuditLogModule } from '../../audit/enums/audit-log-module.enum';
-import { resolveAutoCheckoutAt, formatTime12 } from './attendance-calc.util';
+import {
+  assertPayrollUnlocked,
+  resolveAutoCheckoutAt,
+  formatTime12,
+} from './attendance-calc.util';
 
 export interface AutoCheckoutSummary {
   processed: number;
@@ -48,6 +52,8 @@ export class AutoCheckoutService {
     private readonly auditService: IAuditService,
     private readonly attendanceService: AttendanceService,
     private readonly notificationService: NotificationService,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
   @Cron('0,15,30,45 * * * *', { name: 'auto-checkout' })
@@ -111,6 +117,8 @@ export class AutoCheckoutService {
           continue;
         }
 
+        await assertPayrollUnlocked(this.dataSource, orgId, record.date);
+
         const before = {
           worked_minutes: record.worked_minutes,
           attendance_status: record.attendance_status,
@@ -148,6 +156,10 @@ export class AutoCheckoutService {
         await this.notifyEmployee(session, record.date, autoCheckoutAt);
         summary.processed++;
       } catch (err) {
+        if (err instanceof ConflictException) {
+          summary.skipped++;
+          continue;
+        }
         summary.errors++;
         this.logger.error(
           `Auto-checkout failed for session ${session.id}: ${(err as Error).message}`,

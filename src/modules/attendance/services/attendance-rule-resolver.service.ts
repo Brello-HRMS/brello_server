@@ -1,6 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Status } from '../../../common/enums';
 import { User } from '../../user/entities/user.entity';
 import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { GeoFence } from '../entities/geo-fence.entity';
@@ -33,10 +39,15 @@ export class AttendanceRuleResolverService {
   ): Promise<ResolvedRule> {
     const employee = await this.userRepo.findOne({
       where: { id: employeeId, organization_id: organizationId },
-      select: ['id', 'department_id'],
+      select: ['id', 'department_id', 'status'],
     });
     if (!employee) {
       throw new NotFoundException('Employee not found');
+    }
+    if (employee.status !== undefined && employee.status !== Status.ACTIVE) {
+      throw new ForbiddenException(
+        'Employee account is inactive and cannot record attendance',
+      );
     }
 
     const assignment = await this.assignmentRepo.findEffectiveRuleForEmployee(
@@ -57,6 +68,9 @@ export class AttendanceRuleResolverService {
     if (!rule) {
       throw new NotFoundException('Assigned attendance rule not found');
     }
+    if (rule.status !== undefined && rule.status !== Status.ACTIVE) {
+      throw new BadRequestException('Assigned attendance rule is inactive');
+    }
 
     const shift = await this.shiftRepo.findOne({
       where: { id: rule.shift_id, is_deleted: false },
@@ -65,6 +79,9 @@ export class AttendanceRuleResolverService {
       throw new NotFoundException(
         'Shift configured on attendance rule not found',
       );
+    }
+    if (shift.status !== undefined && shift.status !== Status.ACTIVE) {
+      throw new BadRequestException('Assigned shift is inactive');
     }
 
     const geoFence = rule.require_geo_fencing

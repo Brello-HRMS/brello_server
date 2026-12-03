@@ -18,6 +18,21 @@ export class AttendanceSessionRepository {
     await this.repo.update(id, data);
   }
 
+  /**
+   * Atomically claims an open session (WHERE id = :id AND check_out_at IS NULL).
+   * Prevents concurrent manual checkout and auto-checkout cron double-processing.
+   */
+  async claimOpenSessionCheckout(
+    id: string,
+    data: Partial<AttendanceSession>,
+  ): Promise<boolean> {
+    const result = await this.repo.update(
+      { id, check_out_at: IsNull() },
+      data,
+    );
+    return (result.affected ?? 0) > 0;
+  }
+
   async findOpenSession(
     organizationId: string,
     employeeId: string,
