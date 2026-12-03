@@ -1,0 +1,139 @@
+import { UnprocessableEntityException } from '@nestjs/common';
+import { LeaveRequestService } from './leave-request.service';
+import { LeaveRequestStatus } from '../enums';
+import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+
+const user: LoggedInUser = {
+  userId: 'emp-1',
+  enterpriseId: 'ent-1',
+  organizationId: 'org-1',
+  appId: 'app-1',
+  isPlatformAdmin: false,
+};
+
+describe('LeaveRequestService', () => {
+  let auditContext: any;
+  let dataSource: any;
+  let requestRepo: any;
+  let historyRepo: any;
+  let balanceService: any;
+  let notificationService: any;
+  let service: LeaveRequestService;
+
+  beforeEach(() => {
+    auditContext = { setPreValue: jest.fn() };
+    requestRepo = {
+      findById: jest.fn(),
+      hardDelete: jest.fn().mockResolvedValue(undefined),
+      listOverlapping: jest.fn().mockResolvedValue([]),
+    };
+    historyRepo = { append: jest.fn().mockResolvedValue(undefined) };
+    balanceService = { ensureBalanceForRequest: jest.fn(), writeLedger: jest.fn() };
+    notificationService = {
+      resolveUserInfo: jest.fn().mockResolvedValue({ name: 'Asha' }),
+      notifyManagerAndOrgAdmins: jest.fn().mockResolvedValue(undefined),
+      broadcastAllChannels: jest.fn().mockResolvedValue(undefined),
+      getFrontendUrl: jest.fn(() => 'http://localhost:5173'),
+    };
+    const manager = {
+      create: jest.fn((_e, d) => ({ id: 'lr-1', ...d })),
+      save: jest.fn(async (d) => d),
+    };
+    dataSource = {
+      transaction: jest.fn(async (fn: any) => fn(manager)),
+    };
+
+    service = new LeaveRequestService(
+      auditContext,
+      dataSource,
+      requestRepo,
+      historyRepo,
+      balanceService,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { materializeApprovedLeave: jest.fn(), revertLeaveMaterialization: jest.fn() } as any,
+      notificationService,
+    );
+  });
+
+  it('rejects deleteDraft when leave request is not in DRAFT state and deletes DRAFT cleanly', async () => {
+    requestRepo.findById.mockResolvedValueOnce({
+      id: 'lr-pending',
+      employee_id: 'emp-1',
+      organization_id: 'org-1',
+      request_status: LeaveRequestStatus.PENDING,
+    });
+    await expect(service.deleteDraft(user, 'lr-pending')).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
+
+    const draft = {
+      id: 'lr-draft',
+      employee_id: 'emp-1',
+      organization_id: 'org-1',
+      request_status: LeaveRequestStatus.DRAFT,
+    };
+    requestRepo.findById.mockResolvedValueOnce(draft);
+    await service.deleteDraft(user, 'lr-draft');
+    expect(auditContext.setPreValue).toHaveBeenCalledWith(draft);
+    expect(requestRepo.hardDelete).toHaveBeenCalledWith('lr-draft');
+  });
+
+  it('validates half-day multi-day leave shapes and creates a DRAFT request when submit=false', async () => {
+    jest.spyOn(service as any, 'buildContext').mockResolvedValue({
+      leaveType: { id: 'lt-1', name: 'Casual Leave' },
+      rules: { allow_half_day: true },
+      config: { id: 'cfg-1' },
+      breakdown: {
+        calendar_days: 2,
+        weekends: 0,
+        holidays: 0,
+        sandwich_days_added: 0,
+        billable_days: 2,
+      },
+      totalDays: 2,
+      leaveYear: 2026,
+    });
+
+    await expect(
+      service.create(user, {
+        leave_type_id: 'lt-1',
+        from_date: '2026-06-10',
+        to_date: '2026-06-11',
+        is_half_day: true,
+        reason: 'Half day',
+        submit: false,
+      } as any),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    jest.spyOn(service as any, 'buildContext').mockResolvedValue({
+      leaveType: { id: 'lt-1', name: 'Casual Leave' },
+      rules: { allow_half_day: true },
+      config: { id: 'cfg-1' },
+      breakdown: {
+        calendar_days: 1,
+        weekends: 0,
+        holidays: 0,
+        sandwich_days_added: 0,
+        billable_days: 1,
+      },
+      totalDays: 1,
+      leaveYear: 2026,
+    });
+
+    const created = await service.create(user, {
+      leave_type_id: 'lt-1',
+      from_date: '2026-06-10',
+      to_date: '2026-06-10',
+      is_half_day: false,
+      reason: 'Personal work',
+      submit: false,
+    } as any);
+
+    expect(created.status).toBe(LeaveRequestStatus.DRAFT);
+    expect(historyRepo.append).toHaveBeenCalledTimes(1);
+  });
+});

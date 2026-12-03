@@ -78,8 +78,27 @@ export class PayslipService {
       gross: Number(item.gross),
       deductions: Number(item.deductions_total),
       net: Number(item.net),
+      payout_status: item.payout_status,
+      paid_at: item.paid_at,
       locked_at: item.payroll_run?.locked_at,
     }));
+  }
+
+  /** Logged-in employee's own detailed payslip for a single locked item. */
+  async getMyPayslip(user: LoggedInUser, itemId: string) {
+    const item = await this.itemRepo.findLockedItemForUser(
+      user.organizationId,
+      user.userId,
+      itemId,
+    );
+    if (!item || !item.payroll_run) {
+      throw new NotFoundException('Payslip not found.');
+    }
+    const adjustments = await this.adjustmentRepo.listForUser(
+      item.payroll_run_id,
+      user.userId,
+    );
+    return this.buildPayslip(item.payroll_run, item, adjustments);
   }
 
   private buildPayslip(

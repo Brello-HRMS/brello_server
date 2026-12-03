@@ -18,7 +18,6 @@ import { InAppNotificationService } from '../services/in-app-notification.servic
 import { NotificationPreferenceRepository } from '../repositories/notification-preference.repository';
 import { PushNotificationService } from '../services/push-notification.service';
 import { PushSubscriptionRepository } from '../repositories/push-subscription.repository';
-import { NotificationType } from '../../../common/enums/notification-type.enum';
 import { UpdatePreferenceDto } from '../dto/update-preference.dto';
 import { SubscribePushDto, UnsubscribePushDto } from '../dto/subscribe-push.dto';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -132,19 +131,5 @@ export class NotificationController {
   ) {
     await this.pushSubRepository.deleteByUserAndEndpoint(user.userId, dto.endpoint);
     return { success: true };
-  }
-
-  // TODO: remove before production
-  @Post('test')
-  @ApiOperation({ summary: '[DEV] Create a test notification for the current user' })
-  @ApiResponse({ status: 201, description: 'Test notification created' })
-  async createTestNotification(@LoggedInUser() user: LoggedInUserInterface) {
-    return this.inAppNotificationService.send({
-      user_id: user.userId,
-      title: 'Test notification',
-      message: 'This is a test in-app notification created via POST /notifications/test.',
-      type: NotificationType.IN_APP,
-      metadata: { event_type: 'leave.approved' },
-    });
   }
 }

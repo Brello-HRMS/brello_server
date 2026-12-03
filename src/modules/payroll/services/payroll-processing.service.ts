@@ -159,7 +159,7 @@ export class PayrollProcessingService {
     // Notify employees with payslip PDF attachment & portal link
     const allItems = await this.itemRepo.findAllByRun(runId);
     const periodLabel = `${String(run.month).toUpperCase()} ${run.year}`;
-    const payslipsUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/payroll/payslips`;
+    const payslipsUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/payslips/me`;
 
     for (const item of allItems) {
       if (item.item_status === PayrollItemStatus.PROCESSED) {

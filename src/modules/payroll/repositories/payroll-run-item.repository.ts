@@ -81,6 +81,28 @@ export class PayrollRunItemRepository {
       .getMany();
   }
 
+  /** Finds a single locked payslip item owned by the logged-in user. */
+  async findLockedItemForUser(
+    organizationId: string,
+    userId: string,
+    itemId: string,
+  ): Promise<PayrollRunItem | null> {
+    return this.itemRepo
+      .createQueryBuilder('item')
+      .innerJoinAndSelect('item.payroll_run', 'run')
+      .leftJoinAndSelect('item.user', 'user')
+      .where('item.id = :itemId', { itemId })
+      .andWhere('item.organization_id = :organizationId', { organizationId })
+      .andWhere('item.user_id = :userId', { userId })
+      .andWhere('item.item_status = :status', {
+        status: PayrollItemStatus.PROCESSED,
+      })
+      .andWhere('run.run_status = :runStatus', {
+        runStatus: PayrollRunStatus.LOCKED,
+      })
+      .getOne();
+  }
+
   async countByStatus(
     runId: string,
   ): Promise<Record<PayrollItemStatus, number>> {

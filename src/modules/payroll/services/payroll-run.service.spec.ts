@@ -15,7 +15,7 @@ describe('PayrollRunService', () => {
   let runRepo: any;
   let itemRepo: any;
   let adjustmentRepo: any;
-  let audit: any;
+  let auditContext: any;
   let service: PayrollRunService;
 
   beforeEach(() => {
@@ -29,8 +29,8 @@ describe('PayrollRunService', () => {
     };
     itemRepo = { list: jest.fn(), findById: jest.fn(), findAllByRun: jest.fn() };
     adjustmentRepo = { listAllByRun: jest.fn() };
-    audit = { record: jest.fn(), listForEntities: jest.fn() };
-    service = new PayrollRunService(runRepo, itemRepo, adjustmentRepo, audit);
+    auditContext = { setPreValue: jest.fn() };
+    service = new PayrollRunService(runRepo, itemRepo, adjustmentRepo, auditContext);
   });
 
   describe('createRun', () => {
@@ -43,7 +43,7 @@ describe('PayrollRunService', () => {
       expect(runRepo.create).not.toHaveBeenCalled();
     });
 
-    it('creates a draft run with computed pay-period dates and writes an audit entry', async () => {
+    it('creates a draft run with computed pay-period dates', async () => {
       runRepo.findByPeriod.mockResolvedValue(null);
       runRepo.create.mockImplementation((p: any) => ({
         id: 'run1',
@@ -61,7 +61,6 @@ describe('PayrollRunService', () => {
       expect(payload.pay_period_to.toISOString().slice(0, 10)).toBe('2026-04-30');
       expect(payload.total_working_days).toBe(30); // April
       expect(payload.organization_id).toBe('org1');
-      expect(audit.record).toHaveBeenCalledTimes(1);
       expect(run.id).toBe('run1');
     });
   });
@@ -79,13 +78,13 @@ describe('PayrollRunService', () => {
       expect(runRepo.remove).not.toHaveBeenCalled();
     });
 
-    it('deletes a draft run and audits it', async () => {
+    it('deletes a draft run and sets audit pre-value', async () => {
       const run = { id: 'run1', run_status: PayrollRunStatus.DRAFT };
       runRepo.findById.mockResolvedValue(run);
 
       await service.deleteRun(user, 'run1');
 
-      expect(audit.record).toHaveBeenCalledTimes(1);
+      expect(auditContext.setPreValue).toHaveBeenCalledWith(run);
       expect(runRepo.remove).toHaveBeenCalledWith(run);
     });
   });

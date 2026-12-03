@@ -48,8 +48,9 @@ describe('PayrollProcessingService', () => {
   let salaryRepo: any;
   let calcEngine: any;
   let runService: any;
-  let audit: any;
+  let auditContext: any;
   let payslipPdf: any;
+  let notificationService: any;
   let service: PayrollProcessingService;
 
   beforeEach(() => {
@@ -72,13 +73,20 @@ describe('PayrollProcessingService', () => {
     salaryRepo = {
       findActiveSalary: jest.fn(),
       findSalaryWithComponents: jest.fn(),
+      findActiveStatutoryOverride: jest.fn().mockResolvedValue(null),
     };
     calcEngine = { calculate: jest.fn() };
     runService = { getRun: jest.fn() };
-    audit = { record: jest.fn() };
-    payslipPdf = { generateForRun: jest.fn() };
-
-    let notificationService: any = { send: jest.fn() };
+    auditContext = { setPreValue: jest.fn() };
+    payslipPdf = {
+      generateForRun: jest.fn().mockResolvedValue(undefined),
+      getDownloadUrl: jest.fn().mockResolvedValue(null),
+    };
+    notificationService = {
+      send: jest.fn().mockResolvedValue(undefined),
+      broadcastAllChannels: jest.fn().mockResolvedValue(undefined),
+      getFrontendUrl: jest.fn(() => 'http://localhost:5173'),
+    };
 
     service = new PayrollProcessingService(
       runRepo,
@@ -88,8 +96,8 @@ describe('PayrollProcessingService', () => {
       salaryRepo,
       calcEngine,
       runService,
-      audit,
       payslipPdf,
+      auditContext,
       notificationService,
     );
 
@@ -176,7 +184,6 @@ describe('PayrollProcessingService', () => {
       expect(run.run_status).toBe(PayrollRunStatus.COMPLETED);
       expect((run as any).total_net).toBe(9500);
       expect((run as any).processed_by).toBe('u1');
-      expect(audit.record).toHaveBeenCalled();
     });
 
     it('refuses to process a locked run', async () => {
@@ -293,7 +300,6 @@ describe('PayrollProcessingService', () => {
       expect(run.is_disbursed).toBe(true);
       expect(run.disbursement_reference).toBe('UTR-99');
       expect(result.marked_paid).toBe(1);
-      expect(audit.record).toHaveBeenCalled();
     });
 
     it('refuses to disburse a run that is not locked', async () => {

@@ -61,4 +61,22 @@ export class PayrollPayslipController {
   getMyPayslips(@CurrentUser() user: LoggedInUser) {
     return this.payslipService.getMyPayslips(user);
   }
+
+  @Get('me/payslips/:itemId')
+  @UseGuards(JwtAuthGuard)
+  getMyPayslip(
+    @CurrentUser() user: LoggedInUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    return this.payslipService.getMyPayslip(user, itemId);
+  }
+
+  @Get('me/payslips/:itemId/pdf')
+  @UseGuards(JwtAuthGuard)
+  getMyPayslipPdf(
+    @CurrentUser() user: LoggedInUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    return this.payslipPdfService.getMyDownloadUrl(user, itemId);
+  }
 }

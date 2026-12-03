@@ -64,6 +64,29 @@ export class PayslipPdfService {
     return { url };
   }
 
+  /** Returns a presigned download URL for the logged-in user's own locked payslip. */
+  async getMyDownloadUrl(
+    user: LoggedInUser,
+    itemId: string,
+  ): Promise<{ url: string }> {
+    const item = await this.itemRepo.findLockedItemForUser(
+      user.organizationId,
+      user.userId,
+      itemId,
+    );
+    if (!item) {
+      throw new NotFoundException('Payslip not found.');
+    }
+
+    let key = item.payslip_pdf_key;
+    if (!key) {
+      key = await this.renderAndStore(user, item.payroll_run_id, item.id);
+    }
+
+    const url = await this.storage.generatePresignedDownloadUrl(key);
+    return { url };
+  }
+
   /** Builds the payslip payload, renders a PDF, uploads it, and stores the key. */
   private async renderAndStore(
     user: LoggedInUser,

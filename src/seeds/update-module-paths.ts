@@ -20,6 +20,8 @@ const PATHS: Record<string, string> = {
   ATTENDANCE: '/attendance/setup',
   HOLIDAY: '/attendance/holidays',
   PAY_LISTING: '/payroll/listing',
+  PAY_PROCESS: '/payroll/runs',
+  PAY_PAYSLIP: '/payroll/runs',
   REIMBURSEMENT: '/reimbursement/list',
   PROJ_CLIENTS: '/project/clients',
   PROJ_PROJECTS: '/project/projects',
@@ -35,6 +37,7 @@ const PATHS: Record<string, string> = {
   // Employee App
   EMP_DASHBOARD: '/',
   EMP_REIMBURSEMENT: '/reimbursement/me',
+  EMP_PAYSLIP: '/payslips/me',
   EMP_ANNOUNCEMENT: '/announcements/me',
   EMP_COMPANY_STRUCTURE: '/team',
 };

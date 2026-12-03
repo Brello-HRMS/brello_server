@@ -15,7 +15,7 @@ describe('PayrollAdjustmentService', () => {
   let adjustmentRepo: any;
   let itemRepo: any;
   let runService: any;
-  let audit: any;
+  let auditContext: any;
   let service: PayrollAdjustmentService;
 
   beforeEach(() => {
@@ -23,16 +23,17 @@ describe('PayrollAdjustmentService', () => {
       create: jest.fn((d) => d),
       save: jest.fn((a) => ({ id: 'adj1', ...a })),
       findById: jest.fn(),
+      listForUser: jest.fn(),
       remove: jest.fn(),
     };
     itemRepo = { findById: jest.fn() };
     runService = { getRun: jest.fn() };
-    audit = { record: jest.fn() };
+    auditContext = { setPreValue: jest.fn() };
     service = new PayrollAdjustmentService(
       adjustmentRepo,
       itemRepo,
       runService,
-      audit,
+      auditContext,
     );
   });
 
@@ -42,7 +43,7 @@ describe('PayrollAdjustmentService', () => {
     reason: 'Diwali bonus',
   };
 
-  it('adds an adjustment against the item owner and audits it', async () => {
+  it('adds an adjustment against the item owner and saves it', async () => {
     runService.getRun.mockResolvedValue({
       id: 'run1',
       run_status: PayrollRunStatus.DRAFT,
@@ -53,7 +54,6 @@ describe('PayrollAdjustmentService', () => {
 
     expect(adjustmentRepo.create.mock.calls[0][0].user_id).toBe('emp1');
     expect(adjustmentRepo.save).toHaveBeenCalled();
-    expect(audit.record).toHaveBeenCalled();
     expect(saved.id).toBe('adj1');
   });
 
@@ -79,6 +79,29 @@ describe('PayrollAdjustmentService', () => {
     await expect(
       service.addAdjustment(user, 'run1', 'missing', dto),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('lists adjustments for an existing item owner', async () => {
+    itemRepo.findById.mockResolvedValue({ id: 'item1', user_id: 'emp1' });
+    adjustmentRepo.listForUser.mockResolvedValue([{ id: 'adj1', amount: 5000 }]);
+
+    const list = await service.listAdjustments(user, 'run1', 'item1');
+    expect(adjustmentRepo.listForUser).toHaveBeenCalledWith('run1', 'emp1');
+    expect(list).toHaveLength(1);
+  });
+
+  it('removes an adjustment and records pre-value in audit context', async () => {
+    const adj = { id: 'adj1', amount: 5000 };
+    runService.getRun.mockResolvedValue({
+      id: 'run1',
+      run_status: PayrollRunStatus.DRAFT,
+    });
+    adjustmentRepo.findById.mockResolvedValue(adj);
+
+    await service.removeAdjustment(user, 'run1', 'adj1');
+
+    expect(auditContext.setPreValue).toHaveBeenCalledWith(adj);
+    expect(adjustmentRepo.remove).toHaveBeenCalledWith(adj);
   });
 
   it('blocks removing an adjustment from a locked run', async () => {

@@ -1,0 +1,203 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { AuthService } from './auth.service';
+import { LoginSource } from '../enums/login-source.enum';
+import { Status } from '../../../common/enums';
+import { EmployeeStatus } from '../../user/enums/user.enum';
+import * as utils from '../utils';
+
+describe('AuthService', () => {
+  let userService: any;
+  let sessionRepo: any;
+  let otpRepo: any;
+  let tokenService: any;
+  let configService: any;
+  let userRoleMapRepo: any;
+  let notificationService: any;
+  let employeeService: any;
+  let auditService: any;
+  let service: AuthService;
+
+  beforeEach(() => {
+    userService = {
+      findByEmail: jest.fn(),
+      verifyPassword: jest.fn(),
+    };
+    sessionRepo = {};
+    otpRepo = {
+      deleteByIdentifierAndPurpose: jest.fn().mockResolvedValue(undefined),
+      create: jest.fn().mockResolvedValue({ id: 'otp-1' }),
+      findByIdentifierAndPurpose: jest.fn(),
+      delete: jest.fn().mockResolvedValue(undefined),
+      incrementAttempts: jest.fn().mockResolvedValue(undefined),
+    };
+    tokenService = {
+      createSessionAndTokens: jest.fn().mockResolvedValue({
+        access_token: 'acc-tok',
+        refresh_token: 'ref-tok',
+        expires_in: 900,
+      }),
+    };
+    configService = {
+      get: jest.fn((key: string, def?: any) => {
+        if (key === 'otp.expirationMinutes') return 10;
+        if (key === 'otp.allowBypass') return false;
+        if (key === 'otp.maxAttempts') return 5;
+        return def;
+      }),
+    };
+    userRoleMapRepo = {
+      createQueryBuilder: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        innerJoin: jest.fn().mockReturnThis(),
+        innerJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        distinct: jest.fn().mockReturnThis(),
+        getCount: jest.fn().mockResolvedValue(1),
+        getRawMany: jest.fn().mockResolvedValue([
+          { id: 'app-emp', name: 'EMPLOYEE', priority: 1 },
+        ]),
+        getMany: jest.fn().mockResolvedValue([]),
+      })),
+    };
+    notificationService = { send: jest.fn().mockResolvedValue(undefined) };
+    employeeService = {
+      findProfileByUserId: jest.fn(),
+      activateEmployee: jest.fn().mockResolvedValue(undefined),
+    };
+    auditService = { log: jest.fn().mockResolvedValue(undefined) };
+
+    service = new AuthService(
+      userService,
+      sessionRepo,
+      otpRepo,
+      tokenService,
+      configService,
+      userRoleMapRepo,
+      notificationService,
+      employeeService,
+      auditService,
+    );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('rejects password login when password is invalid and audits failure', async () => {
+    userService.findByEmail.mockResolvedValue({
+      id: 'u-1',
+      email: 'a@acme.com',
+      status: Status.ACTIVE,
+      password_hash: 'hash',
+      enterprise_id: 'ent-1',
+      organization_id: 'org-1',
+      is_platform_admin: false,
+    });
+    userService.verifyPassword.mockResolvedValue(false);
+
+    await expect(
+      service.loginWithPassword({ email: 'a@acme.com', password: 'wrong' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(auditService.log).toHaveBeenCalled();
+  });
+
+  it('sends OTP email with otp template and translates unknown-account message on loginSendOtp', async () => {
+    userService.findByEmail.mockResolvedValueOnce(null);
+    await expect(
+      service.loginSendOtp({ email: 'missing@acme.com' }),
+    ).rejects.toThrow(/No account found/);
+
+    userService.findByEmail.mockResolvedValueOnce({
+      id: 'u-1',
+      email: 'a@acme.com',
+      status: Status.ACTIVE,
+      organization_id: null,
+      is_platform_admin: false,
+    });
+    await expect(
+      service.loginSendOtp({ email: 'a@acme.com', login_source: LoginSource.MOBILE }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    userService.findByEmail.mockResolvedValueOnce({
+      id: 'u-1',
+      email: 'a@acme.com',
+      status: Status.ACTIVE,
+      organization_id: 'org-1',
+      is_platform_admin: false,
+    });
+    await service.loginSendOtp({ email: 'a@acme.com' });
+    expect(otpRepo.create).toHaveBeenCalled();
+    expect(notificationService.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target_email: 'a@acme.com',
+        metadata: expect.objectContaining({ template: 'otp' }),
+      }),
+    );
+  });
+
+  it('validates expired or wrong OTP and auto-activates INVITED employee on valid OTP', async () => {
+    const invitedUser = {
+      id: 'u-inv',
+      email: 'inv@acme.com',
+      first_name: 'Sam',
+      last_name: 'Lee',
+      status: Status.PENDING,
+      user_profile_id: 'prof-1',
+      enterprise_id: 'ent-1',
+      organization_id: 'org-1',
+      is_platform_admin: false,
+    };
+    userService.findByEmail.mockResolvedValue(invitedUser);
+    employeeService.findProfileByUserId.mockResolvedValue({
+      employee_status: EmployeeStatus.INVITED,
+    });
+
+    otpRepo.findByIdentifierAndPurpose.mockResolvedValueOnce({
+      id: 'otp-exp',
+      expires_at: new Date(Date.now() - 60_000),
+      attempts_count: 0,
+    });
+    await expect(
+      service.loginWithOtp({ email: 'inv@acme.com', otp: '111111' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    otpRepo.findByIdentifierAndPurpose.mockResolvedValueOnce({
+      id: 'otp-max',
+      expires_at: new Date(Date.now() + 60_000),
+      attempts_count: 5,
+    });
+    await expect(
+      service.loginWithOtp({ email: 'inv@acme.com', otp: '111111' }),
+    ).rejects.toThrow(/Maximum OTP attempts/);
+
+    jest.spyOn(utils, 'verifyHash').mockResolvedValueOnce(false);
+    otpRepo.findByIdentifierAndPurpose.mockResolvedValueOnce({
+      id: 'otp-bad',
+      otp_hash: 'h',
+      expires_at: new Date(Date.now() + 60_000),
+      attempts_count: 1,
+    });
+    await expect(
+      service.loginWithOtp({ email: 'inv@acme.com', otp: '000000' }),
+    ).rejects.toThrow(/Invalid OTP/);
+    expect(otpRepo.incrementAttempts).toHaveBeenCalledWith('otp-bad');
+
+    jest.spyOn(utils, 'verifyHash').mockResolvedValueOnce(true);
+    otpRepo.findByIdentifierAndPurpose.mockResolvedValueOnce({
+      id: 'otp-ok',
+      otp_hash: 'h',
+      expires_at: new Date(Date.now() + 60_000),
+      attempts_count: 0,
+    });
+
+    const auth = await service.loginWithOtp({ email: 'inv@acme.com', otp: '654321' });
+    expect(employeeService.activateEmployee).toHaveBeenCalledWith('u-inv', 'u-inv');
+    expect(auth.access_token).toBe('acc-tok');
+  });
+});
