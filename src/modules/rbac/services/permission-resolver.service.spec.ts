@@ -16,9 +16,12 @@ describe('PermissionResolverService', () => {
     const userRoleMapRepo: any = {
       createQueryBuilder: jest.fn(() => ({
         innerJoin: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
+        distinct: jest.fn().mockReturnThis(),
         getRawMany: jest.fn().mockResolvedValue([]),
       })),
     };
@@ -42,9 +45,12 @@ describe('PermissionResolverService', () => {
     const userRoleMapRepo: any = {
       createQueryBuilder: jest.fn(() => ({
         innerJoin: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
+        distinct: jest.fn().mockReturnThis(),
         getRawMany: jest.fn().mockResolvedValue([{ roleId: 'role-1' }]),
       })),
     };
@@ -129,5 +135,105 @@ describe('PermissionResolverService', () => {
     expect(child?.actions.has('delete')).toBe(false);
     expect(await service.hasPermission(user, 'PAYROLL_OVERVIEW', 'VIEW')).toBe(true);
     expect(await service.hasPermission(user, 'PAYROLL_OVERVIEW', 'delete')).toBe(false);
+  });
+
+  it('grants OWNER role full access to active plan modules/actions across apps and restricts out-of-plan modules', async () => {
+    const qb: any = {
+      innerJoin: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      getRawMany: jest
+        .fn()
+        .mockResolvedValue([{ roleId: 'role-owner', roleName: 'OWNER', roleCode: 'OWNER' }]),
+    };
+    const userRoleMapRepo: any = { createQueryBuilder: jest.fn(() => qb) };
+
+    const allActionsQuery = {
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getRawMany: jest
+        .fn()
+        .mockResolvedValue([{ name: 'View' }, { name: 'Create' }, { name: 'Approve' }]),
+    };
+    const planActionNamesQuery = {
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([
+        { id: 'act-view', name: 'View' },
+        { id: 'act-create', name: 'Create' },
+      ]),
+    };
+
+    let qbCall = 0;
+    const moduleAccessRepo: any = {
+      manager: {
+        createQueryBuilder: jest.fn(() => (++qbCall === 1 ? allActionsQuery : planActionNamesQuery)),
+      },
+    };
+
+    const appModuleRepo: any = {
+      find: jest.fn().mockResolvedValue([
+        {
+          id: 'mod-dash',
+          name: 'Dashboard',
+          code: 'DASHBOARD',
+          wbs_code: '01',
+          parent_id: null,
+          app_id: 'app-admin',
+          status: Status.ACTIVE,
+        },
+        {
+          id: 'mod-proj',
+          name: 'Project',
+          code: 'PROJECT',
+          wbs_code: '08',
+          parent_id: null,
+          app_id: 'app-admin',
+          status: Status.ACTIVE,
+        },
+      ]),
+    };
+
+    const subRepo: any = {
+      findOne: jest.fn().mockResolvedValue({
+        plan_id: 'plan-free',
+        sub_status: SubscriptionStatus.TRIAL,
+        end_date: new Date(Date.now() + 86400_000),
+      }),
+    };
+    const planModuleRepo: any = {
+      find: jest.fn().mockResolvedValue([{ module_id: 'mod-dash', enabled: true }]),
+    };
+    const planModuleActionRepo: any = {
+      find: jest.fn().mockResolvedValue([
+        { module_id: 'mod-dash', action_id: 'act-view', enabled: true },
+        { module_id: 'mod-dash', action_id: 'act-create', enabled: true },
+      ]),
+    };
+
+    const service = new PermissionResolverService(
+      userRoleMapRepo,
+      moduleAccessRepo,
+      appModuleRepo,
+      subRepo,
+      planModuleRepo,
+      planModuleActionRepo,
+    );
+
+    const res = await service.resolve(user);
+    expect(qb.leftJoin).toHaveBeenCalledWith('role.roleApps', 'roleApp');
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      '(role.app_id = :appId OR roleApp.app_id = :appId)',
+      { appId: 'app-admin' },
+    );
+    expect(res.planId).toBe('plan-free');
+    expect(res.modules.map((m) => m.code)).toEqual(['DASHBOARD']);
+    expect([...res.modules[0].actions]).toEqual(['View', 'Create']);
   });
 });

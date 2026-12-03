@@ -91,7 +91,15 @@ export class AttendanceService {
         error_code: 'INVALID_GPS_COORDINATES',
       });
     }
-    if (hasLat && (!Number.isFinite(latitude) || !Number.isFinite(longitude))) {
+    if (
+      hasLat &&
+      (!Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        latitude! < -90 ||
+        latitude! > 90 ||
+        longitude! < -180 ||
+        longitude! > 180)
+    ) {
       throw new BadRequestException({
         message: 'Invalid GPS coordinates provided',
         error_code: 'INVALID_GPS_COORDINATES',
@@ -100,6 +108,9 @@ export class AttendanceService {
   }
 
   async checkIn(user: LoggedInUser, dto: CheckInDto, ipAddress?: string) {
+    if (!user?.userId || !user?.organizationId) {
+      throw new BadRequestException('Invalid user or organization context');
+    }
     this.validateCoordinates(dto.latitude, dto.longitude);
 
     const { rule, shift, geoFence } =
@@ -156,40 +167,45 @@ export class AttendanceService {
 
     if (rule.require_geo_fencing) {
       if (dto.latitude == null || dto.longitude == null) {
-        throw new BadRequestException({
-          message: 'Location permission required for attendance',
-          error_code: 'GPS_REQUIRED',
-        });
-      }
-      if (!geoFence) {
-        throw new NotFoundException(
-          'Geo-fence configuration not found for this rule',
-        );
-      }
-
-      distanceMeters = Math.round(
-        haversineDistance(
-          dto.latitude,
-          dto.longitude,
-          Number(geoFence.latitude),
-          Number(geoFence.longitude),
-        ),
-      );
-
-      if (distanceMeters <= geoFence.radius_meters) {
-        attendanceMode = AttendanceMode.OFFICE_IN;
-        geoStatus = GeoStatus.VALID;
-      } else {
         if (!rule.allow_remote_in) {
           throw new BadRequestException({
-            message:
-              'You are outside the allowed office location. Remote attendance is disabled.',
-            error_code: 'REMOTE_ATTENDANCE_DISABLED',
+            message: 'Location permission required for attendance',
+            error_code: 'GPS_REQUIRED',
           });
         }
-
         attendanceMode = AttendanceMode.REMOTE_IN;
         geoStatus = GeoStatus.OUTSIDE_RADIUS;
+      } else {
+        if (!geoFence) {
+          throw new NotFoundException(
+            'Geo-fence configuration not found for this rule',
+          );
+        }
+
+        distanceMeters = Math.round(
+          haversineDistance(
+            dto.latitude,
+            dto.longitude,
+            Number(geoFence.latitude),
+            Number(geoFence.longitude),
+          ),
+        );
+
+        if (distanceMeters <= geoFence.radius_meters) {
+          attendanceMode = AttendanceMode.OFFICE_IN;
+          geoStatus = GeoStatus.VALID;
+        } else {
+          if (!rule.allow_remote_in) {
+            throw new BadRequestException({
+              message:
+                'You are outside the allowed office location. Remote attendance is disabled.',
+              error_code: 'REMOTE_ATTENDANCE_DISABLED',
+            });
+          }
+
+          attendanceMode = AttendanceMode.REMOTE_IN;
+          geoStatus = GeoStatus.OUTSIDE_RADIUS;
+        }
       }
     }
 
@@ -274,10 +290,16 @@ export class AttendanceService {
         is_late: isLate,
       };
     } else {
-      // Multi-session: keep first record, just append a new session
+      // Multi-session: keep first record, update mode/reason if latest session is remote
       await this.recordRepo.update(record.id, {
         last_check_out_at: null,
         attendance_status: initialStatus,
+        ...(attendanceMode === AttendanceMode.REMOTE_IN
+          ? {
+              attendance_mode: attendanceMode,
+              ...(trimmedRemoteReason ? { remote_reason: trimmedRemoteReason } : {}),
+            }
+          : {}),
         modified_by: user.userId,
       });
     }
@@ -475,6 +497,9 @@ export class AttendanceService {
   }
 
   async checkOut(user: LoggedInUser, dto: CheckOutDto, ipAddress?: string) {
+    if (!user?.userId || !user?.organizationId) {
+      throw new BadRequestException('Invalid user or organization context');
+    }
     this.validateCoordinates(dto.latitude, dto.longitude);
 
     const session = await this.sessionRepo.findOpenSession(
@@ -534,10 +559,42 @@ export class AttendanceService {
     await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
 
-    const { rule, shift } = await this.ruleResolver.resolveForEmployee(
-      user.organizationId,
-      user.userId,
-    );
+    let rule: AttendanceRule;
+    let shift: Shift;
+    try {
+      const resolved = await this.ruleResolver.resolveForEmployee(
+        user.organizationId,
+        user.userId,
+      );
+      rule = resolved.rule;
+      shift = resolved.shift;
+    } catch {
+      const ruleRepo = this.dataSource?.getRepository?.(AttendanceRule);
+      const shiftRepo = this.dataSource?.getRepository?.(Shift);
+      const fallbackRule =
+        record.rule_id && ruleRepo?.findOne
+          ? await ruleRepo.findOne({ where: { id: record.rule_id } })
+          : null;
+      const fallbackShift =
+        record.shift_id && shiftRepo?.findOne
+          ? await shiftRepo.findOne({ where: { id: record.shift_id } })
+          : null;
+      rule =
+        fallbackRule ??
+        ({
+          full_day_hours: 8,
+          half_day_hours: 4,
+          overtime_after_hours: null,
+        } as unknown as AttendanceRule);
+      shift =
+        fallbackShift ??
+        ({
+          start_time: '09:00',
+          end_time: '18:00',
+          late_grace_minutes: 0,
+          is_night_shift: false,
+        } as unknown as Shift);
+    }
 
     const checkOutAt = new Date();
     if (checkOutAt < new Date(session.check_in_at)) {

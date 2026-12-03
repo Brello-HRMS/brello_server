@@ -108,6 +108,11 @@ export class PayrollProcessingService {
   async reprocessItem(user: LoggedInUser, runId: string, itemId: string) {
     const run = await this.runService.getRun(user, runId);
     this.assertMutable(run);
+    if (run.run_status === PayrollRunStatus.PROCESSING) {
+      throw new ConflictException(
+        'Payroll run is currently being processed. Wait before reprocessing an item.',
+      );
+    }
 
     const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
     if (!item) {
@@ -245,22 +250,48 @@ export class PayrollProcessingService {
     const processed = items.filter(
       (i) => i.item_status === PayrollItemStatus.PROCESSED,
     );
+    if (processed.length === 0) {
+      throw new BadRequestException(
+        'No processed items available to disburse.',
+      );
+    }
 
     let target = processed;
     if (dto.item_ids?.length) {
-      const wanted = new Set(dto.item_ids);
-      target = processed.filter((i) => wanted.has(i.id));
-      if (!target.length) {
+      const uniqueWanted = Array.from(new Set(dto.item_ids));
+      const processedById = new Map(processed.map((i) => [i.id, i]));
+      const missingOrUnprocessed = uniqueWanted.filter(
+        (id) => !processedById.has(id),
+      );
+      if (missingOrUnprocessed.length > 0) {
         throw new BadRequestException(
-          'None of the provided items are processed in this run.',
+          'Some provided items are not processed or do not belong to this run.',
         );
       }
+      target = uniqueWanted.map((id) => processedById.get(id)!);
+    }
+
+    if (target.every((i) => i.payout_status === PayoutStatus.PAID)) {
+      throw new ConflictException(
+        'Targeted payroll items have already been disbursed.',
+      );
+    }
+
+    const unpaidTargets = target.filter(
+      (i) => i.payout_status !== PayoutStatus.PAID,
+    );
+    const invalidNetItem = unpaidTargets.find(
+      (i) => i.net != null && (!Number.isFinite(Number(i.net)) || Number(i.net) < 0),
+    );
+    if (invalidNetItem) {
+      throw new BadRequestException(
+        `Cannot disburse item ${invalidNetItem.id} with negative or invalid net pay.`,
+      );
     }
 
     const paidAt = nowOrNull();
     let markedPaid = 0;
-    for (const item of target) {
-      if (item.payout_status === PayoutStatus.PAID) continue;
+    for (const item of unpaidTargets) {
       item.payout_status = PayoutStatus.PAID;
       item.paid_at = paidAt;
       item.modified_by = user.userId;
@@ -273,7 +304,8 @@ export class PayrollProcessingService {
     );
     run.disbursed_at = paidAt;
     run.disbursed_by = user.userId;
-    if (dto.reference) run.disbursement_reference = dto.reference;
+    const trimmedRef = dto.reference?.trim();
+    if (trimmedRef) run.disbursement_reference = trimmedRef;
     await this.runRepo.save(run);
 
     this.logger.log(
@@ -359,12 +391,10 @@ export class PayrollProcessingService {
         userId: item.user_id,
         run,
       });
-      if (!snapshot.no_data || item.total_working_days === 0) {
-        item.total_working_days = snapshot.working_days;
-        item.present_days = snapshot.present_days;
-        item.paid_leave_days = snapshot.paid_leave_days;
-        item.lop_days = snapshot.lop_days;
-      }
+      item.total_working_days = snapshot.working_days;
+      item.present_days = snapshot.present_days;
+      item.paid_leave_days = snapshot.paid_leave_days;
+      item.lop_days = snapshot.lop_days;
       overtimeMinutes = snapshot.overtime_minutes;
       overtimeMultiplier = snapshot.overtime_multiplier;
       fullDayHours = snapshot.full_day_hours;
@@ -390,16 +420,29 @@ export class PayrollProcessingService {
         : undefined,
     );
 
-    // Manual deduction adjustments (applied after the engine, like dry-run).
-    if (adjustments.deduction) {
-      result.deductions_total += adjustments.deduction;
-      result.net -= adjustments.deduction;
-      result.deductions.push({
-        name: 'Adjustments (Deduction)',
-        type: 'dynamic',
-        value: adjustments.deduction,
-        calculated_value: adjustments.deduction,
-      });
+    // Manual deduction adjustments (applied after the engine, like dry-run),
+    // capped at remaining net pay so deductions cannot turn net pay negative.
+    if (adjustments.deduction && adjustments.deduction > 0) {
+      const appliedDeduction = round2(
+        Math.min(adjustments.deduction, Math.max(0, result.net)),
+      );
+      if (appliedDeduction < adjustments.deduction) {
+        result.warnings.push(
+          'Manual deduction exceeded payable earnings and was capped to prevent negative net pay.',
+        );
+      }
+      if (appliedDeduction > 0) {
+        result.deductions_total = round2(
+          result.deductions_total + appliedDeduction,
+        );
+        result.net = Math.max(0, round2(result.net - appliedDeduction));
+        result.deductions.push({
+          name: 'Adjustments (Deduction)',
+          type: 'dynamic',
+          value: appliedDeduction,
+          calculated_value: appliedDeduction,
+        });
+      }
     }
 
     // Approved reimbursements are added on top of net pay (decision: add to net).
@@ -427,7 +470,7 @@ export class PayrollProcessingService {
 
     item.gross = round2(result.gross);
     item.deductions_total = round2(result.deductions_total);
-    item.net = round2(result.net);
+    item.net = Math.max(0, round2(result.net));
     item.employer_contribution = round2(result.employer_contribution);
     item.reimbursement_total = reimbTotal;
     item.bonus_total = round2(adjustments.bonus);

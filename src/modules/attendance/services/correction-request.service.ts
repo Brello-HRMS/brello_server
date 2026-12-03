@@ -64,9 +64,18 @@ export class CorrectionRequestService {
     }
 
     const requested = new Date(dto.requested_check_out_at);
+    if (isNaN(requested.getTime())) {
+      throw new BadRequestException('Invalid requested checkout time.');
+    }
     if (requested < session.check_in_at) {
       throw new BadRequestException(
         'Requested checkout time cannot be before check-in.',
+      );
+    }
+    const trimmedReason = dto.employee_reason?.trim() ?? '';
+    if (trimmedReason.length < 10) {
+      throw new BadRequestException(
+        'Please provide a reason of at least 10 characters.',
       );
     }
     // Fail-safe: an auto-checkout session must have a checkout time. If it is
@@ -109,7 +118,7 @@ export class CorrectionRequestService {
       attendance_session_id: session.id,
       employee_id: user.userId,
       requested_check_out_at: requested,
-      employee_reason: dto.employee_reason,
+      employee_reason: trimmedReason,
       auto_checkout_at: session.check_out_at ?? requested,
       auto_worked_minutes: record.worked_minutes,
       approval_status: CorrectionStatus.PENDING,

@@ -240,6 +240,10 @@ export class ModuleAccessService implements OnModuleInit {
       }
     }
 
+    const isOwnerRole =
+      (role.code ?? '').toUpperCase() === 'OWNER' ||
+      role.name.toUpperCase() === 'OWNER';
+
     const existingAccessList = await this.moduleAccessRepository.findByRole(role.id);
     const accessMap = new Map<string, boolean>();
     for (const access of existingAccessList) {
@@ -258,7 +262,7 @@ export class ModuleAccessService implements OnModuleInit {
         }
 
         const accessKey = `${mod.id}_${action.id}`;
-        const isChecked = accessMap.get(accessKey) ?? false;
+        const isChecked = accessMap.get(accessKey) ?? isOwnerRole;
 
         result.push({
           id: accessKey,

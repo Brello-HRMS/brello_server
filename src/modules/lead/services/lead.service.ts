@@ -7,7 +7,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
+import { DataSource, Not } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { LeadRepository } from '../repositories/lead.repository';
 import { OtpRepository } from '../../auth/repositories/otp.repository';
@@ -16,6 +16,7 @@ import { CreateLeadDto } from '../dto/create-lead.dto';
 import { VerifyLeadOtpDto } from '../dto/verify-lead-otp.dto';
 import { Lead } from '../entities/lead.entity';
 import { User } from '../../user/entities/user.entity';
+import { Plan } from '../../plan/entities/plan.entity';
 import { LeadSource } from '../enums/lead-source.enum';
 import { LeadStatus } from '../enums/lead-status.enum';
 import { OtpPurpose } from '../../../common/enums';
@@ -46,6 +47,8 @@ export class LeadService {
     );
 
     await this.ensureEmailNotTaken(createLeadDto.email);
+    await this.ensurePhoneNotTaken(createLeadDto.phone);
+    await this.ensureValidActivePlan(createLeadDto.plan_id);
 
     const passwordHash = await this.hashValue(createLeadDto.password);
 
@@ -129,6 +132,39 @@ export class LeadService {
     if (existingLead) {
       throw new ConflictException(`Lead with email '${email}' already exists`);
     }
+
+    const existingUser = await this.dataSource.getRepository(User).findOne({
+      where: { email, status: Not(Status.DELETED) },
+    });
+    if (existingUser) {
+      throw new ConflictException(`User with email '${email}' already exists`);
+    }
+  }
+
+  private async ensurePhoneNotTaken(phone: string): Promise<void> {
+    if (!phone) return;
+    const existingUser = await this.dataSource.getRepository(User).findOne({
+      where: { phone, status: Not(Status.DELETED) },
+    });
+    if (existingUser) {
+      throw new ConflictException(`User with phone '${phone}' already exists`);
+    }
+  }
+
+  private async ensureValidActivePlan(planId: string): Promise<Plan> {
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(planId)) {
+      throw new BadRequestException('Selected plan ID is invalid');
+    }
+
+    const plan = await this.dataSource.getRepository(Plan).findOne({
+      where: { id: planId, status: Status.ACTIVE },
+    });
+    if (!plan) {
+      throw new BadRequestException('Selected plan was not found or is inactive');
+    }
+    return plan;
   }
 
   private async findLeadByEmailOrFail(email: string): Promise<Lead> {

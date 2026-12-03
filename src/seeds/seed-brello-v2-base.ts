@@ -173,8 +173,9 @@ const PLANS = [
 ];
 
 const DEFAULT_ROLES = [
-  { app: 'ADMIN', name: 'SUPER_ADMIN' },
-  { app: 'EMPLOYEE', name: 'EMPLOYEE' },
+  { app: 'ADMIN', name: 'OWNER', apps: ['ADMIN', 'EMPLOYEE'] },
+  { app: 'ADMIN', name: 'SUPER_ADMIN', apps: ['ADMIN'] },
+  { app: 'EMPLOYEE', name: 'EMPLOYEE', apps: ['EMPLOYEE'] },
 ];
 
 const client = createClient();
@@ -241,11 +242,17 @@ async function upsertRole(appId: string, name: string): Promise<string> {
      WHERE name = $1 AND app_id = $2 AND organization_id IS NULL AND deleted_at IS NULL`,
     [name, appId],
   );
-  if (existing.length) return existing[0].id;
+  if (existing.length) {
+    await client.query(
+      `UPDATE ${SCHEMA}.role SET code = COALESCE(code, $2), updated_at = NOW() WHERE id = $1`,
+      [existing[0].id, name],
+    );
+    return existing[0].id;
+  }
   const [row] = await q<{ id: string }>(
     `INSERT INTO ${SCHEMA}.role
-       (name, app_id, is_system_role, is_default, status, created_at, updated_at)
-     VALUES ($1, $2, TRUE, TRUE, 'ACTIVE', NOW(), NOW())
+       (name, code, app_id, is_system_role, is_default, status, created_at, updated_at)
+     VALUES ($1, $1, $2, TRUE, TRUE, 'ACTIVE', NOW(), NOW())
      RETURNING id`,
     [name, appId],
   );
@@ -367,13 +374,30 @@ async function run() {
 
   // 4. Default roles
   const roleIds: Record<string, string> = {};
-  for (const r of DEFAULT_ROLES) roleIds[r.name] = await upsertRole(appIds[r.app], r.name);
+  for (const r of DEFAULT_ROLES) {
+    roleIds[r.name] = await upsertRole(appIds[r.app], r.name);
+    for (const targetApp of r.apps) {
+      await client.query(
+        `INSERT INTO ${SCHEMA}.role_apps (role_id, app_id, created_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (role_id, app_id) DO NOTHING`,
+        [roleIds[r.name], appIds[targetApp]],
+      );
+    }
+  }
   console.log(`Roles:   ${Object.keys(roleIds).join(', ')}`);
 
-  // 5. module_access (full grant on own app)
+  // 5. module_access (full grant across role apps)
+  const ownerGranted = await grantAll(
+    roleIds.OWNER,
+    [...adminModuleIds, ...empModuleIds],
+    actionIds,
+  );
   const adminGranted = await grantAll(roleIds.SUPER_ADMIN, adminModuleIds, actionIds);
   const empGranted = await grantAll(roleIds.EMPLOYEE, empModuleIds, actionIds);
-  console.log(`Access:  SUPER_ADMIN +${adminGranted}, EMPLOYEE +${empGranted} module_access rows`);
+  console.log(
+    `Access:  OWNER +${ownerGranted}, SUPER_ADMIN +${adminGranted}, EMPLOYEE +${empGranted} module_access rows`,
+  );
 
   // 6. Plans + plan_app + plan_module + plan_module_action
   const allAppIds = Object.values(appIds);

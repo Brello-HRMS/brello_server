@@ -123,6 +123,12 @@ describe('AttendanceService (check-in / check-out + edge & negative cases)', () 
       service.checkIn(user, { latitude: Number.NaN, longitude: 77.59 }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
+      service.checkIn(user, { latitude: 95, longitude: 77.59 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.checkIn(user, { latitude: 12.97, longitude: -190 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
       service.checkOut(user, { latitude: 12.97 }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -428,5 +434,64 @@ describe('AttendanceService (check-in / check-out + edge & negative cases)', () 
     expect(today.attendance_session_id).toBe('ses-night');
     expect(today.worked_seconds).toBeGreaterThanOrEqual(4 * 3600 - 5);
     expect(today.geo_fencing_enabled).toBe(true);
+  });
+
+  it('allows remote check-in without GPS when allow_remote_in is enabled, and updates mode on multi-session', async () => {
+    ruleResolver.resolveForEmployee.mockResolvedValue({
+      rule: {
+        ...baseRule,
+        require_geo_fencing: true,
+        allow_remote_in: true,
+        allow_multiple_checkins: true,
+        require_remote_reason: true,
+        remote_approval_required: false,
+      },
+      shift: baseShift,
+      geoFence: baseGeoFence,
+    });
+    recordRepo.findForEmployeeOnDate.mockResolvedValueOnce({
+      id: 'rec-multi',
+      date: '2026-12-03',
+      first_check_in_at: new Date(),
+      attendance_status: AttendanceStatus.PRESENT,
+      attendance_mode: AttendanceMode.OFFICE_IN,
+      is_late: false,
+    });
+
+    const res = await service.checkIn(user, { remote_reason: 'Field visit' });
+    expect(res.attendance_mode).toBe(AttendanceMode.REMOTE_IN);
+    expect(recordRepo.update).toHaveBeenCalledWith(
+      'rec-multi',
+      expect.objectContaining({
+        attendance_mode: AttendanceMode.REMOTE_IN,
+        remote_reason: 'Field visit',
+      }),
+    );
+  });
+
+  it('allows employee to check out with fallback rule/shift when ruleResolver fails mid-shift', async () => {
+    const started = new Date(Date.now() - 2 * 3600_000);
+    sessionRepo.findOpenSession.mockResolvedValueOnce({
+      id: 'ses-open',
+      attendance_record_id: 'rec-open',
+      check_in_at: started,
+    });
+    recordRepo.findById.mockResolvedValueOnce({
+      id: 'rec-open',
+      date: '2026-12-03',
+      first_check_in_at: started,
+      attendance_mode: AttendanceMode.OFFICE_IN,
+      attendance_status: AttendanceStatus.PRESENT,
+      rule_id: 'deleted-rule',
+      shift_id: 'deleted-shift',
+    });
+    sessionRepo.findByRecord.mockResolvedValueOnce([
+      { id: 'ses-open', check_in_at: started, check_out_at: null },
+    ]);
+    ruleResolver.resolveForEmployee.mockRejectedValueOnce(new NotFoundException('Unassigned'));
+
+    const res = await service.checkOut(user, {});
+    expect(res.attendance_id).toBe('rec-open');
+    expect(res.worked_minutes).toBeGreaterThanOrEqual(119);
   });
 });

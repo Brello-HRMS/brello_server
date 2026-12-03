@@ -93,9 +93,32 @@ export async function buildAttendancePayrollSnapshot(params: {
     toDate,
   );
 
-  const workingDays = attendance.no_data
-    ? run.total_working_days
-    : attendance.working_days;
+  const windowCalendarDays = Math.max(
+    1,
+    Math.floor(
+      (Date.parse(`${toDate}T00:00:00Z`) -
+        Date.parse(`${fromDate}T00:00:00Z`)) /
+        86_400_000,
+    ) + 1,
+  );
+  const expectedPeriodDays =
+    run.total_working_days > 0 ? run.total_working_days : windowCalendarDays;
+
+  let workingDays: number;
+  if (attendance.no_data) {
+    workingDays = expectedPeriodDays;
+  } else if (attendance.non_working_days != null) {
+    const nonWorking = attendance.non_working_days;
+    const recordedDays = attendance.working_days + nonWorking;
+    const isWindowMaterialized =
+      recordedDays >= Math.min(expectedPeriodDays, windowCalendarDays) ||
+      nonWorking > 0;
+    workingDays = isWindowMaterialized
+      ? attendance.working_days
+      : Math.max(attendance.working_days, Math.max(0, expectedPeriodDays - nonWorking));
+  } else {
+    workingDays = attendance.working_days;
+  }
 
   // Uncovered half-days deduct 0.5 day LOP per half-day unless compensated by
   // an approved half-day paid leave in the period.
@@ -103,10 +126,19 @@ export async function buildAttendancePayrollSnapshot(params: {
     0,
     (attendance.half_days ?? 0) * 0.5 - (leave.half_day_paid_leave_days ?? 0),
   );
-  const lopDays =
+  const explicitLop =
     (attendance.absent_days ?? 0) +
     (leave.unpaid_leave_days ?? 0) +
     halfDayShortfall;
+
+  // Any expected working day neither worked (present_days) nor covered by
+  // approved paid leave (paid_leave_days) is unpaid LOP. When an employee has
+  // zero attendance and zero paid leave, lop_days = workingDays (0 pay).
+  const uncoveredWorkingDays = Math.max(
+    0,
+    workingDays - (attendance.present_days ?? 0) - (leave.paid_leave_days ?? 0),
+  );
+  const lopDays = Math.max(explicitLop, uncoveredWorkingDays);
 
   return {
     from_date: fromDate,

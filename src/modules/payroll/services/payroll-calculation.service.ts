@@ -4,6 +4,11 @@ import { PfConfigService } from './pf-config.service';
 const round2 = (n: number): number =>
   Math.round((n + Number.EPSILON) * 100) / 100;
 
+const nonNeg = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
 @Injectable()
 export class PayrollCalculationEngine {
   constructor(private readonly pfConfigService: PfConfigService) {}
@@ -53,7 +58,7 @@ export class PayrollCalculationEngine {
 
     let monthlyFixedGross = 0;
     const calculatedEarnings = earnings.map((earningItem) => {
-      const baseValue = Number(earningItem.value) || 0;
+      const baseValue = nonNeg(earningItem.value);
       monthlyFixedGross += baseValue;
       const calculatedValue = baseValue * lwpFactor;
       gross += calculatedValue;
@@ -63,17 +68,15 @@ export class PayrollCalculationEngine {
 
     // Attendance overtime payout based on hourly rate & rule multiplier
     let overtimePay = 0;
-    const otMinutes = dynamicInputs.overtime_minutes ?? 0;
+    const otMinutes = nonNeg(dynamicInputs.overtime_minutes);
     if (otMinutes > 0 && monthlyFixedGross > 0) {
-      const workingDays = dynamicInputs.total_working_days || 30;
-      const fullDayHours =
-        dynamicInputs.full_day_hours && dynamicInputs.full_day_hours > 0
-          ? dynamicInputs.full_day_hours
-          : 8;
+      const workingDays = nonNeg(dynamicInputs.total_working_days) || 30;
+      const fullDayHours = nonNeg(dynamicInputs.full_day_hours) || 8;
       const multiplier =
         dynamicInputs.overtime_multiplier != null &&
-        dynamicInputs.overtime_multiplier >= 0
-          ? dynamicInputs.overtime_multiplier
+        Number.isFinite(Number(dynamicInputs.overtime_multiplier)) &&
+        Number(dynamicInputs.overtime_multiplier) >= 0
+          ? Number(dynamicInputs.overtime_multiplier)
           : 1;
       const hourlyRate = monthlyFixedGross / (workingDays * fullDayHours);
       overtimePay = round2((otMinutes / 60) * hourlyRate * multiplier);
@@ -88,30 +91,59 @@ export class PayrollCalculationEngine {
       }
     }
 
-    if (dynamicInputs.bonus) {
-      gross += dynamicInputs.bonus;
+    const safeBonus = nonNeg(dynamicInputs.bonus);
+    if (safeBonus > 0) {
+      gross += safeBonus;
       calculatedEarnings.push({
         name: 'Bonus',
         type: 'dynamic',
-        value: dynamicInputs.bonus,
-        calculated_value: dynamicInputs.bonus,
+        value: safeBonus,
+        calculated_value: safeBonus,
       });
     }
 
-    // Process Static Deductions
+    // Process Static Deductions & Loan EMI — when gross earnings are zero
+    // (e.g. 0 payable days / 100% LOP), skip deductions and PF so net pay
+    // never drops below zero.
+    const warnings: string[] = [];
     let totalDeductions = 0;
+    let employerContribution = 0;
+
+    if (gross <= 0) {
+      const zeroedDeductions = deductions.map((deductionItem) => ({
+        ...deductionItem,
+        calculated_value: 0,
+      }));
+      warnings.push(
+        'No payable earnings in this period; deductions skipped to prevent negative net pay.',
+      );
+      return {
+        gross: 0,
+        deductions_total: 0,
+        net: 0,
+        employer_contribution: 0,
+        lop_deduction: lopDeduction,
+        overtime_pay: overtimePay,
+        earnings: calculatedEarnings,
+        deductions: zeroedDeductions,
+        warnings,
+      };
+    }
+
     const calculatedDeductions = deductions.map((deductionItem) => {
-      totalDeductions += deductionItem.value;
-      return { ...deductionItem, calculated_value: deductionItem.value };
+      const val = nonNeg(deductionItem.value);
+      totalDeductions += val;
+      return { ...deductionItem, calculated_value: val };
     });
 
-    if (dynamicInputs.loan_emi) {
-      totalDeductions += dynamicInputs.loan_emi;
+    const safeLoanEmi = nonNeg(dynamicInputs.loan_emi);
+    if (safeLoanEmi > 0) {
+      totalDeductions += safeLoanEmi;
       calculatedDeductions.push({
         name: 'Loan EMI',
         type: 'dynamic',
-        value: dynamicInputs.loan_emi,
-        calculated_value: dynamicInputs.loan_emi,
+        value: safeLoanEmi,
+        calculated_value: safeLoanEmi,
       });
     }
 
@@ -126,47 +158,47 @@ export class PayrollCalculationEngine {
     // NOTE: `minimum_salary_threshold` holds the EPF wage *ceiling* (15,000), not
     // a floor. (Column name kept for compatibility — renaming it to
     // `pf_wage_ceiling` is a recommended follow-up.)
-    const warnings: string[] = [];
-    let employerContribution = 0;
-
     const pfConfig = await this.pfConfigService.getConfig(
       enterpriseId,
       organizationId,
     );
 
-    if (!pfConfig || !pfConfig.is_enabled) {
+    const finalize = (extraWarnings?: string[]) => {
+      const roundedGross = Math.max(0, round2(gross));
+      const outWarnings = extraWarnings ? [...extraWarnings] : [...warnings];
+      let cappedDeductions = Math.max(0, round2(totalDeductions));
+      if (cappedDeductions > roundedGross) {
+        outWarnings.push(
+          'Total deductions exceeded gross earnings and were capped at gross pay.',
+        );
+        cappedDeductions = roundedGross;
+      }
       return {
-        gross,
-        deductions_total: totalDeductions,
-        net: gross - totalDeductions,
-        employer_contribution: employerContribution,
+        gross: roundedGross,
+        deductions_total: cappedDeductions,
+        net: Math.max(0, round2(roundedGross - cappedDeductions)),
+        employer_contribution: Math.max(0, round2(employerContribution)),
         lop_deduction: lopDeduction,
         overtime_pay: overtimePay,
         earnings: calculatedEarnings,
         deductions: calculatedDeductions,
-        warnings: [
-          pfConfig
-            ? 'PF is disabled for this organization. Skipping PF calculation.'
-            : 'PF configuration missing. Skipping PF calculation.',
-        ],
+        warnings: outWarnings,
       };
+    };
+
+    if (!pfConfig || !pfConfig.is_enabled) {
+      return finalize([
+        pfConfig
+          ? 'PF is disabled for this organization. Skipping PF calculation.'
+          : 'PF configuration missing. Skipping PF calculation.',
+      ]);
     }
 
     // Per-employee statutory exclusion (e.g. above-ceiling new joiner, no prior
     // PF account) takes precedence over the org-level config.
     if (employee?.pf_applicable === false) {
       warnings.push('PF not applicable for this employee (statutory override).');
-      return {
-        gross,
-        deductions_total: totalDeductions,
-        net: gross - totalDeductions,
-        employer_contribution: employerContribution,
-        lop_deduction: lopDeduction,
-        overtime_pay: overtimePay,
-        earnings: calculatedEarnings,
-        deductions: calculatedDeductions,
-        warnings,
-      };
+      return finalize();
     }
 
     // If the salary structure itself already carries explicit PF components
@@ -177,19 +209,9 @@ export class PayrollCalculationEngine {
       d.name?.toLowerCase().includes('pf employee'),
     );
     if (hasTemplatePf) {
-      return {
-        gross,
-        deductions_total: totalDeductions,
-        net: gross - totalDeductions,
-        employer_contribution: employerContribution,
-        lop_deduction: lopDeduction,
-        overtime_pay: overtimePay,
-        earnings: calculatedEarnings,
-        deductions: calculatedDeductions,
-        warnings: [
-          'PF already present as an explicit salary component ("PF Employee") — skipped the separate statutory PF calculation to avoid double-counting.',
-        ],
-      };
+      return finalize([
+        'PF already present as an explicit salary component ("PF Employee") — skipped the separate statutory PF calculation to avoid double-counting.',
+      ]);
     }
 
     const basicComp = calculatedEarnings.find(
@@ -202,20 +224,20 @@ export class PayrollCalculationEngine {
     // component. PF is mandatory for every enrolled employee at/below the ceiling.
     const overrideBasis =
       employee?.pf_override_salary != null
-        ? Number(employee.pf_override_salary)
+        ? nonNeg(employee.pf_override_salary)
         : undefined;
     const basicForPf = overrideBasis ?? basicComp?.calculated_value;
 
     if (basicForPf != null) {
-      const ceiling = Number(pfConfig.minimum_salary_threshold);
+      const ceiling = nonNeg(pfConfig.minimum_salary_threshold);
       const restrictToCeiling = pfConfig.restrict_to_ceiling ?? true;
       const pfBase =
         restrictToCeiling && ceiling > 0
-          ? Math.min(basicForPf, ceiling)
-          : basicForPf;
+          ? Math.min(nonNeg(basicForPf), ceiling)
+          : nonNeg(basicForPf);
 
-      const employeePf = (pfBase * Number(pfConfig.employee_contribution)) / 100;
-      const employerPf = (pfBase * Number(pfConfig.employer_contribution)) / 100;
+      const employeePf = (pfBase * nonNeg(pfConfig.employee_contribution)) / 100;
+      const employerPf = (pfBase * nonNeg(pfConfig.employer_contribution)) / 100;
 
       calculatedDeductions.push({
         name: 'PF',
@@ -231,18 +253,6 @@ export class PayrollCalculationEngine {
       );
     }
 
-    const net = gross - totalDeductions;
-
-    return {
-      gross,
-      deductions_total: totalDeductions,
-      net,
-      employer_contribution: employerContribution,
-      lop_deduction: lopDeduction,
-      overtime_pay: overtimePay,
-      earnings: calculatedEarnings,
-      deductions: calculatedDeductions,
-      warnings,
-    };
+    return finalize();
   }
 }

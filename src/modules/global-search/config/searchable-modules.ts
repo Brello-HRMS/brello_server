@@ -15,13 +15,13 @@ export const SEARCHABLE_MODULES: SearchableModuleConfig[] = [
   {
     module_key: 'departments',
     label: 'Departments',
-    route: '/organisation/departments',
+    route: '/organisation/department',
     permission: 'ORG_DEPARTMENTS',
   },
   {
     module_key: 'designations',
     label: 'Designations',
-    route: '/organisation/designations',
+    route: '/organisation/designation',
     permission: 'ORG_DESIGNATIONS',
   },
   {
@@ -45,7 +45,7 @@ export const SEARCHABLE_MODULES: SearchableModuleConfig[] = [
   {
     module_key: 'company_policies',
     label: 'Policies',
-    route: '/organisation/policies',
+    route: '/organisation/policy',
     permission: 'ORG_POLICIES',
   },
   {

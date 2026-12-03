@@ -33,4 +33,8 @@ export class SetupCompanyDto {
   @IsUUID()
   @IsNotEmpty({ message: 'User ID is required' })
   user_id: string;
+
+  @IsUUID()
+  @IsOptional()
+  plan_id?: string;
 }

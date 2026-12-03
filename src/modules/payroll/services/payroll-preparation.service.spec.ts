@@ -104,8 +104,78 @@ describe('PayrollPreparationService', () => {
     expect(firstSaved.item_status).toBe(PayrollItemStatus.PENDING);
 
     const secondSaved = itemRepo.save.mock.calls[1][0];
+    expect(secondSaved.total_working_days).toBe(30);
+    expect(secondSaved.present_days).toBe(0);
+    expect(secondSaved.lop_days).toBe(30); // no attendance and no paid leave => full-month LOP
     expect(secondSaved.item_status).toBe(PayrollItemStatus.ERROR);
     expect(secondSaved.error_message).toMatch(/No active salary structure/i);
+  });
+
+  it('keeps working_days at period expectation for sparse attendance and marks unmarked days as LOP', async () => {
+    const run = {
+      id: 'run-sparse',
+      run_status: PayrollRunStatus.DRAFT,
+      pay_period_from: new Date('2026-06-01T00:00:00Z'),
+      pay_period_to: new Date('2026-06-30T00:00:00Z'),
+      total_working_days: 30,
+    };
+    runService.getRun.mockResolvedValue(run);
+    sourceRepo.findEligibleEmployees.mockResolvedValue([
+      { user_id: 'emp-none' },
+      { user_id: 'emp-one-absent' },
+      { user_id: 'emp-one-present' },
+      { user_id: 'emp-paid-leave' },
+    ]);
+    sourceRepo.getAttendanceSummary
+      .mockResolvedValueOnce({
+        no_data: true,
+        working_days: 0,
+        non_working_days: 0,
+        present_days: 0,
+        absent_days: 0,
+      })
+      .mockResolvedValueOnce({
+        no_data: false,
+        working_days: 1,
+        non_working_days: 0,
+        present_days: 0,
+        absent_days: 1,
+      })
+      .mockResolvedValueOnce({
+        no_data: false,
+        working_days: 1,
+        non_working_days: 0,
+        present_days: 1,
+        absent_days: 0,
+      })
+      .mockResolvedValueOnce({
+        no_data: true,
+        working_days: 0,
+        non_working_days: 0,
+        present_days: 0,
+        absent_days: 0,
+      });
+    sourceRepo.getLeaveSummary
+      .mockResolvedValueOnce({ paid_leave_days: 0, unpaid_leave_days: 0 })
+      .mockResolvedValueOnce({ paid_leave_days: 0, unpaid_leave_days: 0 })
+      .mockResolvedValueOnce({ paid_leave_days: 0, unpaid_leave_days: 0 })
+      .mockResolvedValueOnce({ paid_leave_days: 5, unpaid_leave_days: 0 });
+    salaryRepo.findActiveSalary.mockResolvedValue({ id: 'sal-1', version_number: 1, ctc: 60000 });
+
+    await service.prepare(user, 'run-sparse');
+
+    const [noneSaved, oneAbsentSaved, onePresentSaved, paidLeaveSaved] =
+      itemRepo.save.mock.calls.map((c: any[]) => c[0]);
+
+    expect(noneSaved).toMatchObject({ total_working_days: 30, present_days: 0, lop_days: 30 });
+    expect(oneAbsentSaved).toMatchObject({ total_working_days: 30, present_days: 0, lop_days: 30 });
+    expect(onePresentSaved).toMatchObject({ total_working_days: 30, present_days: 1, lop_days: 29 });
+    expect(paidLeaveSaved).toMatchObject({
+      total_working_days: 30,
+      present_days: 0,
+      paid_leave_days: 5,
+      lop_days: 25,
+    });
   });
 
   it('rejects prepare when run is not DRAFT', async () => {

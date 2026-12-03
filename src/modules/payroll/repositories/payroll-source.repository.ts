@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
+import { Status } from '../../../common/enums';
 import { AttendanceRecord } from '../../attendance/entities/attendance-record.entity';
 import { AttendanceRule } from '../../attendance/entities/attendance-rule.entity';
 import { AttendanceStatus } from '../../attendance/enums/attendance-status.enum';
@@ -20,6 +21,8 @@ export interface EligibleEmployee {
 export interface AttendanceSummary {
   /** Days the org/employee was expected to work (excludes weekly-offs & holidays). */
   working_days: number;
+  /** Recorded weekly-off and holiday rows in the period. */
+  non_working_days?: number;
   /** Present-equivalent days (half-days counted as 0.5). */
   present_days: number;
   absent_days: number;
@@ -82,6 +85,8 @@ export class PayrollSourceRepository {
       ])
       .where('user.enterprise_id = :enterpriseId', { enterpriseId })
       .andWhere('user.organization_id = :organizationId', { organizationId })
+      .andWhere('user.status = :activeStatus', { activeStatus: Status.ACTIVE })
+      .andWhere('profile.status = :activeStatus', { activeStatus: Status.ACTIVE })
       .andWhere('profile.type = :type', { type: 'EMPLOYEE' })
       .getRawMany<EligibleEmployee>();
 
@@ -203,6 +208,7 @@ export class PayrollSourceRepository {
 
     return {
       working_days: total - nonWorking,
+      non_working_days: nonWorking,
       present_days: present + halfDays * 0.5,
       absent_days: absent,
       half_days: halfDays,

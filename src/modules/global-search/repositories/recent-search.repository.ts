@@ -26,7 +26,36 @@ export class RecentSearchRepository {
   }
 
   async save(input: SaveRecentSearchInput): Promise<void> {
+    if (!input.user_id?.trim() || !input.enterprise_id?.trim()) {
+      return;
+    }
     const tableName = this.getTableName();
+
+    // Deduplicate identical recent item/query so history stays crisp.
+    if (input.entity_id && input.entity_type) {
+      await this.dataSource.query(
+        `
+        DELETE FROM ${tableName}
+        WHERE user_id = $1
+          AND enterprise_id = $2
+          AND entity_id = $3
+          AND entity_type = $4
+        `,
+        [input.user_id, input.enterprise_id, input.entity_id, input.entity_type],
+      );
+    } else if (input.query) {
+      await this.dataSource.query(
+        `
+        DELETE FROM ${tableName}
+        WHERE user_id = $1
+          AND enterprise_id = $2
+          AND entity_id IS NULL
+          AND LOWER(coalesce(query, '')) = LOWER($3)
+        `,
+        [input.user_id, input.enterprise_id, input.query],
+      );
+    }
+
     await this.dataSource.query(
       `
       INSERT INTO ${tableName}
@@ -35,7 +64,7 @@ export class RecentSearchRepository {
       `,
       [
         input.enterprise_id,
-        input.organization_id ?? null,
+        input.organization_id?.trim() || null,
         input.user_id,
         input.query ?? null,
         input.entity_id ?? null,
@@ -61,11 +90,47 @@ export class RecentSearchRepository {
     );
   }
 
+  async deleteById(
+    id: string,
+    userId: string,
+    enterpriseId: string,
+  ): Promise<void> {
+    if (!id?.trim() || !userId?.trim() || !enterpriseId?.trim()) {
+      return;
+    }
+    const tableName = this.getTableName();
+    await this.dataSource.query(
+      `
+      DELETE FROM ${tableName}
+      WHERE id = $1 AND user_id = $2 AND enterprise_id = $3
+      `,
+      [id, userId, enterpriseId],
+    );
+  }
+
+  async clearAll(userId: string, enterpriseId: string): Promise<void> {
+    if (!userId?.trim() || !enterpriseId?.trim()) {
+      return;
+    }
+    const tableName = this.getTableName();
+    await this.dataSource.query(
+      `
+      DELETE FROM ${tableName}
+      WHERE user_id = $1 AND enterprise_id = $2
+      `,
+      [userId, enterpriseId],
+    );
+  }
+
   async findByUser(
     userId: string,
     enterpriseId: string,
     limit = 10,
   ): Promise<RecentSearch[]> {
+    if (!userId?.trim() || !enterpriseId?.trim()) {
+      return [];
+    }
+    const safeLimit = Math.min(Math.max(1, Number(limit) || 10), 50);
     const tableName = this.getTableName();
     return this.dataSource.query<RecentSearch[]>(
       `
@@ -75,7 +140,7 @@ export class RecentSearchRepository {
       ORDER BY created_at DESC
       LIMIT $3
       `,
-      [userId, enterpriseId, limit],
+      [userId, enterpriseId, safeLimit],
     );
   }
 }

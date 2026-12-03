@@ -312,6 +312,111 @@ describe('PayrollProcessingService', () => {
         service.disburse(user, 'run1', {}),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
+
+    it('rejects disburse with 0 processed items, invalid/unprocessed item_ids, duplicate disburse, or negative net pay', async () => {
+      const lockedRun = { id: 'run1', run_status: PayrollRunStatus.LOCKED } as any;
+      runService.getRun.mockResolvedValue(lockedRun);
+
+      // 0 processed items
+      itemRepo.findAllByRun.mockResolvedValueOnce([
+        makeItem({ item_status: PayrollItemStatus.ERROR }),
+      ]);
+      await expect(service.disburse(user, 'run1', {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+
+      // Unknown or error item_id in subset
+      itemRepo.findAllByRun.mockResolvedValueOnce([
+        makeItem({ id: 'i1', item_status: PayrollItemStatus.PROCESSED, net: 5000 }),
+      ]);
+      await expect(
+        service.disburse(user, 'run1', { item_ids: ['i1', 'missing-id'] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // Already disbursed
+      itemRepo.findAllByRun.mockResolvedValueOnce([
+        makeItem({
+          id: 'i1',
+          item_status: PayrollItemStatus.PROCESSED,
+          payout_status: 'paid',
+          net: 5000,
+        }),
+      ]);
+      await expect(service.disburse(user, 'run1', {})).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+
+      // Negative net pay blocked from disbursement
+      itemRepo.findAllByRun.mockResolvedValueOnce([
+        makeItem({
+          id: 'i-neg',
+          item_status: PayrollItemStatus.PROCESSED,
+          payout_status: 'pending',
+          net: -500,
+        }),
+      ]);
+      await expect(service.disburse(user, 'run1', {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('settles Rs 0 net pay (zero-attendance) processed items as paid during disburse', async () => {
+      const run = { id: 'run1', run_status: PayrollRunStatus.LOCKED } as any;
+      runService.getRun.mockResolvedValue(run);
+      const zeroNetItem = makeItem({
+        id: 'i-zero',
+        item_status: PayrollItemStatus.PROCESSED,
+        payout_status: 'pending',
+        net: 0,
+      });
+      itemRepo.findAllByRun.mockResolvedValueOnce([zeroNetItem]);
+
+      const res = await service.disburse(user, 'run1', { reference: '  ZERO-SETTLE  ' });
+      expect(res.marked_paid).toBe(1);
+      expect(res.is_disbursed).toBe(true);
+      expect(run.disbursement_reference).toBe('ZERO-SETTLE');
+    });
+  });
+
+  describe('manual deduction capping and reprocess concurrency', () => {
+    it('caps manual deduction adjustments at payable net pay so net never drops below zero', async () => {
+      runService.getRun.mockResolvedValue({
+        id: 'run1',
+        run_status: PayrollRunStatus.DRAFT,
+      });
+      const item = makeItem();
+      itemRepo.findAllByRun.mockResolvedValue([item]);
+      adjustmentRepo.sumForUser.mockResolvedValueOnce({ bonus: 0, deduction: 50000 });
+      calcEngine.calculate.mockResolvedValueOnce({
+        gross: 0,
+        deductions_total: 0,
+        net: 0,
+        employer_contribution: 0,
+        earnings: [{ name: 'Basic', value: 10000, calculated_value: 0 }],
+        deductions: [],
+        warnings: ['No payable earnings in this period.'],
+      });
+
+      await service.process(user, 'run1');
+
+      expect(item.gross).toBe(0);
+      expect(item.deductions_total).toBe(0);
+      expect(item.net).toBe(0);
+      expect(item.calc_breakdown.warnings).toContain(
+        'Manual deduction exceeded payable earnings and was capped to prevent negative net pay.',
+      );
+    });
+
+    it('refuses reprocessItem while payroll run is actively processing', async () => {
+      runService.getRun.mockResolvedValue({
+        id: 'run1',
+        run_status: PayrollRunStatus.PROCESSING,
+      });
+
+      await expect(
+        service.reprocessItem(user, 'run1', 'item1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 
   describe('live attendance + overtime refresh during processing', () => {
@@ -385,6 +490,58 @@ describe('PayrollProcessingService', () => {
         overtime_minutes: 180,
         overtime_pay: 681.82,
       });
+    });
+
+    it('recalculates full-month LOP on process() when an employee has zero attendance (no_data) and zero paid leave', async () => {
+      const sourceRepo = {
+        getAttendanceSummary: jest.fn().mockResolvedValue({
+          no_data: true,
+          working_days: 0,
+          non_working_days: 0,
+          present_days: 0,
+          absent_days: 0,
+        }),
+        getLeaveSummary: jest.fn().mockResolvedValue({
+          paid_leave_days: 0,
+          unpaid_leave_days: 0,
+          half_day_paid_leave_days: 0,
+        }),
+      } as any;
+      const settingRepo = { findOne: jest.fn().mockResolvedValue(null) } as any;
+
+      const liveService = new PayrollProcessingService(
+        runRepo,
+        itemRepo,
+        adjustmentRepo,
+        reimbursementRepo,
+        salaryRepo,
+        calcEngine,
+        runService,
+        payslipPdf,
+        auditContext,
+        notificationService,
+        sourceRepo,
+        settingRepo,
+      );
+
+      runService.getRun.mockResolvedValue({
+        id: 'run-zero',
+        run_status: PayrollRunStatus.DRAFT,
+        pay_period_from: new Date('2026-06-01T00:00:00Z'),
+        pay_period_to: new Date('2026-06-30T00:00:00Z'),
+        total_working_days: 30,
+      });
+      const staleItem = makeItem({ total_working_days: 30, present_days: 0, lop_days: 0 });
+      itemRepo.findAllByRun.mockResolvedValue([staleItem]);
+
+      await liveService.process(user, 'run-zero');
+
+      expect(staleItem.total_working_days).toBe(30);
+      expect(staleItem.present_days).toBe(0);
+      expect(staleItem.lop_days).toBe(30);
+      const [, , , dynamic] = calcEngine.calculate.mock.calls[0];
+      expect(dynamic.lwp_days).toBe(30);
+      expect(dynamic.total_working_days).toBe(30);
     });
   });
 });

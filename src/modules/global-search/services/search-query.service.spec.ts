@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+
 import { SearchQueryService } from './search-query.service';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { GlobalSearchDocumentRepository } from '../repositories/global-search-document.repository';
@@ -32,7 +34,9 @@ describe('SearchQueryService', () => {
     recentSearchRepository = {
       findByUser: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockResolvedValue(undefined),
-    };
+      deleteById: jest.fn().mockResolvedValue(undefined),
+      clearAll: jest.fn().mockResolvedValue(undefined),
+    } as any;
     permissionResolverService = {
       resolve: jest.fn().mockResolvedValue({
         modules: [{ code: 'EMP_DIRECTORY' }, { code: 'ORG_DEPARTMENTS' }],
@@ -82,7 +86,7 @@ describe('SearchQueryService', () => {
       expect(res).toEqual({
         modules: [
           { label: 'Employees', route: '/employee/directory' },
-          { label: 'Departments', route: '/organisation/departments' },
+          { label: 'Departments', route: '/organisation/department' },
         ],
         results,
       });
@@ -150,6 +154,149 @@ describe('SearchQueryService', () => {
         title: 'Acme Corp',
         route: '/project/clients/c-1',
       });
+    });
+
+    it('deletes and clears recent searches scoped to user and enterprise', async () => {
+      await (service as any).deleteRecentSearch('rs-1', user);
+      expect((recentSearchRepository as any).deleteById).toHaveBeenCalledWith(
+        'rs-1',
+        'user-1',
+        'ent-1',
+      );
+
+      await (service as any).clearRecentSearches(user);
+      expect((recentSearchRepository as any).clearAll).toHaveBeenCalledWith(
+        'user-1',
+        'ent-1',
+      );
+    });
+  });
+
+  describe('caching, quick-jumps, and filters', () => {
+    it('caches resolved permissions across keystrokes and returns quick-jump modules even with 0 entity hits', async () => {
+      permissionResolverService.resolve.mockResolvedValue({
+        modules: [
+          { code: 'PAYROLL_OVERVIEW', name: 'Payroll Runs', path: '/admin/payroll/runs' },
+        ],
+      });
+
+      const first = await service.search('pay', user);
+      const second = await service.search('payr', user);
+
+      expect(permissionResolverService.resolve).toHaveBeenCalledTimes(1);
+      expect(first.modules).toEqual([{ label: 'Payroll Runs', route: '/payroll/runs' }]);
+      expect(second.modules).toEqual([{ label: 'Payroll Runs', route: '/payroll/runs' }]);
+    });
+
+    it('supports module filters and platform admin bypass without RBAC lookup', async () => {
+      const adminUser: LoggedInUser = { ...user, isPlatformAdmin: true };
+      const res = await service.search('employ', adminUser, { module: 'employees', limit: 20 });
+
+      expect(permissionResolverService.resolve).not.toHaveBeenCalled();
+      expect(searchDocumentRepository.search).toHaveBeenCalledWith(
+        'ent-1',
+        'org-1',
+        'employ',
+        [],
+        20,
+        { isPlatformAdmin: true, moduleKey: 'employees' },
+      );
+      expect(res.modules).toContainEqual({
+        label: 'Employees',
+        route: '/employee/directory',
+      });
+    });
+
+    it('returns empty modules and results when enterpriseId is missing without querying RBAC/DB', async () => {
+      const noEntUser: LoggedInUser = { ...user, enterpriseId: '' };
+      await expect(service.search('asha', noEntUser)).resolves.toEqual({
+        modules: [],
+        results: [],
+      });
+      expect(permissionResolverService.resolve).not.toHaveBeenCalled();
+      expect(searchDocumentRepository.search).not.toHaveBeenCalled();
+    });
+
+    it('caps query length at 200 characters and omits quick-jump modules for unpermitted users', async () => {
+      permissionResolverService.resolve.mockResolvedValueOnce({ modules: [] });
+      const longQuery = 'department' + 'x'.repeat(250);
+
+      const res = await service.search(longQuery, user);
+      const passedQuery = searchDocumentRepository.search.mock.calls[0][2];
+
+      expect(passedQuery).toHaveLength(200);
+      expect(res.modules).toEqual([]);
+    });
+
+    it('invalidates cached permissions and evicts oldest cache entry at capacity', async () => {
+      await service.search('alice', user);
+      await service.search('bob', user);
+      expect(permissionResolverService.resolve).toHaveBeenCalledTimes(1);
+
+      service.invalidateUserPermissions(user.userId);
+      await service.search('charlie', user);
+      expect(permissionResolverService.resolve).toHaveBeenCalledTimes(2);
+
+      permissionResolverService.resolve.mockClear();
+      service.clearPermissionCache();
+      for (let i = 0; i < 501; i++) {
+        await service.search('alice', { ...user, userId: `user-${i}` });
+      }
+      await service.search('alice', { ...user, userId: 'user-0' });
+      expect(permissionResolverService.resolve).toHaveBeenCalledTimes(502);
+    });
+
+    it('propagates RBAC resolution errors without caching failed lookups', async () => {
+      permissionResolverService.resolve.mockRejectedValueOnce(new Error('RBAC down'));
+
+      await expect(service.search('alice', user)).rejects.toThrow('RBAC down');
+
+      await service.search('alice', user);
+      expect(permissionResolverService.resolve).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('recent search validation negative cases', () => {
+    it('rejects empty payload or missing user/enterprise context on saveRecentSearch', async () => {
+      await expect(service.saveRecentSearch({}, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.saveRecentSearch({ query: '   ' }, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.saveRecentSearch({ query: 'asha' }, { ...user, userId: '' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(recentSearchRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects unsafe external, protocol-relative, and javascript recent search routes', async () => {
+      for (const badRoute of [
+        'javascript:alert(1)',
+        'https://evil.com/phish',
+        '//evil.com',
+        'employee/profile/1',
+        '/ok\n/injected',
+      ]) {
+        await expect(
+          service.saveRecentSearch(
+            { entity_id: 'e-1', entity_type: 'employee', route: badRoute },
+            user,
+          ),
+        ).rejects.toThrow(BadRequestException);
+      }
+      expect(recentSearchRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects delete/clear calls when user or enterprise context is missing, and returns empty list on getRecentSearches', async () => {
+      const noUser: LoggedInUser = { ...user, userId: '' };
+      await expect(service.getRecentSearches(noUser)).resolves.toEqual([]);
+      await expect(service.deleteRecentSearch('rs-1', noUser)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.clearRecentSearches(noUser)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 });

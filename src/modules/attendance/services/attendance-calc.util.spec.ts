@@ -162,4 +162,19 @@ describe('attendance-calc.util', () => {
       } as WeeklyOff),
     ).toBe(true);
   });
+
+  it('guards NaN/negative workedMinutes and inverted rule hour thresholds in computeAttendanceStatus', () => {
+    const rule = { full_day_hours: 8, half_day_hours: 10, overtime_after_hours: 9 };
+    const neg = computeAttendanceStatus(-120, rule, false);
+    expect(neg.worked_minutes).toBe(0);
+    expect(neg.attendance_status).toBe(AttendanceStatus.ABSENT);
+
+    const nan = computeAttendanceStatus(Number.NaN, rule, false);
+    expect(nan.worked_minutes).toBe(0);
+    expect(nan.attendance_status).toBe(AttendanceStatus.ABSENT);
+
+    // Inverted half_day > full_day still classifies >= full_day as PRESENT cleanly
+    const full = computeAttendanceStatus(480, rule, false);
+    expect(full.attendance_status).toBe(AttendanceStatus.PRESENT);
+  });
 });

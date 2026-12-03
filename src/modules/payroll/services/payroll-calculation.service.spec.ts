@@ -174,14 +174,61 @@ describe('PayrollCalculationEngine', () => {
     expect(withOt.deductions_total).toBe(1800); // PF remains capped on Basic ceiling
     expect(withOt.earnings.find((e) => e.name === 'Overtime Pay')?.calculated_value).toBe(1200);
 
-    // LOP > working_days must clamp fixed earnings to 0 instead of negative
+    // LOP > working_days must clamp fixed earnings to 0 instead of negative, and skip deductions
     const clamped = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Basic Salary', type: 'earning', value: 30000 }], deductions: [] },
-      { lwp_days: 35, total_working_days: 30 },
+      {
+        earnings: [{ name: 'Basic Salary', type: 'earning', value: 30000 }],
+        deductions: [
+          { name: 'Professional Tax', type: 'deduction', value: 2000 },
+          { name: 'PF Employee', type: 'deduction', value: 276000 },
+        ],
+      },
+      { lwp_days: 35, total_working_days: 30, loan_emi: 1000 },
+      { pf_applicable: true, pf_override_salary: 15000 },
     );
     expect(clamped.gross).toBe(0);
+    expect(clamped.deductions_total).toBe(0);
+    expect(clamped.net).toBe(0);
+    expect(clamped.employer_contribution).toBe(0);
     expect(clamped.lop_deduction).toBe(30000);
+    expect(clamped.warnings[0]).toMatch(/negative net pay/i);
+
+    // Partial attendance where gross > 0 but deductions exceed earned gross: cap deductions at gross
+    const capped = await engine.calculate(
+      'ent-1',
+      'org-1',
+      {
+        earnings: [{ name: 'Basic Salary', type: 'earning', value: 30000 }],
+        deductions: [{ name: 'Professional Tax', type: 'deduction', value: 2000 }],
+      },
+      { lwp_days: 29, total_working_days: 30 },
+    );
+    expect(capped.gross).toBe(1000);
+    expect(capped.deductions_total).toBe(1000);
+    expect(capped.net).toBe(0);
+
+    // Negative and NaN inputs are clamped to zero rather than corrupting gross/deductions/net
+    const sanitized = await engine.calculate(
+      'ent-1',
+      'org-1',
+      {
+        earnings: [{ name: 'Basic', type: 'earning', value: 10000 }],
+        deductions: [{ name: 'NegativeTax', type: 'deduction', value: -500 }],
+      },
+      {
+        bonus: -200,
+        loan_emi: -100,
+        lwp_days: -5,
+        total_working_days: 30,
+        overtime_minutes: -60,
+      },
+      { pf_applicable: true, pf_override_salary: -2000 },
+    );
+    expect(sanitized.gross).toBe(10000);
+    expect(sanitized.deductions_total).toBe(0);
+    expect(sanitized.net).toBe(10000);
+    expect(sanitized.employer_contribution).toBe(0);
   });
 });

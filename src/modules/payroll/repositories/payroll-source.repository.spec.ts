@@ -82,6 +82,7 @@ describe('PayrollSourceRepository', () => {
 
     expect(summary).toEqual({
       working_days: 21, // 18 + 2 + 1
+      non_working_days: 8,
       present_days: 19, // 18 + 2 * 0.5
       absent_days: 1,
       half_days: 2,

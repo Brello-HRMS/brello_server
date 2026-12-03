@@ -140,6 +140,24 @@ describe('CorrectionRequestService', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
+    // Invalid ISO date string (NaN must be rejected, not silently pass < and > checks)
+    await expect(
+      service.submit(empUser, {
+        attendance_session_id: 'ses-1',
+        requested_check_out_at: 'not-a-valid-date',
+        employee_reason: 'Clocked out on time yesterday',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    // Whitespace / too-short reason
+    await expect(
+      service.submit(empUser, {
+        attendance_session_id: 'ses-1',
+        requested_check_out_at: validRequested,
+        employee_reason: '   short   ',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
     // After auto-checkout
     await expect(
       service.submit(empUser, {
@@ -169,7 +187,7 @@ describe('CorrectionRequestService', () => {
       service.submit(empUser, {
         attendance_session_id: 'ses-1',
         requested_check_out_at: validRequested,
-        employee_reason: 'Too late',
+        employee_reason: 'Submitted too late',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 

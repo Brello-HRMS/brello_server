@@ -181,19 +181,28 @@ export function computeAttendanceStatus(
   >,
   isLate: boolean,
 ): ComputedAttendance {
-  const fullDayMinutes = Number(rule.full_day_hours) * 60;
-  const halfDayMinutes = Number(rule.half_day_hours) * 60;
-  const overtimeAfter = rule.overtime_after_hours
-    ? Number(rule.overtime_after_hours) * 60
-    : null;
+  const safeWorkedMinutes =
+    Number.isFinite(workedMinutes) && workedMinutes > 0
+      ? Math.round(workedMinutes)
+      : 0;
+  const fullDayMinutes = Math.max(0, Number(rule.full_day_hours) * 60 || 0);
+  const rawHalfDayMinutes = Math.max(0, Number(rule.half_day_hours) * 60 || 0);
+  const halfDayMinutes =
+    fullDayMinutes > 0
+      ? Math.min(rawHalfDayMinutes, fullDayMinutes)
+      : rawHalfDayMinutes;
+  const overtimeAfter =
+    rule.overtime_after_hours && Number(rule.overtime_after_hours) > 0
+      ? Number(rule.overtime_after_hours) * 60
+      : null;
 
   let status: AttendanceStatus;
   let isHalfDay = false;
-  if (workedMinutes <= 0) {
+  if (safeWorkedMinutes <= 0) {
     status = AttendanceStatus.ABSENT;
-  } else if (workedMinutes < halfDayMinutes) {
+  } else if (safeWorkedMinutes < halfDayMinutes) {
     status = AttendanceStatus.ABSENT;
-  } else if (workedMinutes < fullDayMinutes) {
+  } else if (safeWorkedMinutes < fullDayMinutes) {
     status = AttendanceStatus.HALF_DAY;
     isHalfDay = true;
   } else if (isLate) {
@@ -203,12 +212,12 @@ export function computeAttendanceStatus(
   }
 
   const overtimeMinutes =
-    overtimeAfter !== null && workedMinutes > overtimeAfter
-      ? workedMinutes - overtimeAfter
+    overtimeAfter !== null && safeWorkedMinutes > overtimeAfter
+      ? safeWorkedMinutes - overtimeAfter
       : 0;
 
   return {
-    worked_minutes: workedMinutes,
+    worked_minutes: safeWorkedMinutes,
     overtime_minutes: overtimeMinutes,
     is_half_day: isHalfDay,
     is_overtime: overtimeMinutes > 0,

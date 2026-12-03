@@ -12,7 +12,7 @@ import { UpdateOrganizationDto } from '../dto/update-organization.dto';
 import { Enterprise } from '../../enterprise/entities/enterprise.entity';
 import { Organization } from '../entities/organization.entity';
 import { SetupCompanyDto } from '../dto/setup-company.dto';
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import { User } from 'src/modules/user/entities/user.entity';
 import { UserProfile } from 'src/modules/user/entities/user-profile.entity';
 import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
@@ -20,11 +20,16 @@ import {
   OrganizationSubscription,
   SubscriptionStatus,
 } from '../../plan/entities/organization-subscription.entity';
+import { BillingCycle } from '../../plan/entities/plan.entity';
 import { PlanApp } from '../../plan/entities/plan-app.entity';
+import { PlanModule } from '../../plan/entities/plan-module.entity';
+import { PlanModuleAction } from '../../plan/entities/plan-module-action.entity';
+import { EnterpriseApp } from '../../enterprise/entities/enterprise-app.entity';
 import { UserRepository } from 'src/modules/user/repositories/user.repository';
 import { OrganizationProfile } from '../entities/organization-profile.entity';
 import { Status } from 'src/common/enums';
 import { AppModule } from '../../app-module/entities/app-module.entity';
+import { Action } from '../../app-module/entities/action.entity';
 import { ModuleAccess } from '../../app-module/entities/module-access.entity';
 import { Role } from 'src/modules/role/entities/role.entity';
 import { RoleApp } from 'src/modules/role/entities/role-app.entity';
@@ -67,12 +72,13 @@ export class OrganizationService {
       throw new BadRequestException('User already has an organization setup');
     }
 
-    if (!user.plan_id) {
+    const chosenPlanId = dto.plan_id ?? user.plan_id;
+    if (!chosenPlanId) {
       this.logger.warn(`User ${user.id} has no plan assigned.`);
       throw new BadRequestException('User does not have a plan assigned');
     }
 
-    await this.planService.findOne(user.plan_id);
+    const chosenPlan = await this.planService.findOne(chosenPlanId);
 
     this.logger.log(`Starting company setup for user: ${userId}`);
 
@@ -127,95 +133,50 @@ export class OrganizationService {
       });
       await manager.save(profile);
 
-      // Step 3: Find apps for the user's plan
-      const planApps = await manager.find(PlanApp, {
-        where: { plan_id: user.plan_id },
-      });
-      const planAppIds = planApps.map((pa) => pa.app_id);
+      // Step 4: Resolve active apps for the chosen plan & map to enterprise
+      const planAppsList = await this.resolvePlanApps(manager, chosenPlanId);
+      const planAppIds = planAppsList.map((app) => app.id);
 
-      // Step 4: Clone platform default roles and permissions for those apps
-      const finalRolesToAssign: Role[] = [];
-      const platformRoles = await manager.find(Role, {
-        where: {
-          is_system_role: true,
-          is_default: true,
-          status: Status.ACTIVE,
-          organization_id: IsNull(),
-        },
+      const existingEntApps = await manager.find(EnterpriseApp, {
+        where: { enterprise_id: enterpriseId, status: Status.ACTIVE },
       });
-
+      const existingEntAppIds = new Set(existingEntApps.map((ea) => ea.app_id));
       for (const appId of planAppIds) {
-        const platformRole = platformRoles.find((r) => r.app_id === appId);
-
-        if (platformRole) {
-          // Clone the role for the organization
-          const orgRole = manager.create(Role, {
-            name: platformRole.name,
-            app_id: appId,
-            organization_id: savedOrg.id,
-            is_system_role: false,
-            is_default: false,
-            status: Status.ACTIVE,
-            description: `Cloned from platform default ${platformRole.name} role`,
-          });
-          const savedRole = await manager.save(orgRole);
-          finalRolesToAssign.push(savedRole);
-
-          // Clone permissions (ModuleAccess)
-          const platformPermissions = await manager.find(ModuleAccess, {
-            where: { role_id: platformRole.id },
-          });
-
-          for (const perm of platformPermissions) {
-            const orgPerm = manager.create(ModuleAccess, {
-              role_id: savedRole.id,
-              module_id: perm.module_id,
-              action_id: perm.action_id,
-              access_flag: perm.access_flag,
-            });
-            await manager.save(orgPerm);
-          }
-
-          // Clone multi-app associations from role_apps
-          const platformRoleApps = await manager.find(RoleApp, {
-            where: { role_id: platformRole.id },
-          });
-          for (const ra of platformRoleApps) {
-            await manager.save(manager.create(RoleApp, {
-              role_id: savedRole.id,
-              app_id: ra.app_id,
-            }));
-          }
+        if (!existingEntAppIds.has(appId)) {
+          await manager.save(
+            manager.create(EnterpriseApp, {
+              enterprise_id: enterpriseId,
+              app_id: appId,
+              status: Status.ACTIVE,
+            }),
+          );
         }
       }
 
-      if (finalRolesToAssign.length === 0) {
-        throw new NotFoundException(
-          'No suitable platform default roles found to clone for the plan applications. Setup incomplete.',
-        );
-      }
+      // Step 5: Provision OWNER role with full plan-scoped permissions, attach ONLY
+      // OWNER to the new account creator, and clone non-owner default roles (e.g. EMPLOYEE)
+      await this.provisionOwnerAndDefaultRoles(manager, {
+        organizationId: savedOrg.id,
+        enterpriseId,
+        planId: chosenPlanId,
+        planApps: planAppsList,
+        creatorUserId: user.id,
+      });
 
-      // Step 5: Create UserRoleMaps for each cloned role
-      for (const role of finalRolesToAssign) {
-        const urm = manager.create(UserRoleMap, {
-          user_id: user.id,
-          role_id: role.id,
-          organization_id: savedOrg.id,
-        });
-        await manager.save(urm);
-      }
-
-      // Step 5: Update User
+      // Step 6: Update User
       user.organization_id = savedOrg.id;
-      user.enterprise_id = enterpriseId; // Use the local enterpriseId
+      user.enterprise_id = enterpriseId;
+      user.plan_id = chosenPlanId;
       await manager.save(user);
 
-      // Step 6: Create OrganizationSubscription (14-day trial)
+      // Step 7: Create OrganizationSubscription (14-day trial on chosen plan)
       const trialEndDate = new Date();
       trialEndDate.setDate(trialEndDate.getDate() + 14);
       const subscription = manager.create(OrganizationSubscription, {
         organization_id: savedOrg.id,
-        plan_id: user.plan_id,
+        enterprise_id: enterpriseId,
+        plan_id: chosenPlanId,
+        billing_cycle: chosenPlan.billing_cycle_default ?? BillingCycle.MONTHLY,
         sub_status: SubscriptionStatus.TRIAL,
         is_trial: true,
         start_date: new Date(),
@@ -294,6 +255,238 @@ export class OrganizationService {
       throw error;
     } finally {
       await queryRunner.release();
+    }
+  }
+
+  private async resolvePlanApps(
+    manager: EntityManager,
+    planId: string,
+  ): Promise<App[]> {
+    const planApps = await manager.find(PlanApp, {
+      where: { plan_id: planId, is_active: true, status: Status.ACTIVE },
+    });
+    let appIds = [...new Set(planApps.map((pa) => pa.app_id))];
+
+    if (appIds.length === 0) {
+      const enabledPlanModules = await manager.find(PlanModule, {
+        where: { plan_id: planId, enabled: true, status: Status.ACTIVE },
+      });
+      const modIds = enabledPlanModules.map((pm) => pm.module_id);
+      if (modIds.length > 0) {
+        const mods = await manager.find(AppModule, {
+          where: { id: In(modIds), status: Status.ACTIVE },
+        });
+        appIds = [...new Set(mods.map((m) => m.app_id))];
+      }
+    }
+
+    const apps = appIds.length
+      ? await manager.find(App, {
+          where: { id: In(appIds), status: Status.ACTIVE },
+          order: { priority: 'ASC' },
+        })
+      : await manager.find(App, {
+          where: { status: Status.ACTIVE },
+          order: { priority: 'ASC' },
+        });
+
+    if (apps.length === 0) {
+      throw new NotFoundException(
+        'No active applications found for the selected plan. Setup incomplete.',
+      );
+    }
+    return apps;
+  }
+
+  private async provisionOwnerAndDefaultRoles(
+    manager: EntityManager,
+    params: {
+      organizationId: string;
+      enterpriseId: string;
+      planId: string;
+      planApps: App[];
+      creatorUserId: string;
+    },
+  ): Promise<Role> {
+    const { organizationId, enterpriseId, planId, planApps, creatorUserId } =
+      params;
+    const planAppIds = planApps.map((a) => a.id);
+    const primaryApp =
+      planApps.find((a) => a.name.toUpperCase() === 'ADMIN') ?? planApps[0];
+
+    const platformRoles = await manager.find(Role, {
+      where: {
+        is_system_role: true,
+        status: Status.ACTIVE,
+        organization_id: IsNull(),
+      },
+    });
+
+    const ownerTemplate = platformRoles.find(
+      (r) =>
+        (r.code ?? '').toUpperCase() === 'OWNER' ||
+        r.name.toUpperCase() === 'OWNER',
+    );
+
+    const ownerRole = manager.create(Role, {
+      name: 'OWNER',
+      code: 'OWNER',
+      app_id: primaryApp.id,
+      enterprise_id: enterpriseId,
+      organization_id: organizationId,
+      is_system_role: true,
+      is_default: false,
+      status: Status.ACTIVE,
+      description:
+        ownerTemplate?.description ||
+        'Organization owner with full access to all features included in the chosen plan',
+    });
+    const savedOwnerRole = await manager.save(ownerRole);
+
+    for (const appId of planAppIds) {
+      await manager.save(
+        manager.create(RoleApp, {
+          role_id: savedOwnerRole.id,
+          app_id: appId,
+        }),
+      );
+    }
+
+    await this.grantPlanPermissionsToOwnerRole(
+      manager,
+      savedOwnerRole.id,
+      planId,
+      planAppIds,
+    );
+
+    await manager.save(
+      manager.create(UserRoleMap, {
+        user_id: creatorUserId,
+        role_id: savedOwnerRole.id,
+        organization_id: organizationId,
+      }),
+    );
+
+    // Clone remaining platform default roles (e.g. EMPLOYEE) for future org members
+    const defaultMemberRoles = platformRoles.filter((r) => {
+      if (!r.is_default || !planAppIds.includes(r.app_id)) return false;
+      const roleKey = (r.code ?? r.name ?? '').toUpperCase();
+      return roleKey !== 'OWNER' && roleKey !== 'SUPER_ADMIN';
+    });
+
+    for (const platformRole of defaultMemberRoles) {
+      const clonedRole = await manager.save(
+        manager.create(Role, {
+          name: platformRole.name,
+          code: platformRole.code ?? platformRole.name,
+          app_id: platformRole.app_id,
+          enterprise_id: enterpriseId,
+          organization_id: organizationId,
+          is_system_role: false,
+          is_default: false,
+          status: Status.ACTIVE,
+          description: `Cloned from platform default ${platformRole.name} role`,
+        }),
+      );
+
+      const platformPermissions = await manager.find(ModuleAccess, {
+        where: { role_id: platformRole.id },
+      });
+      if (platformPermissions.length > 0) {
+        const clonedPerms = platformPermissions.map((perm) =>
+          manager.create(ModuleAccess, {
+            role_id: clonedRole.id,
+            module_id: perm.module_id,
+            action_id: perm.action_id,
+            access_flag: perm.access_flag,
+          }),
+        );
+        await manager.save(ModuleAccess, clonedPerms);
+      }
+
+      const platformRoleApps = await manager.find(RoleApp, {
+        where: { role_id: platformRole.id },
+      });
+      for (const ra of platformRoleApps) {
+        if (planAppIds.includes(ra.app_id)) {
+          await manager.save(
+            manager.create(RoleApp, {
+              role_id: clonedRole.id,
+              app_id: ra.app_id,
+            }),
+          );
+        }
+      }
+    }
+
+    return savedOwnerRole;
+  }
+
+  private async grantPlanPermissionsToOwnerRole(
+    manager: EntityManager,
+    ownerRoleId: string,
+    planId: string,
+    planAppIds: string[],
+  ): Promise<void> {
+    if (!planAppIds.length) return;
+
+    const [modules, actions, planModules, planModuleActions] = await Promise.all([
+      manager.find(AppModule, {
+        where: { app_id: In(planAppIds), status: Status.ACTIVE },
+      }),
+      manager.find(Action, { where: { status: Status.ACTIVE } }),
+      manager.find(PlanModule, {
+        where: { plan_id: planId, status: Status.ACTIVE },
+      }),
+      manager.find(PlanModuleAction, {
+        where: { plan_id: planId, status: Status.ACTIVE },
+      }),
+    ]);
+
+    if (!modules.length || !actions.length) return;
+
+    const hasExplicitPlanModules = planModules.length > 0;
+    const enabledModuleIds = new Set(
+      planModules.filter((pm) => pm.enabled).map((pm) => pm.module_id),
+    );
+
+    const actionsByModule = new Map<string, PlanModuleAction[]>();
+    for (const pma of planModuleActions) {
+      const list = actionsByModule.get(pma.module_id) ?? [];
+      list.push(pma);
+      actionsByModule.set(pma.module_id, list);
+    }
+
+    const activeActionIds = new Set(actions.map((a) => a.id));
+    const accessEntities: ModuleAccess[] = [];
+
+    for (const mod of modules) {
+      if (hasExplicitPlanModules && !enabledModuleIds.has(mod.id)) {
+        continue;
+      }
+
+      const modulePlanActions = actionsByModule.get(mod.id) ?? [];
+      const targetActionIds =
+        modulePlanActions.length > 0
+          ? modulePlanActions
+              .filter((pma) => pma.enabled && activeActionIds.has(pma.action_id))
+              .map((pma) => pma.action_id)
+          : actions.map((a) => a.id);
+
+      for (const actionId of new Set(targetActionIds)) {
+        accessEntities.push(
+          manager.create(ModuleAccess, {
+            role_id: ownerRoleId,
+            module_id: mod.id,
+            action_id: actionId,
+            access_flag: true,
+          }),
+        );
+      }
+    }
+
+    if (accessEntities.length > 0) {
+      await manager.save(ModuleAccess, accessEntities);
     }
   }
 

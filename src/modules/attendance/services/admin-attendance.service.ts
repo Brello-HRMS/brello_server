@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { User } from '../../user/entities/user.entity';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { AdminDailyPreviewQueryDto } from '../dto/admin-daily-preview-query.dto';
 import { EmployeeHistoryQueryDto } from '../dto/employee-history-query.dto';
@@ -96,6 +97,19 @@ export class AdminAttendanceService {
 
   async createManual(user: LoggedInUser, dto: ManualEntryDto) {
     await assertPayrollUnlocked(this.dataSource, user.organizationId, dto.date);
+
+    const userRepo = this.dataSource?.getRepository?.(User);
+    if (userRepo && typeof userRepo.findOne === 'function') {
+      const targetUser = await userRepo.findOne({
+        where: {
+          id: dto.employee_id,
+          organization_id: user.organizationId,
+        },
+      });
+      if (!targetUser) {
+        throw new NotFoundException('Employee not found in this organization.');
+      }
+    }
 
     const existing = await this.recordRepo.findForEmployeeOnDate(
       user.organizationId,

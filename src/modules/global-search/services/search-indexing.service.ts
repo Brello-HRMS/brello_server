@@ -80,6 +80,13 @@ export class SearchIndexingService {
   ) {}
 
   private index(input: UpsertSearchDocumentInput): void {
+    if (!input.enterprise_id?.trim() || !input.entity_id?.trim() || !input.title?.trim()) {
+      this.logger.warn(
+        `Skipped search indexing due to missing required fields [${input.entity_type}:${input.entity_id}]`,
+      );
+      return;
+    }
+
     this.searchDocumentRepository
       .upsert(input)
       .catch((err: Error) =>
@@ -90,6 +97,10 @@ export class SearchIndexingService {
   }
 
   remove(enterpriseId: string, entityId: string, entityType: string): void {
+    if (!enterpriseId?.trim() || !entityId?.trim() || !entityType?.trim()) {
+      return;
+    }
+
     this.searchDocumentRepository
       .softDelete(enterpriseId, entityId, entityType)
       .catch((err: Error) =>
@@ -107,8 +118,10 @@ export class SearchIndexingService {
     organizationId: string,
   ): void {
     const fullName = [employee.first_name, employee.middle_name, employee.last_name]
+      .map((part) => part?.trim())
       .filter(Boolean)
       .join(' ');
+    const title = fullName || employee.email?.trim() || '';
 
     this.index({
       enterprise_id: enterpriseId,
@@ -116,9 +129,9 @@ export class SearchIndexingService {
       entity_id: employee.id,
       entity_type: 'employee',
       module_key: 'employees',
-      title: fullName,
-      subtitle: employee.email,
-      keywords: `${fullName} ${employee.email}`,
+      title,
+      subtitle: employee.email ?? '',
+      keywords: [fullName, employee.email].filter(Boolean).join(' '),
       route: `/employee/profile/${employee.id}`,
       permissions: ['EMP_DIRECTORY'],
       is_active: true,
@@ -145,7 +158,7 @@ export class SearchIndexingService {
       title: department.name,
       subtitle: department.description ?? '',
       keywords: department.name,
-      route: `/organisation/departments/${department.id}`,
+      route: `/organisation/department/${department.id}`,
       permissions: ['ORG_DEPARTMENTS'],
       is_active: true,
     });
@@ -171,7 +184,7 @@ export class SearchIndexingService {
       title: designation.title,
       subtitle: designation.description ?? '',
       keywords: designation.title,
-      route: `/organisation/designations/${designation.id}`,
+      route: `/organisation/designation/${designation.id}`,
       permissions: ['ORG_DESIGNATIONS'],
       is_active: true,
     });
@@ -224,7 +237,7 @@ export class SearchIndexingService {
       subtitle: project.project_status ?? '',
       keywords: project.name,
       route: `/project/clients/${project.client_id}/projects/${project.id}`,
-      permissions: ['PROJECT_PROJECTS'],
+      permissions: ['PROJECT_PROJECTS', 'EMP_PROJECT'],
       is_active: true,
     });
   }
@@ -250,7 +263,7 @@ export class SearchIndexingService {
       subtitle: announcement.priority ?? '',
       keywords: announcement.title,
       route: '/announcements/list',
-      permissions: ['ANNOUNCEMENT'],
+      permissions: ['ANNOUNCEMENT', 'EMP_ANNOUNCEMENT'],
       is_active: true,
     });
   }
@@ -275,8 +288,8 @@ export class SearchIndexingService {
       title: policy.title,
       subtitle: policy.description ?? '',
       keywords: policy.title,
-      route: '/organisation/policies',
-      permissions: ['ORG_POLICIES'],
+      route: '/organisation/policy',
+      permissions: ['ORG_POLICIES', 'EMP_POLICY'],
       is_active: true,
     });
   }
@@ -328,7 +341,7 @@ export class SearchIndexingService {
       subtitle: holiday.type ?? '',
       keywords: holiday.name,
       route: `/attendance/holidays/${holiday.calendar_id}`,
-      permissions: ['LEAVE_HOLIDAYS'],
+      permissions: ['LEAVE_HOLIDAYS', 'EMP_HOLIDAY'],
       is_active: true,
     });
   }
@@ -359,7 +372,7 @@ export class SearchIndexingService {
       subtitle,
       keywords: reimbursement.title,
       route: '/reimbursement/list',
-      permissions: ['REIMBURSEMENT'],
+      permissions: ['REIMBURSEMENT', 'EMP_REIMBURSEMENT'],
       is_active: true,
     });
   }

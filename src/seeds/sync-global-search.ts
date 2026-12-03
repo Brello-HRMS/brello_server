@@ -41,7 +41,7 @@ async function run() {
   // 1. Departments
   const depts = await q(`SELECT id, enterprise_id, organization_id, name, description FROM ${SCHEMA}.departments WHERE deleted_at IS NULL`);
   for (const d of depts) {
-    await upsert(d.enterprise_id, d.organization_id, d.id, 'department', 'departments', d.name, d.description || '', d.name, `/organisation/departments/${d.id}`, ['ORG_DEPARTMENTS']);
+    await upsert(d.enterprise_id, d.organization_id, d.id, 'department', 'departments', d.name, d.description || '', d.name, `/organisation/department/${d.id}`, ['ORG_DEPARTMENTS']);
   }
   console.log(`Synced ${depts.length} departments.`);
 
@@ -56,7 +56,7 @@ async function run() {
   // 3. Designations
   const desigs = await q(`SELECT id, enterprise_id, organization_id, title, description FROM ${SCHEMA}.designations WHERE deleted_at IS NULL`);
   for (const d of desigs) {
-    await upsert(d.enterprise_id, d.organization_id, d.id, 'designation', 'designations', d.title, d.description || '', d.title, `/organisation/designations/${d.id}`, ['ORG_DESIGNATIONS']);
+    await upsert(d.enterprise_id, d.organization_id, d.id, 'designation', 'designations', d.title, d.description || '', d.title, `/organisation/designation/${d.id}`, ['ORG_DESIGNATIONS']);
   }
   console.log(`Synced ${desigs.length} designations.`);
 
@@ -93,7 +93,7 @@ async function run() {
   try {
     const pols = await q(`SELECT id, enterprise_id, organization_id, title, description FROM ${SCHEMA}.company_policies WHERE deleted_at IS NULL`);
     for (const p of pols) {
-      await upsert(p.enterprise_id, p.organization_id, p.id, 'company_policy', 'company_policies', p.title, p.description || '', p.title, `/organisation/policies`, ['ORG_POLICIES']);
+      await upsert(p.enterprise_id, p.organization_id, p.id, 'company_policy', 'company_policies', p.title, p.description || '', p.title, `/organisation/policy`, ['ORG_POLICIES', 'EMP_POLICY']);
     }
     console.log(`Synced ${pols.length} policies.`);
   } catch(e) { console.log(`Policies skipped: ${e.message}`); }

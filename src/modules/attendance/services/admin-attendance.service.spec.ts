@@ -162,4 +162,20 @@ describe('AdminAttendanceService', () => {
       ConflictException,
     );
   });
+
+  it('rejects manual attendance entry for an employee belonging to a different organization', async () => {
+    dataSource.getRepository
+      .mockReturnValueOnce({ findOne: jest.fn().mockResolvedValue(null) }) // PayrollRun (unlocked)
+      .mockReturnValueOnce({ findOne: jest.fn().mockResolvedValue(null) }); // User not in org
+
+    await expect(
+      service.createManual(admin, {
+        employee_id: 'emp-other-org',
+        date: '2026-12-03',
+        check_in: '09:00',
+        check_out: '18:00',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(recordRepo.create).not.toHaveBeenCalled();
+  });
 });

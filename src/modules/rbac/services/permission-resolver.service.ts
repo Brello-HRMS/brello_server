@@ -87,14 +87,46 @@ export class PermissionResolverService {
     const { userId, organizationId, appId } = user;
     const planId = await this.getActivePlanId(organizationId);
 
-    // Step 1: Get role IDs for this user in this app
-    const roleIds = await this.getRoleIdsForUser(userId, organizationId, appId);
-    if (!roleIds.length) {
+    // Step 1: Get active roles for this user in this org + app (including role_apps)
+    const activeRoles = await this.getRolesForUser(
+      userId,
+      organizationId,
+      appId,
+    );
+    if (!activeRoles.length) {
       return this.emptyResult(planId);
     }
 
-    // Step 2: OR-aggregate role-based permissions
-    const rolePermissions = await this.aggregateRolePermissions(roleIds);
+    const roleIds = [...new Set(activeRoles.map((r) => r.roleId))];
+    const isOwner = activeRoles.some(
+      (r) =>
+        (r.roleCode ?? '').toUpperCase() === 'OWNER' ||
+        (r.roleName ?? '').toUpperCase() === 'OWNER',
+    );
+
+    const allModules = await this.appModuleRepo.find({
+      where: { app_id: appId, status: Status.ACTIVE },
+      order: { wbs_code: 'ASC' },
+    });
+
+    // Step 2: Role-based permissions.
+    // An org OWNER with an active/trial/grace plan receives full access to every
+    // module & action in this app before applyPlanRestrictions narrows it strictly
+    // to the chosen subscription plan.
+    let rolePermissions: Map<string, Set<string>>;
+    if (isOwner && planId) {
+      const allActionNames = await this.getAllActiveActionNames();
+      rolePermissions = new Map<string, Set<string>>();
+      if (allActionNames.length > 0) {
+        for (const mod of allModules) {
+          rolePermissions.set(mod.id, new Set(allActionNames));
+        }
+      } else {
+        rolePermissions = await this.aggregateRolePermissions(roleIds);
+      }
+    } else {
+      rolePermissions = await this.aggregateRolePermissions(roleIds);
+    }
 
     // Step 3 & 4: Apply plan restrictions (AND logic)
     const planRestricted = await this.applyPlanRestrictions(
@@ -103,12 +135,10 @@ export class PermissionResolverService {
     );
 
     // Step 5 & 6: WBS propagation and load module metadata
-    const allModules = await this.appModuleRepo.find({
-      where: { app_id: appId, status: Status.ACTIVE },
-      order: { wbs_code: 'ASC' },
-    });
-
-    return this.buildModuleResult(allModules, planRestricted);
+    return {
+      ...this.buildModuleResult(allModules, planRestricted),
+      planId,
+    };
   }
 
   /**
@@ -138,12 +168,12 @@ export class PermissionResolverService {
     return { permissions: new Map(), modules: [], planId };
   }
 
-  /** Step 1 — get active role IDs for user within this org + app */
-  private async getRoleIdsForUser(
+  /** Step 1 — get active roles for user within this org + app (primary app_id or role_apps) */
+  private async getRolesForUser(
     userId: string,
     organizationId: string,
     appId: string,
-  ): Promise<string[]> {
+  ): Promise<{ roleId: string; roleName?: string; roleCode?: string }[]> {
     // Without a valid org + app context there are no app-scoped roles. Guard here
     // so an empty-string (or missing) appId/organizationId never reaches a uuid
     // comparison, which throws Postgres 22P02 ("invalid input syntax for type uuid")
@@ -151,19 +181,32 @@ export class PermissionResolverService {
     if (!userId || !organizationId || !appId) {
       return [];
     }
-    const rows = await this.userRoleMapRepo
+    return this.userRoleMapRepo
       .createQueryBuilder('urm')
       .innerJoin('urm.role', 'role')
+      .leftJoin('role.roleApps', 'roleApp')
       .select('urm.role_id', 'roleId')
+      .addSelect('role.name', 'roleName')
+      .addSelect('role.code', 'roleCode')
       .where('urm.user_id = :userId', { userId })
       .andWhere('urm.organization_id = :organizationId', { organizationId })
-      .andWhere('role.app_id = :appId', { appId })
+      .andWhere('(role.app_id = :appId OR roleApp.app_id = :appId)', { appId })
       .andWhere('role.status = :status', {
         status: Status.ACTIVE,
       })
-      .getRawMany<{ roleId: string }>();
+      .distinct(true)
+      .getRawMany<{ roleId: string; roleName?: string; roleCode?: string }>();
+  }
 
-    return rows.map((r) => r.roleId);
+  /** Fetch all active system action names */
+  private async getAllActiveActionNames(): Promise<string[]> {
+    const rows = await this.moduleAccessRepo.manager
+      .createQueryBuilder()
+      .select(['a.name as name'])
+      .from('actions', 'a')
+      .where('a.status = :status', { status: Status.ACTIVE })
+      .getRawMany<{ name: string }>();
+    return rows.map((r) => r.name).filter(Boolean);
   }
 
   /** Step 2 — OR-aggregate: moduleId → actionId → true if ANY role grants it */
@@ -242,7 +285,12 @@ export class PermissionResolverService {
 
     // Fetch which modules are enabled under this plan
     const enabledPlanModules = await this.planModuleRepo.find({
-      where: { plan_id: planId, module_id: In(moduleIds), enabled: true },
+      where: {
+        plan_id: planId,
+        module_id: In(moduleIds),
+        enabled: true,
+        status: Status.ACTIVE,
+      },
     });
     const enabledModuleIds = new Set(
       enabledPlanModules.map((pm) => pm.module_id),
@@ -250,7 +298,12 @@ export class PermissionResolverService {
 
     // Fetch allowed actions per module for this plan
     const planActions = await this.planModuleActionRepo.find({
-      where: { plan_id: planId, module_id: In(moduleIds), enabled: true },
+      where: {
+        plan_id: planId,
+        module_id: In(moduleIds),
+        enabled: true,
+        status: Status.ACTIVE,
+      },
     });
 
     // Build plan-allowed action map: moduleId → Set<actionId>
@@ -293,9 +346,14 @@ export class PermissionResolverService {
         // Plan has no action restrictions for this module → allow all role actions
         effectiveActions = new Set(roleActions);
       } else {
-        // Intersect role actions AND plan-allowed actions
+        // Intersect role actions AND plan-allowed actions (case-insensitive)
+        const planAllowedLower = new Set(
+          [...planAllowed].map((a) => a.toLowerCase()),
+        );
         effectiveActions = new Set(
-          [...roleActions].filter((a) => planAllowed.has(a)),
+          [...roleActions].filter((a) =>
+            planAllowedLower.has(a.toLowerCase()),
+          ),
         );
       }
 

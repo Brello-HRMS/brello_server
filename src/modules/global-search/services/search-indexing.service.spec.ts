@@ -83,7 +83,7 @@ describe('SearchIndexingService', () => {
       title: 'Engineering',
       subtitle: '',
       keywords: 'Engineering',
-      route: '/organisation/departments/d-1',
+      route: '/organisation/department/d-1',
       permissions: ['ORG_DEPARTMENTS'],
       is_active: true,
     });
@@ -108,7 +108,7 @@ describe('SearchIndexingService', () => {
       title: 'Staff Engineer',
       subtitle: 'L6',
       keywords: 'Staff Engineer',
-      route: '/organisation/designations/des-1',
+      route: '/organisation/designation/des-1',
       permissions: ['ORG_DESIGNATIONS'],
       is_active: true,
     });
@@ -161,7 +161,7 @@ describe('SearchIndexingService', () => {
       subtitle: 'ACTIVE',
       keywords: 'Apollo',
       route: '/project/clients/c-1/projects/p-1',
-      permissions: ['PROJECT_PROJECTS'],
+      permissions: ['PROJECT_PROJECTS', 'EMP_PROJECT'],
       is_active: true,
     });
     service.removeProject('p-1', 'ent-1');
@@ -184,7 +184,7 @@ describe('SearchIndexingService', () => {
         module_key: 'announcements',
         subtitle: 'HIGH',
         route: '/announcements/list',
-        permissions: ['ANNOUNCEMENT'],
+        permissions: ['ANNOUNCEMENT', 'EMP_ANNOUNCEMENT'],
       }),
     );
     service.removeAnnouncement('a-1', 'ent-1');
@@ -204,8 +204,8 @@ describe('SearchIndexingService', () => {
         entity_type: 'company_policy',
         module_key: 'company_policies',
         subtitle: 'WFH rules',
-        route: '/organisation/policies',
-        permissions: ['ORG_POLICIES'],
+        route: '/organisation/policy',
+        permissions: ['ORG_POLICIES', 'EMP_POLICY'],
       }),
     );
     service.removePolicy('pol-1', 'ent-1');
@@ -243,7 +243,7 @@ describe('SearchIndexingService', () => {
         module_key: 'holidays',
         subtitle: 'PUBLIC',
         route: '/attendance/holidays/cal-1',
-        permissions: ['LEAVE_HOLIDAYS'],
+        permissions: ['LEAVE_HOLIDAYS', 'EMP_HOLIDAY'],
       }),
     );
     service.removeHoliday('h-1', 'ent-1');
@@ -266,7 +266,7 @@ describe('SearchIndexingService', () => {
         module_key: 'reimbursements',
         subtitle: 'INR 4500',
         route: '/reimbursement/list',
-        permissions: ['REIMBURSEMENT'],
+        permissions: ['REIMBURSEMENT', 'EMP_REIMBURSEMENT'],
       }),
     );
 
@@ -321,5 +321,37 @@ describe('SearchIndexingService', () => {
       2,
       expect.stringContaining('Search deindex failed [role:r-err]'),
     );
+  });
+
+  it('falls back to email for employees with blank names and skips indexing when required fields are blank', () => {
+    const warnSpy = jest
+      .spyOn(
+        (service as unknown as { logger: { warn: (msg: string) => void } })
+          .logger,
+        'warn',
+      )
+      .mockImplementation(() => undefined);
+
+    service.indexEmployee(
+      { id: 'emp-blank', first_name: '  ', last_name: '', email: 'anon@brello.io' },
+      'ent-1',
+      'org-1',
+    );
+    expect(searchDocumentRepository.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'anon@brello.io' }),
+    );
+
+    searchDocumentRepository.upsert.mockClear();
+    service.indexDepartment({ id: 'd-blank', name: '   ' }, 'ent-1', 'org-1');
+    service.indexEmployee(
+      { id: 'emp-noent', first_name: 'A', last_name: 'B', email: 'a@b.io' },
+      '',
+      'org-1',
+    );
+    service.remove('', 'emp-noent', 'employee');
+
+    expect(searchDocumentRepository.upsert).not.toHaveBeenCalled();
+    expect(searchDocumentRepository.softDelete).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledTimes(2);
   });
 });

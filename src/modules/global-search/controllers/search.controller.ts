@@ -1,8 +1,11 @@
 import {
   Controller,
+  Delete,
   Get,
   Post,
   Body,
+  Param,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   UseGuards,
@@ -24,7 +27,10 @@ export class SearchController {
     @Query() query: SearchQueryDto,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.searchQueryService.search(query.q ?? '', user);
+    return this.searchQueryService.search(query.q ?? '', user, {
+      module: query.module,
+      limit: query.limit,
+    });
   }
 
   @Get('recent')
@@ -39,5 +45,20 @@ export class SearchController {
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
     return this.searchQueryService.saveRecentSearch(dto, user);
+  }
+
+  @Delete('recent')
+  @HttpCode(204)
+  async clearRecentSearches(@LoggedInUser() user: LoggedInUserInterface) {
+    return this.searchQueryService.clearRecentSearches(user);
+  }
+
+  @Delete('recent/:id')
+  @HttpCode(204)
+  async deleteRecentSearch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.searchQueryService.deleteRecentSearch(id, user);
   }
 }
