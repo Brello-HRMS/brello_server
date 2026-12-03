@@ -59,9 +59,18 @@ export class EmployeeAnnouncementService {
     };
   }
 
-  async markRead(announcementId: string, employeeId: string) {
+  async markRead(
+    announcementId: string,
+    employeeId: string,
+    organizationId?: string,
+  ) {
     const announcement = await this.announcementRepository.findById(announcementId);
-    if (!announcement) throw new NotFoundException('Announcement not found');
+    if (
+      !announcement ||
+      (organizationId && announcement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Announcement not found');
+    }
     if (announcement.ann_status !== AnnouncementStatus.PUBLISHED) {
       throw new NotFoundException('Announcement not found');
     }

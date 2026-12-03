@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   UseGuards,
@@ -38,7 +39,14 @@ export class EmployeeAnnouncementController {
 
   @Post(':id/read')
   @HttpCode(200)
-  async markRead(@CurrentUser() user: AuthPayload, @Param('id') id: string) {
-    return this.employeeAnnouncementService.markRead(id, user.userId);
+  async markRead(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.employeeAnnouncementService.markRead(
+      id,
+      user.userId,
+      user.organizationId,
+    );
   }
 }

@@ -54,7 +54,11 @@ export class AnnouncementService {
           'scheduled_at is required when publish_type is SCHEDULED',
         );
       }
-      if (new Date(dto.scheduled_at) <= new Date()) {
+      const scheduledAt = new Date(dto.scheduled_at);
+      if (isNaN(scheduledAt.getTime())) {
+        throw new BadRequestException('Invalid scheduled_at date');
+      }
+      if (scheduledAt <= new Date()) {
         throw new BadRequestException('scheduled_at must be a future date');
       }
     }
@@ -140,9 +144,11 @@ export class AnnouncementService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, organizationId?: string) {
     const a = await this.announcementRepository.findById(id);
-    if (!a) throw new NotFoundException('Announcement not found');
+    if (!a || (organizationId && a.organization_id !== organizationId)) {
+      throw new NotFoundException('Announcement not found');
+    }
 
     const readCounts = await this.announcementRepository.getReadCounts([id]);
     const readCount = readCounts[id] ?? 0;
@@ -171,9 +177,16 @@ export class AnnouncementService {
     };
   }
 
-  async update(id: string, userId: string, dto: UpdateAnnouncementDto) {
+  async update(
+    id: string,
+    userId: string,
+    dto: UpdateAnnouncementDto,
+    organizationId?: string,
+  ) {
     const a = await this.announcementRepository.findById(id);
-    if (!a) throw new NotFoundException('Announcement not found');
+    if (!a || (organizationId && a.organization_id !== organizationId)) {
+      throw new NotFoundException('Announcement not found');
+    }
 
     this.auditContext.setPreValue(a as unknown as Record<string, unknown>);
 
@@ -187,7 +200,11 @@ export class AnnouncementService {
       dto.publish_type === AnnouncementPublishType.SCHEDULED &&
       dto.scheduled_at
     ) {
-      if (new Date(dto.scheduled_at) <= new Date()) {
+      const scheduledAt = new Date(dto.scheduled_at);
+      if (isNaN(scheduledAt.getTime())) {
+        throw new BadRequestException('Invalid scheduled_at date');
+      }
+      if (scheduledAt <= new Date()) {
         throw new BadRequestException('scheduled_at must be a future date');
       }
     }
@@ -214,9 +231,11 @@ export class AnnouncementService {
     return { id: updated.id, status: updated.ann_status };
   }
 
-  async publish(id: string, userId: string) {
+  async publish(id: string, userId: string, organizationId?: string) {
     const a = await this.announcementRepository.findById(id);
-    if (!a) throw new NotFoundException('Announcement not found');
+    if (!a || (organizationId && a.organization_id !== organizationId)) {
+      throw new NotFoundException('Announcement not found');
+    }
 
     if (a.ann_status === AnnouncementStatus.ARCHIVED) {
       throw new ForbiddenException(
@@ -262,9 +281,14 @@ export class AnnouncementService {
     return due.length;
   }
 
-  async getReaders(id: string) {
+  async getReaders(id: string, organizationId?: string) {
     const announcement = await this.announcementRepository.findById(id);
-    if (!announcement) throw new NotFoundException('Announcement not found');
+    if (
+      !announcement ||
+      (organizationId && announcement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Announcement not found');
+    }
 
     const reads = await this.announcementRepository.getReaders(id);
     const employeeIds = [...new Set(reads.map((r) => r.employee_id))];
@@ -342,9 +366,11 @@ export class AnnouncementService {
     await this.announcementNotificationService.notifyPublished(a, recipients);
   }
 
-  async archive(id: string, userId: string) {
+  async archive(id: string, userId: string, organizationId?: string) {
     const a = await this.announcementRepository.findById(id);
-    if (!a) throw new NotFoundException('Announcement not found');
+    if (!a || (organizationId && a.organization_id !== organizationId)) {
+      throw new NotFoundException('Announcement not found');
+    }
 
     if (a.ann_status !== AnnouncementStatus.PUBLISHED) {
       throw new ForbiddenException(
@@ -362,9 +388,11 @@ export class AnnouncementService {
     return { id: a.id, status: AnnouncementStatus.ARCHIVED };
   }
 
-  async remove(id: string, userId: string) {
+  async remove(id: string, userId: string, organizationId?: string) {
     const a = await this.announcementRepository.findById(id);
-    if (!a) throw new NotFoundException('Announcement not found');
+    if (!a || (organizationId && a.organization_id !== organizationId)) {
+      throw new NotFoundException('Announcement not found');
+    }
 
     if (a.ann_status !== AnnouncementStatus.DRAFT) {
       throw new ForbiddenException('Only draft announcements can be deleted');

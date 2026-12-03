@@ -460,12 +460,29 @@ export class LeaveBalanceService {
     if (!balance) {
       throw new NotFoundException(`BALANCE_NOT_FOUND: ${id}`);
     }
+    if (balance.is_unlimited) {
+      throw new UnprocessableEntityException(
+        'UNLIMITED_TYPE_NOT_ADJUSTABLE: cannot update allocation for unlimited leave',
+      );
+    }
+    const newAllocated = Number(dto.allocated_days);
+    if (!Number.isFinite(newAllocated) || newAllocated < 0) {
+      throw new BadRequestException('allocated_days must be a non-negative finite number');
+    }
+    const projectedAvailable = this.computeAvailable({
+      ...balance,
+      allocated_days: this.toDecimalStr(newAllocated),
+    });
+    if (projectedAvailable !== null && projectedAvailable < 0) {
+      throw new UnprocessableEntityException(
+        `INSUFFICIENT_BALANCE: updating allocation to ${newAllocated} would make available_days=${projectedAvailable}`,
+      );
+    }
     this.auditContext.setPreValue(
       balance as unknown as Record<string, unknown>,
     );
 
     const oldAllocated = Number(balance.allocated_days || 0);
-    const newAllocated = dto.allocated_days;
 
     await this.balanceRepo.update(id, {
       allocated_days: this.toDecimalStr(newAllocated),
@@ -591,8 +608,8 @@ export class LeaveBalanceService {
         'INACTIVE_BALANCE: cannot mutate this balance',
       );
     }
-    if (dto.days % 0.5 !== 0) {
-      throw new BadRequestException('days must be in 0.5 increments');
+    if (!Number.isFinite(dto.days) || dto.days <= 0 || dto.days % 0.5 !== 0) {
+      throw new BadRequestException('days must be a positive number in 0.5 increments');
     }
 
     const result = await this.dataSource.transaction(async (manager) => {

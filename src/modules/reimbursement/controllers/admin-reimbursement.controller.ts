@@ -6,6 +6,7 @@ import {
   Patch,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   UseGuards,
@@ -49,17 +50,29 @@ export class AdminReimbursementController {
   @HttpCode(200)
   async updateStatus(
     @CurrentUser() user: AuthPayload,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateStatusDto,
   ) {
-    return this.adminReimbursementService.updateStatus(id, dto, user.userId);
+    return this.adminReimbursementService.updateStatus(
+      id,
+      dto,
+      user.userId,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.REIMBURSEMENT, AuditAction.PAY, 'reimbursement')
   @Patch(':id/mark-paid')
   @RequirePermission('REIMBURSEMENT', 'update')
   @HttpCode(200)
-  async markPaid(@CurrentUser() user: AuthPayload, @Param('id') id: string) {
-    return this.adminReimbursementService.markPaid(id, user.userId);
+  async markPaid(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.adminReimbursementService.markPaid(
+      id,
+      user.userId,
+      user.organizationId,
+    );
   }
 }

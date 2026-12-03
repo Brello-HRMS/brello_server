@@ -200,4 +200,47 @@ describe('AuthService', () => {
     expect(employeeService.activateEmployee).toHaveBeenCalledWith('u-inv', 'u-inv');
     expect(auth.access_token).toBe('acc-tok');
   });
+
+  it('blocks login when employee_status is INACTIVE and invalidates session on refreshToken for deactivated users', async () => {
+    userService.findByEmail.mockResolvedValueOnce({
+      id: 'u-term',
+      email: 'term@acme.com',
+      status: Status.ACTIVE,
+      user_profile_id: 'prof-term',
+      password_hash: 'hash',
+    });
+    employeeService.findProfileByUserId.mockResolvedValueOnce({
+      employee_status: EmployeeStatus.INACTIVE,
+    });
+
+    await expect(
+      service.loginWithPassword({ email: 'term@acme.com', password: 'secret' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    sessionRepo.findById = jest.fn().mockResolvedValue({
+      id: 'sess-1',
+      logout_time: null,
+      expires_at: new Date(Date.now() + 60_000),
+      refresh_token_hash: 'h',
+    });
+    sessionRepo.logout = jest.fn().mockResolvedValue(undefined);
+    jest.spyOn(utils, 'verifyHash').mockResolvedValueOnce(true);
+    userService.findOne = jest.fn().mockResolvedValueOnce({
+      id: 'u-term',
+      status: Status.INACTIVE,
+    });
+
+    await expect(
+      service.refreshToken({
+        userId: 'u-term',
+        sessionId: 'sess-1',
+        organizationId: 'org-1',
+        enterpriseId: 'ent-1',
+        appId: 'app-1',
+        isPlatformAdmin: false,
+        refreshToken: 'raw-tok',
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(sessionRepo.logout).toHaveBeenCalledWith('sess-1');
+  });
 });

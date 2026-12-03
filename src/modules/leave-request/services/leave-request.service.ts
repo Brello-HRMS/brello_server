@@ -8,8 +8,16 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { PayrollRun } from '../../payroll/entities/payroll-run.entity';
+import { PayrollRunStatus } from '../../payroll/enums/payroll.enum';
 import { Status } from '../../../common/enums';
 import { LeaveType } from '../../leave-config/entities/leave-type.entity';
 import { LeaveConfig } from '../../leave-config/entities/leave-config.entity';
@@ -644,6 +652,11 @@ export class LeaveRequestService {
           `INVALID_STATE: only PENDING can be approved (current: ${request.request_status})`,
         );
       }
+      await this.assertPayrollUnlockedForRange(
+        user.organizationId,
+        String(request.from_date).slice(0, 10),
+        String(request.to_date).slice(0, 10),
+      );
 
       const isLwp = request.leave_type?.code === LWP_CODE;
       const balance = await this.balanceService.ensureBalanceForRequest(
@@ -919,6 +932,13 @@ export class LeaveRequestService {
 
     const wasApproved =
       request.request_status === LeaveRequestStatus.APPROVED;
+    if (wasApproved) {
+      await this.assertPayrollUnlockedForRange(
+        user.organizationId,
+        String(request.from_date).slice(0, 10),
+        String(request.to_date).slice(0, 10),
+      );
+    }
 
     const result = await this.dataSource.transaction(async (manager) => {
       const locked = await this.requestRepo.lockById(request.id, manager);
@@ -1197,7 +1217,12 @@ export class LeaveRequestService {
     toDate: string,
     isHalfDay?: boolean,
   ): Promise<ValidationContext> {
-    if (new Date(fromDate) > new Date(toDate)) {
+    const parsedFrom = new Date(fromDate);
+    const parsedTo = new Date(toDate);
+    if (isNaN(parsedFrom.getTime()) || isNaN(parsedTo.getTime())) {
+      throw new BadRequestException('Invalid from_date or to_date');
+    }
+    if (parsedFrom > parsedTo) {
       throw new BadRequestException('from_date must be on or before to_date');
     }
 
@@ -1290,12 +1315,45 @@ export class LeaveRequestService {
     }
   }
 
+  private async assertPayrollUnlockedForRange(
+    organizationId: string,
+    fromDate: string,
+    toDate: string,
+  ): Promise<void> {
+    const repo = this.dataSource?.getRepository?.(PayrollRun);
+    if (!repo || typeof repo.findOne !== 'function') return;
+
+    const lockedRun = await repo.findOne({
+      where: {
+        organization_id: organizationId,
+        run_status: PayrollRunStatus.LOCKED,
+        pay_period_from: LessThanOrEqual(toDate as unknown as Date),
+        pay_period_to: MoreThanOrEqual(fromDate as unknown as Date),
+      },
+    });
+    if (lockedRun) {
+      throw new ConflictException(
+        `Leave for ${fromDate} to ${toDate} cannot be modified because payroll for this period is locked.`,
+      );
+    }
+  }
+
   private async validateForSubmit(
     user: LoggedInUser,
     dto: CreateLeaveRequestDto,
     ctx: ValidationContext,
     excludeRequestId: string | undefined,
   ): Promise<void> {
+    if (ctx.totalDays <= 0) {
+      throw new UnprocessableEntityException(
+        'ZERO_BILLABLE_DAYS: selected date range has no working days',
+      );
+    }
+    await this.assertPayrollUnlockedForRange(
+      user.organizationId,
+      dto.from_date,
+      dto.to_date,
+    );
     const isLwp = ctx.leaveType.code === LWP_CODE;
 
     const overlaps = await this.requestRepo.findOverlapping(

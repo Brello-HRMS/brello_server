@@ -146,4 +146,42 @@ describe('LeaveBalanceService', () => {
     });
     expect(ledgerRepo.append).toHaveBeenCalled();
   });
+
+  it('rejects non-positive adjustment days and negative/unlimited updates in updateBalance', async () => {
+    balanceRepo.findById.mockResolvedValueOnce({
+      id: 'b-1',
+      is_unlimited: false,
+      status: Status.ACTIVE,
+    });
+    await expect(
+      service.adjustBalance(user, 'b-1', {
+        direction: LedgerDirection.CREDIT,
+        days: -1,
+        reason: 'Invalid',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    balanceRepo.findById.mockResolvedValueOnce({
+      id: 'b-unlim',
+      is_unlimited: true,
+    });
+    await expect(
+      service.updateBalance(user, 'b-unlim', { allocated_days: 5, reason: 'Bad' }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // Employee already used 6 days; reducing allocated_days to 3 pushes available negative
+    balanceRepo.findById.mockResolvedValueOnce({
+      id: 'b-used',
+      is_unlimited: false,
+      allocated_days: '10.00',
+      accrued_days: '10.00',
+      carry_forward: '0.00',
+      adjustment: '0.00',
+      used_days: '6.00',
+      pending_days: '0.00',
+    });
+    await expect(
+      service.updateBalance(user, 'b-used', { allocated_days: 3, reason: 'Cut' }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
 });

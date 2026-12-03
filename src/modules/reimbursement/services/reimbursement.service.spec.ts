@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ReimbursementService } from './reimbursement.service';
 import { AdminReimbursementService } from './admin-reimbursement.service';
@@ -84,6 +85,48 @@ describe('Reimbursement & AdminReimbursement Services', () => {
       expect(created.id).toBe('reimb-1');
       expect(searchIndexing.indexReimbursement).toHaveBeenCalled();
     });
+
+    it('rejects invalid dates, non-positive amounts, cross-org edits/deletes, and paid claim mutations', async () => {
+      await expect(
+        service.create('u-1', 'ent-1', 'org-1', {
+          title: 'Cab',
+          amount: 0,
+          expense_date: '2025-01-10',
+          document_ids: ['doc-1'],
+        } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await expect(
+        service.create('u-1', 'ent-1', 'org-1', {
+          title: 'Cab',
+          amount: 100,
+          expense_date: 'not-a-date',
+          document_ids: ['doc-1'],
+        } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      repo.findById = jest.fn().mockResolvedValueOnce({
+        id: 'r-other',
+        employee_id: 'u-1',
+        organization_id: 'org-other',
+        reimb_status: ReimbursementStatus.PENDING,
+        is_paid: false,
+      });
+      await expect(
+        service.update('u-1', 'r-other', { title: 'X', version: 1 } as any, 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      repo.findById.mockResolvedValueOnce({
+        id: 'r-paid',
+        employee_id: 'u-1',
+        organization_id: 'org-1',
+        reimb_status: ReimbursementStatus.PENDING,
+        is_paid: true,
+      });
+      await expect(service.remove('u-1', 'r-paid', 'org-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
   });
 
   describe('AdminReimbursementService', () => {
@@ -101,26 +144,55 @@ describe('Reimbursement & AdminReimbursement Services', () => {
 
       repo.findById.mockResolvedValueOnce({
         id: 'r-1',
+        organization_id: 'org-1',
         reimb_status: ReimbursementStatus.APPROVED,
       });
       await expect(
-        admin.updateStatus('r-1', { status: ReimbursementStatus.APPROVED }, 'admin-1'),
+        admin.updateStatus('r-1', { status: ReimbursementStatus.APPROVED }, 'admin-1', 'org-1'),
       ).rejects.toBeInstanceOf(ConflictException);
 
       repo.findById.mockResolvedValueOnce({
         id: 'r-1',
+        organization_id: 'org-1',
         reimb_status: ReimbursementStatus.PENDING,
       });
       await expect(
-        admin.updateStatus('r-1', { status: ReimbursementStatus.REJECTED }, 'admin-1'),
+        admin.updateStatus(
+          'r-1',
+          { status: ReimbursementStatus.REJECTED, rejection_reason: '   ' },
+          'admin-1',
+          'org-1',
+        ),
       ).rejects.toBeInstanceOf(BadRequestException);
 
       repo.findById.mockResolvedValueOnce({
         id: 'r-1',
+        organization_id: 'org-1',
         reimb_status: ReimbursementStatus.PENDING,
         is_paid: false,
       });
-      await expect(admin.markPaid('r-1', 'admin-1')).rejects.toBeInstanceOf(ConflictException);
+      await expect(admin.markPaid('r-1', 'admin-1', 'org-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+
+      // Cross-org IDOR blocked on both updateStatus and markPaid
+      repo.findById.mockResolvedValueOnce({
+        id: 'r-cross',
+        organization_id: 'org-other',
+        reimb_status: ReimbursementStatus.PENDING,
+      });
+      await expect(
+        admin.updateStatus('r-cross', { status: ReimbursementStatus.APPROVED }, 'admin-1', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      repo.findById.mockResolvedValueOnce({
+        id: 'r-cross',
+        organization_id: 'org-other',
+        reimb_status: ReimbursementStatus.APPROVED,
+      });
+      await expect(admin.markPaid('r-cross', 'admin-1', 'org-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });

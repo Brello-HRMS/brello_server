@@ -8,6 +8,7 @@ import {
   Body,
   Param,
   HttpCode,
+  ParseUUIDPipe,
   UseGuards,
   Query,
 } from '@nestjs/common';
@@ -107,16 +108,24 @@ export class PayrollController {
   @AuditLog(AuditLogModule.PAYROLL, AuditAction.UPDATE, 'payroll_component')
   @Put('component-master/:id')
   updateComponent(
-    @Param('id') id: string,
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePayrollComponentDto,
   ) {
-    return this.componentMasterService.updateComponent(id, dto);
+    return this.componentMasterService.updateComponent(
+      id,
+      dto,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.PAYROLL, AuditAction.DELETE, 'payroll_component')
   @Delete('component-master/:id')
-  deleteComponent(@Param('id') id: string) {
-    return this.componentMasterService.deleteComponent(id);
+  deleteComponent(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.componentMasterService.deleteComponent(id, user.organizationId);
   }
 
   // ─── PF Configuration ────────────────────────────────────────────────────────
@@ -168,15 +177,18 @@ export class PayrollController {
   }
 
   @Get('salary-templates/:id')
-  getTemplate(@Param('id') id: string) {
-    return this.salaryTemplateEngine.getTemplateById(id);
+  getTemplate(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.salaryTemplateEngine.getTemplateById(id, user.organizationId);
   }
 
   @AuditLog(AuditLogModule.SALARY, AuditAction.UPDATE, 'salary_template')
   @Put('salary-templates/:id')
   updateTemplate(
     @CurrentUser() user: AuthPayload,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateSalaryTemplateDto,
   ) {
     return this.salaryTemplateEngine.updateTemplate(
@@ -190,8 +202,11 @@ export class PayrollController {
   @AuditLog(AuditLogModule.SALARY, AuditAction.DELETE, 'salary_template')
   @Delete('salary-templates/:id')
   @HttpCode(204)
-  deleteTemplate(@Param('id') id: string) {
-    return this.salaryTemplateEngine.deleteTemplate(id);
+  deleteTemplate(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.salaryTemplateEngine.deleteTemplate(id, user.organizationId);
   }
 
   // ─── Dry Run ─────────────────────────────────────────────────────────────────
@@ -243,15 +258,21 @@ export class PayrollController {
   }
 
   @Get('employees/:userId/salary')
-  getEmployeeSalaryStructure(@Param('userId') userId: string) {
-    return this.employeeSalaryEngine.getEmployeeSalaryStructure(userId);
+  getEmployeeSalaryStructure(
+    @CurrentUser() user: AuthPayload,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.employeeSalaryEngine.getEmployeeSalaryStructure(
+      userId,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.SALARY, AuditAction.UPDATE, 'employee_salary', { entityIdParam: 'userId' })
   @Put('employees/:userId/salary')
   updateEmployeeSalaryStructure(
     @CurrentUser() user: AuthPayload,
-    @Param('userId') userId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
     @Body() dto: UpdateEmployeeSalaryDto,
   ) {
     return this.employeeSalaryEngine.updateEmployeeSalaryStructure(
@@ -263,8 +284,14 @@ export class PayrollController {
   }
 
   @Get('employees/:userId/salary/history')
-  getEmployeeSalaryHistory(@Param('userId') userId: string) {
-    return this.employeeSalaryEngine.getEmployeeSalaryHistory(userId);
+  getEmployeeSalaryHistory(
+    @CurrentUser() user: AuthPayload,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.employeeSalaryEngine.getEmployeeSalaryHistory(
+      userId,
+      user.organizationId,
+    );
   }
 
   // ─── Change Propagation ──────────────────────────────────────────────────────

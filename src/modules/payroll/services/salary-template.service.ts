@@ -86,13 +86,23 @@ export class SalaryTemplateEngine {
     return this.templateRepository.save(template);
   }
 
-  async getTemplateById(id: string): Promise<SalaryTemplate> {
+  async getTemplateById(
+    id: string,
+    organizationId?: string,
+  ): Promise<SalaryTemplate> {
     const template = await this.templateRepository.findOne({
       where: { id },
       relations: ['components', 'components.component', 'components.component.base_component'],
     });
 
-    if (!template) throw new NotFoundException('Salary template not found.');
+    if (
+      !template ||
+      (organizationId &&
+        template.organization_id &&
+        template.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Salary template not found.');
+    }
     return template;
   }
 
@@ -116,7 +126,12 @@ export class SalaryTemplateEngine {
       where: { id },
       relations: ['components'],
     });
-    if (!template) throw new NotFoundException('Salary template not found.');
+    if (
+      !template ||
+      (template.organization_id && template.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Salary template not found.');
+    }
 
     this.auditContext.setPreValue(template as unknown as Record<string, unknown>);
 
@@ -166,9 +181,16 @@ export class SalaryTemplateEngine {
     return this.templateRepository.save(template);
   }
 
-  async deleteTemplate(id: string): Promise<void> {
+  async deleteTemplate(id: string, organizationId?: string): Promise<void> {
     const template = await this.templateRepository.findOne({ where: { id } });
-    if (!template) throw new NotFoundException('Salary template not found.');
+    if (
+      !template ||
+      (organizationId &&
+        template.organization_id &&
+        template.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Salary template not found.');
+    }
     this.auditContext.setPreValue(template as unknown as Record<string, unknown>);
     await this.templateRepository.remove(template);
   }

@@ -517,5 +517,42 @@ describe('AnnouncementService', () => {
       expect(announcementRepository.softDelete).toHaveBeenCalledWith(draft, 'u-1');
       expect(res).toEqual({ success: true });
     });
+
+    it('rejects cross-tenant read/update/publish/archive/remove and invalid scheduled_at', async () => {
+      announcementRepository.findById.mockResolvedValue({
+        id: 'ann-other',
+        organization_id: 'org-other',
+        ann_status: AnnouncementStatus.DRAFT,
+      });
+
+      await expect(service.findOne('ann-other', 'org-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(service.getReaders('ann-other', 'org-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(
+        service.update('ann-other', 'u-1', { title: 'Hijack' }, 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.publish('ann-other', 'u-1', 'org-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(service.archive('ann-other', 'u-1', 'org-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(service.remove('ann-other', 'u-1', 'org-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+
+      await expect(
+        service.create('ent-1', 'org-1', 'u-1', {
+          title: 'Bad Date',
+          description_html: '<p>x</p>',
+          publish_type: AnnouncementPublishType.SCHEDULED,
+          scheduled_at: 'not-a-date',
+          audience: { type: AnnouncementTargetType.ALL },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
   });
 });

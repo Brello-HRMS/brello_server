@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   UseGuards,
@@ -65,14 +66,20 @@ export class AnnouncementController {
 
   @RequirePermission('ANNOUNCEMENT', 'view')
   @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.announcementService.findOne(id);
+  async findOne(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementService.findOne(id, user.organizationId);
   }
 
   @RequirePermission('ANNOUNCEMENT', 'view')
   @Get(':id/readers')
-  async getReaders(@Param('id') id: string) {
-    return this.announcementService.getReaders(id);
+  async getReaders(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementService.getReaders(id, user.organizationId);
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.UPDATE, 'announcement')
@@ -80,33 +87,42 @@ export class AnnouncementController {
   @Put(':id')
   async update(
     @CurrentUser() user: AuthPayload,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAnnouncementDto,
   ) {
-    return this.announcementService.update(id, user.userId, dto);
+    return this.announcementService.update(id, user.userId, dto, user.organizationId);
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.DELETE, 'announcement')
   @RequirePermission('ANNOUNCEMENT', 'delete')
   @Delete(':id')
   @HttpCode(200)
-  async remove(@CurrentUser() user: AuthPayload, @Param('id') id: string) {
-    return this.announcementService.remove(id, user.userId);
+  async remove(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementService.remove(id, user.userId, user.organizationId);
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.PUBLISH, 'announcement')
   @RequirePermission('ANNOUNCEMENT', 'publish')
   @Post(':id/publish')
   @HttpCode(200)
-  async publish(@CurrentUser() user: AuthPayload, @Param('id') id: string) {
-    return this.announcementService.publish(id, user.userId);
+  async publish(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementService.publish(id, user.userId, user.organizationId);
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.ARCHIVE, 'announcement')
   @RequirePermission('ANNOUNCEMENT', 'archive')
   @Post(':id/archive')
   @HttpCode(200)
-  async archive(@CurrentUser() user: AuthPayload, @Param('id') id: string) {
-    return this.announcementService.archive(id, user.userId);
+  async archive(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementService.archive(id, user.userId, user.organizationId);
   }
 }

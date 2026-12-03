@@ -55,10 +55,16 @@ export class ComponentMasterService {
   async updateComponent(
     id: string,
     dto: UpdatePayrollComponentDto,
+    organizationId?: string,
   ): Promise<PayrollComponent> {
     const component = await this.componentRepository.findOne({ where: { id } });
 
-    if (!component) {
+    if (
+      !component ||
+      (organizationId &&
+        component.organization_id &&
+        component.organization_id !== organizationId)
+    ) {
       throw new NotFoundException(`Component with ID ${id} not found.`);
     }
 
@@ -76,10 +82,15 @@ export class ComponentMasterService {
     return this.componentRepository.save(updated);
   }
 
-  async deleteComponent(id: string): Promise<void> {
+  async deleteComponent(id: string, organizationId?: string): Promise<void> {
     const component = await this.componentRepository.findOne({ where: { id } });
 
-    if (!component) {
+    if (
+      !component ||
+      (organizationId &&
+        component.organization_id &&
+        component.organization_id !== organizationId)
+    ) {
       throw new NotFoundException(`Component with ID ${id} not found.`);
     }
 

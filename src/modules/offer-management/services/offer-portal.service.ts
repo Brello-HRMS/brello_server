@@ -240,13 +240,22 @@ export class OfferPortalService {
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   private async resolveToken(token: string): Promise<{ version: OfferVersion; offer: Offer }> {
-    const version = await this.versionRepo.findByToken(token);
+    const cleanToken = token?.trim();
+    if (!cleanToken) {
+      throw new ForbiddenException('Invalid or expired offer link');
+    }
+
+    const version = await this.versionRepo.findByToken(cleanToken);
     if (!version || !version.is_active) {
       throw new ForbiddenException('Invalid or expired offer link');
     }
 
     const offer = await this.offerRepo.findOneByOrg(version.offer_id, version.organization_id);
     if (!offer) throw new NotFoundException('Offer not found');
+
+    if (offer.offer_status === OfferStatus.WITHDRAWN) {
+      throw new ForbiddenException('This offer has been withdrawn');
+    }
 
     // If the offer is already accepted, we keep the link open indefinitely so they can access their documents.
     if (offer.offer_status !== OfferStatus.ACCEPTED && version.token_expires_at && version.token_expires_at < new Date()) {
@@ -271,6 +280,17 @@ export class OfferPortalService {
 
   private async markViewed(version: OfferVersion, offer: Offer): Promise<void> {
     if (version.viewed_at) return; // already recorded
+    if (
+      [
+        OfferStatus.ACCEPTED,
+        OfferStatus.REJECTED,
+        OfferStatus.WITHDRAWN,
+        OfferStatus.EXPIRED,
+        OfferStatus.SYNCED,
+      ].includes(offer.offer_status)
+    ) {
+      return;
+    }
 
     await this.versionRepo.update(version.id, { viewed_at: new Date() });
 
@@ -311,7 +331,10 @@ export class OfferPortalService {
       throw new BadRequestException('Documents can only be uploaded after the offer is accepted.');
     }
 
-    const candidate = await this.candidateRepo.findById(offer.candidate_id);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      offer.organization_id,
+    );
     if (!candidate) throw new NotFoundException('Candidate not found');
 
     const systemUser: LoggedInUser = {

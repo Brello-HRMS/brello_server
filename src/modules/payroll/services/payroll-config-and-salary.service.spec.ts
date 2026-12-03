@@ -459,5 +459,64 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
       expect(mine).toHaveLength(1);
       expect(mine[0].net).toBe(48500);
     });
+
+    it('blocks cross-tenant access in ComponentMasterService, SalaryTemplateEngine, and EmployeeSalaryEngine', async () => {
+      const compRepo: any = {
+        findOne: jest.fn().mockResolvedValue({
+          id: 'comp-other',
+          organization_id: 'org-other',
+          is_default: false,
+        }),
+        remove: jest.fn(),
+      };
+      const compService = new ComponentMasterService(compRepo, {} as any, {
+        setPreValue: jest.fn(),
+      } as any);
+      await expect(
+        compService.updateComponent('comp-other', { name: 'Hijack' } as any, 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        compService.deleteComponent('comp-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const tplEngine = new SalaryTemplateEngine(
+        {
+          findOne: jest.fn().mockResolvedValue({
+            id: 'tpl-other',
+            organization_id: 'org-other',
+          }),
+        } as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+      );
+      await expect(
+        tplEngine.getTemplateById('tpl-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        tplEngine.deleteTemplate('tpl-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const salaryRepo: any = {
+        findUserWithProfile: jest.fn().mockResolvedValue({
+          id: 'u-other',
+          organization_id: 'org-other',
+        }),
+        findActiveSalary: jest.fn(),
+        findSalaryHistory: jest.fn(),
+      };
+      const salaryEngine = new EmployeeSalaryEngine(
+        salaryRepo,
+        tplEngine,
+        { setPreValue: jest.fn() } as any,
+      );
+      await expect(
+        salaryEngine.getEmployeeSalaryStructure('u-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        salaryEngine.getEmployeeSalaryHistory('u-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

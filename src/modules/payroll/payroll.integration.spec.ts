@@ -267,7 +267,12 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
             ]),
             findUserWithProfile: jest.fn(async (id: string) =>
               id === EMP_ID
-                ? { id: EMP_ID, fullName: 'Asha Rao', user_profile: { employee_id: 'EMP-001' } }
+                ? {
+                    id: EMP_ID,
+                    organization_id: ORG_ID,
+                    fullName: 'Asha Rao',
+                    user_profile: { employee_id: 'EMP-001' },
+                  }
                 : null,
             ),
             findComponentsByOrgForPropagation: jest.fn(async (_ent: string, _org: string, name: string) =>

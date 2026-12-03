@@ -68,7 +68,15 @@ export class ReimbursementService {
       throw new BadRequestException('At least one attachment is required.');
     }
 
+    const amount = Number(dto.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Amount must be greater than zero.');
+    }
+
     const expenseDate = new Date(dto.expense_date);
+    if (isNaN(expenseDate.getTime())) {
+      throw new BadRequestException('Invalid expense date.');
+    }
     if (expenseDate > new Date()) {
       throw new BadRequestException('Expense date cannot be in the future.');
     }
@@ -167,12 +175,18 @@ export class ReimbursementService {
     userId: string,
     id: string,
     dto: UpdateReimbursementDto,
+    organizationId?: string,
   ) {
     const reimbursement = await this.reimbursementRepository.findById(id);
 
-    if (!reimbursement) throw new NotFoundException('Reimbursement not found.');
+    if (
+      !reimbursement ||
+      (organizationId && reimbursement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Reimbursement not found.');
+    }
     if (reimbursement.employee_id !== userId) throw new ForbiddenException('Access denied.');
-    if (reimbursement.reimb_status !== ReimbursementStatus.PENDING) {
+    if (reimbursement.reimb_status !== ReimbursementStatus.PENDING || reimbursement.is_paid) {
       throw new ConflictException('Only pending reimbursements can be edited.');
     }
     if (reimbursement.version !== dto.version) {
@@ -181,14 +195,24 @@ export class ReimbursementService {
     this.auditContext.setPreValue(reimbursement as unknown as Record<string, unknown>);
 
     const changes: any = {};
-    if (dto.title) changes.title = dto.title;
+    if (dto.title !== undefined) {
+      if (!dto.title.trim()) throw new BadRequestException('Title cannot be empty.');
+      changes.title = dto.title.trim();
+    }
     if (dto.expense_description !== undefined) changes.expense_description = dto.expense_description;
     if (dto.expense_date) {
       const expDate = new Date(dto.expense_date);
+      if (isNaN(expDate.getTime())) throw new BadRequestException('Invalid expense date.');
       if (expDate > new Date()) throw new BadRequestException('Expense date cannot be in the future.');
       changes.expense_date = expDate;
     }
-    if (dto.amount) changes.amount = dto.amount;
+    if (dto.amount !== undefined) {
+      const parsedAmount = Number(dto.amount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        throw new BadRequestException('Amount must be greater than zero.');
+      }
+      changes.amount = parsedAmount;
+    }
 
     await this.assertDocumentsOwnedByEmployee(
       dto.add_document_ids ?? [],
@@ -211,12 +235,17 @@ export class ReimbursementService {
     return updated;
   }
 
-  async remove(userId: string, id: string) {
+  async remove(userId: string, id: string, organizationId?: string) {
     const reimbursement = await this.reimbursementRepository.findById(id);
 
-    if (!reimbursement) throw new NotFoundException('Reimbursement not found.');
+    if (
+      !reimbursement ||
+      (organizationId && reimbursement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Reimbursement not found.');
+    }
     if (reimbursement.employee_id !== userId) throw new ForbiddenException('Access denied.');
-    if (reimbursement.reimb_status !== ReimbursementStatus.PENDING) {
+    if (reimbursement.reimb_status !== ReimbursementStatus.PENDING || reimbursement.is_paid) {
       throw new ConflictException('Only pending reimbursements can be deleted.');
     }
 

@@ -123,8 +123,11 @@ export class EmployeeSalaryRepository {
     return saved;
   }
 
-  async findUserWithProfile(userId: string): Promise<User | null> {
-    return this.userRepo
+  async findUserWithProfile(
+    userId: string,
+    organizationId?: string,
+  ): Promise<User | null> {
+    const qb = this.userRepo
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
       .leftJoinAndMapOne(
@@ -133,8 +136,11 @@ export class EmployeeSalaryRepository {
         'dept',
         'dept.id = user.department_id',
       )
-      .where('user.id = :userId', { userId })
-      .getOne();
+      .where('user.id = :userId', { userId });
+    if (organizationId) {
+      qb.andWhere('user.organization_id = :organizationId', { organizationId });
+    }
+    return qb.getOne();
   }
 
   async queryEmployeesList(

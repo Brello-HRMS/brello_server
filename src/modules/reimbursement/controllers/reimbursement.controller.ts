@@ -9,6 +9,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   UseGuards,
@@ -69,17 +70,25 @@ export class ReimbursementController {
   @RequirePermission('REIMBURSEMENT', 'update')
   async update(
     @CurrentUser() user: AuthPayload,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateReimbursementDto,
   ) {
-    return this.reimbursementService.update(user.userId, id, dto);
+    return this.reimbursementService.update(
+      user.userId,
+      id,
+      dto,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.REIMBURSEMENT, AuditAction.DELETE, 'reimbursement')
   @Delete(':id')
   @RequirePermission('REIMBURSEMENT', 'delete')
   @HttpCode(200)
-  async remove(@CurrentUser() user: AuthPayload, @Param('id') id: string) {
-    return this.reimbursementService.remove(user.userId, id);
+  async remove(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.reimbursementService.remove(user.userId, id, user.organizationId);
   }
 }

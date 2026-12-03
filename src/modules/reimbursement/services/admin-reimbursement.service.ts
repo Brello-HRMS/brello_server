@@ -70,22 +70,40 @@ export class AdminReimbursementService {
     };
   }
 
-  async updateStatus(id: string, dto: UpdateStatusDto, adminId: string) {
+  async updateStatus(
+    id: string,
+    dto: UpdateStatusDto,
+    adminId: string,
+    organizationId?: string,
+  ) {
     const reimbursement = await this.reimbursementRepository.findById(id);
-    if (!reimbursement) throw new NotFoundException('Reimbursement not found.');
+    if (
+      !reimbursement ||
+      (organizationId && reimbursement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Reimbursement not found.');
+    }
 
     if (reimbursement.reimb_status !== ReimbursementStatus.PENDING) {
       throw new ConflictException('Only pending reimbursements can be approved or rejected.');
     }
 
-    if (dto.status === ReimbursementStatus.REJECTED && !dto.rejection_reason) {
+    if (
+      dto.status !== ReimbursementStatus.APPROVED &&
+      dto.status !== ReimbursementStatus.REJECTED
+    ) {
+      throw new BadRequestException('Status must be APPROVED or REJECTED.');
+    }
+
+    const trimmedReason = dto.rejection_reason?.trim();
+    if (dto.status === ReimbursementStatus.REJECTED && !trimmedReason) {
       throw new BadRequestException('Rejection reason is required when rejecting.');
     }
 
     const updated = await this.reimbursementRepository.updateStatus(
       reimbursement,
       dto.status,
-      dto.rejection_reason,
+      trimmedReason,
       adminId,
     );
 
@@ -124,9 +142,14 @@ export class AdminReimbursementService {
     return updated;
   }
 
-  async markPaid(id: string, adminId: string) {
+  async markPaid(id: string, adminId: string, organizationId?: string) {
     const reimbursement = await this.reimbursementRepository.findById(id);
-    if (!reimbursement) throw new NotFoundException('Reimbursement not found.');
+    if (
+      !reimbursement ||
+      (organizationId && reimbursement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Reimbursement not found.');
+    }
 
     if (reimbursement.reimb_status !== ReimbursementStatus.APPROVED) {
       throw new ConflictException('Only approved reimbursements can be marked as paid.');

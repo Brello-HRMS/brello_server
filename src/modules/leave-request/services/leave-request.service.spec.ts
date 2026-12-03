@@ -1,4 +1,8 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { LeaveRequestService } from './leave-request.service';
 import { LeaveRequestStatus } from '../enums';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -135,5 +139,61 @@ describe('LeaveRequestService', () => {
 
     expect(created.status).toBe(LeaveRequestStatus.DRAFT);
     expect(historyRepo.append).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks leave submit, approve, and cancel of approved leave during a locked payroll period, and rejects zero billable days or invalid dates', async () => {
+    dataSource.getRepository = jest.fn().mockReturnValue({
+      findOne: jest.fn().mockResolvedValue({ id: 'pr-locked' }),
+    });
+
+    await expect(
+      (service as any).buildContext(user, 'lt-1', 'invalid-date', '2026-06-10', false),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    // Zero billable days on submit
+    await expect(
+      (service as any).validateForSubmit(
+        user,
+        { from_date: '2026-06-06', to_date: '2026-06-07' },
+        { totalDays: 0, leaveType: { code: 'CL' } },
+        undefined,
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // Locked payroll on submit
+    await expect(
+      (service as any).validateForSubmit(
+        user,
+        { from_date: '2026-06-10', to_date: '2026-06-11' },
+        { totalDays: 2, leaveType: { code: 'CL' } },
+        undefined,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // Locked payroll on approve
+    requestRepo.lockById = jest.fn().mockResolvedValueOnce({
+      id: 'lr-1',
+      employee_id: 'emp-2',
+      organization_id: 'org-1',
+      request_status: LeaveRequestStatus.PENDING,
+      from_date: '2026-06-10',
+      to_date: '2026-06-11',
+    });
+    await expect(
+      service.approve({ ...user, userId: 'mgr-1' }, 'lr-1', {}),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // Locked payroll on adminCancel of an already APPROVED leave
+    requestRepo.findById.mockResolvedValueOnce({
+      id: 'lr-2',
+      employee_id: 'emp-2',
+      organization_id: 'org-1',
+      request_status: LeaveRequestStatus.APPROVED,
+      from_date: '2026-06-10',
+      to_date: '2026-06-11',
+    });
+    await expect(
+      service.adminCancel({ ...user, userId: 'mgr-1' }, 'lr-2', { reason: 'Undo' }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   Injectable,
   UnauthorizedException,
@@ -283,6 +284,17 @@ export class AuthService {
     }
 
     if (user.status === Status.ACTIVE) {
+      if (
+        user.user_profile_id &&
+        typeof this.employeeService.findProfileByUserId === 'function'
+      ) {
+        const profile = await this.employeeService.findProfileByUserId(user.id);
+        if (profile?.employee_status === EmployeeStatus.INACTIVE) {
+          throw new UnauthorizedException(
+            'Account is inactive. Contact your administrator.',
+          );
+        }
+      }
       return user;
     }
 
@@ -479,7 +491,37 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
-    const newRefreshToken = Math.random().toString(36).substring(2);
+    if (typeof this.userService.findOne === 'function') {
+      try {
+        const user = await this.userService.findOne(payload.userId, {
+          userId: payload.userId,
+          enterpriseId: payload.enterpriseId,
+          organizationId: payload.organizationId,
+          appId: payload.appId,
+          isPlatformAdmin: payload.isPlatformAdmin,
+        });
+        if (!user || user.status !== Status.ACTIVE) {
+          await this.sessionRepository.logout(payload.sessionId);
+          throw new UnauthorizedException('Account is inactive or deactivated');
+        }
+        if (
+          user.user_profile_id &&
+          typeof this.employeeService.findProfileByUserId === 'function'
+        ) {
+          const profile = await this.employeeService.findProfileByUserId(user.id);
+          if (profile?.employee_status === EmployeeStatus.INACTIVE) {
+            await this.sessionRepository.logout(payload.sessionId);
+            throw new UnauthorizedException('Account is inactive or deactivated');
+          }
+        }
+      } catch (err) {
+        if (err instanceof UnauthorizedException) throw err;
+        await this.sessionRepository.logout(payload.sessionId);
+        throw new UnauthorizedException('Invalid user session');
+      }
+    }
+
+    const newRefreshToken = randomBytes(32).toString('hex');
     const newRefreshTokenHash = await hashValue(newRefreshToken);
 
     await this.sessionRepository.update(payload.sessionId, {
@@ -537,10 +579,7 @@ export class AuthService {
     // Update user
     await this.userService.update(
       userId,
-      {
-        // @ts-ignore - password_hash is not in UpdateUserDto but we need to update it
-        password_hash: newPasswordHash,
-      },
+      { password_hash: newPasswordHash } as Record<string, unknown>,
       loggedInUser,
     );
 
@@ -640,10 +679,10 @@ export class AuthService {
 
     const newPasswordHash = await hashValue(verifyOtpDto.new_password);
 
-    await this.userService.update(user.id, {
-      // @ts-ignore
-      password_hash: newPasswordHash,
-    });
+    await this.userService.update(
+      user.id,
+      { password_hash: newPasswordHash } as Record<string, unknown>,
+    );
 
     await this.otpRepository.delete(otpRecord.id);
 

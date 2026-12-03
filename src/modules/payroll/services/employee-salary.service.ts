@@ -39,12 +39,36 @@ export class EmployeeSalaryEngine {
     private readonly notificationService?: NotificationService,
   ) {}
 
+  private async assertEmployeeInOrg(
+    userId: string,
+    organizationId?: string,
+  ): Promise<void> {
+    if (
+      !organizationId ||
+      typeof this.employeeSalaryRepository.findUserWithProfile !== 'function'
+    ) {
+      return;
+    }
+    const targetUser =
+      await this.employeeSalaryRepository.findUserWithProfile(
+        userId,
+        organizationId,
+      );
+    if (!targetUser || targetUser.organization_id !== organizationId) {
+      throw new NotFoundException('Employee not found.');
+    }
+  }
+
   async assignSalary(
     enterpriseId: string,
     organizationId: string,
     dto: AssignEmployeeSalaryDto,
   ): Promise<EmployeeSalary> {
-    const template = await this.templateEngine.getTemplateById(dto.template_id);
+    await this.assertEmployeeInOrg(dto.user_id, organizationId);
+    const template = await this.templateEngine.getTemplateById(
+      dto.template_id,
+      organizationId,
+    );
     const effectiveFrom = new Date(dto.effective_from);
     const snapshot = SalaryStructureBuilder.build(
       template,
@@ -98,7 +122,10 @@ export class EmployeeSalaryEngine {
     organizationId: string,
     dto: BulkAssignEmployeeSalaryDto,
   ): Promise<{ assigned: number; failed: string[] }> {
-    const template = await this.templateEngine.getTemplateById(dto.template_id);
+    const template = await this.templateEngine.getTemplateById(
+      dto.template_id,
+      organizationId,
+    );
     const effectiveFrom = new Date(dto.effective_from);
     const snapshot = SalaryStructureBuilder.build(template, dto.ctc);
 
@@ -107,6 +134,7 @@ export class EmployeeSalaryEngine {
 
     for (const userId of dto.user_ids) {
       try {
+        await this.assertEmployeeInOrg(userId, organizationId);
         await this.employeeSalaryRepository.createNewVersion({
           user_id: userId,
           ctc: dto.ctc,
@@ -137,8 +165,15 @@ export class EmployeeSalaryEngine {
     return salary;
   }
 
-  async getEmployeeSalaryHistory(userId: string): Promise<EmployeeSalary[]> {
-    return this.employeeSalaryRepository.findSalaryHistory(userId);
+  async getEmployeeSalaryHistory(
+    userId: string,
+    organizationId?: string,
+  ): Promise<EmployeeSalary[]> {
+    await this.assertEmployeeInOrg(userId, organizationId);
+    const history = await this.employeeSalaryRepository.findSalaryHistory(userId);
+    return organizationId
+      ? history.filter((s) => !s.organization_id || s.organization_id === organizationId)
+      : history;
   }
 
   async getEmployeesList(
@@ -198,9 +233,17 @@ export class EmployeeSalaryEngine {
     return { data, total, page: query.page || 1, limit: query.limit || 10 };
   }
 
-  async getEmployeeSalaryStructure(userId: string) {
-    const user = await this.employeeSalaryRepository.findUserWithProfile(userId);
-    if (!user) throw new NotFoundException('Employee not found.');
+  async getEmployeeSalaryStructure(
+    userId: string,
+    organizationId?: string,
+  ) {
+    const user = await this.employeeSalaryRepository.findUserWithProfile(
+      userId,
+      organizationId,
+    );
+    if (!user || (organizationId && user.organization_id !== organizationId)) {
+      throw new NotFoundException('Employee not found.');
+    }
 
     const salary = await this.employeeSalaryRepository.findActiveSalary(userId);
 
@@ -250,8 +293,14 @@ export class EmployeeSalaryEngine {
     userId: string,
     dto: UpdateEmployeeSalaryDto,
   ) {
+    await this.assertEmployeeInOrg(userId, organizationId);
     const salary = await this.employeeSalaryRepository.findActiveSalary(userId);
-    if (!salary) throw new NotFoundException('Employee salary structure not found.');
+    if (
+      !salary ||
+      (salary.organization_id && salary.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Employee salary structure not found.');
+    }
 
     const existing =
       await this.employeeSalaryRepository.findSalaryWithComponents(salary.id);

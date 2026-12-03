@@ -58,9 +58,14 @@ export class OfferPortalController {
     @Body('name') name: string,
     @UploadedFile() file: any,
   ) {
-    if (!file) throw new BadRequestException('File is required');
-    if (!name) throw new BadRequestException('Document name is required');
-    
-    return this.portalService.uploadOnboardingDocument(token, name, file);
+    if (!file || (typeof file.size === 'number' && file.size <= 0)) {
+      throw new BadRequestException('File is required');
+    }
+    const cleanName = typeof name === 'string' ? name.trim() : '';
+    if (!cleanName || cleanName.length > 120) {
+      throw new BadRequestException('Document name is required (max 120 characters)');
+    }
+
+    return this.portalService.uploadOnboardingDocument(token, cleanName, file);
   }
 }
