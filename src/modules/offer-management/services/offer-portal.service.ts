@@ -97,7 +97,7 @@ export class OfferPortalService {
 
     if (candidate) {
       const baseUrl = this.configService.get<string>('FRONTEND_URL', 'https://brello.co.in');
-      const portalLink = `${baseUrl}/offer-portal/${dto.access_token}`;
+      const portalLink = `${baseUrl}/offer/portal/${dto.access_token}`;
 
       await this.notificationService.sendAcceptanceConfirmationEmail({
         candidate,
@@ -205,6 +205,14 @@ export class OfferPortalService {
   async requestChanges(dto: CandidateRequestChangesDto): Promise<void> {
     const { version, offer } = await this.resolveToken(dto.access_token);
     this.assertOpenForResponse(offer);
+
+    const settings = await this.settingsRepo.findOrCreateByOrg(
+      offer.organization_id,
+      offer.enterprise_id,
+    );
+    if (settings && settings.enable_request_changes === false) {
+      throw new ForbiddenException('Change requests are disabled for this offer.');
+    }
 
     await this.offerRepo.update(offer.id, { offer_status: OfferStatus.NEGOTIATING });
 

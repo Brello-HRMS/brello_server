@@ -148,12 +148,14 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   forgotPassword(@Body() forgotPasswordDto: ForgotPasswordRequestDto) {
     return this.authService.forgotPassword(forgotPasswordDto);
   }
 
   @Post('verify-otp')
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   verifyOtpAndResetPassword(
     @Body() verifyOtpDto: VerifyOtpAndResetPasswordDto,
@@ -162,6 +164,7 @@ export class AuthController {
   }
 
   @Post('resend-otp')
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Resend OTP for a given soul/purpose' })
   resendOtp(@Body() resendOtpDto: ResendOtpDto) {

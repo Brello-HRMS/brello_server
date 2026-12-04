@@ -15,14 +15,14 @@ async function run() {
   // Helper to upsert
   const upsert = async (
     enterprise_id: string, organization_id: string | null, entity_id: string, entity_type: string, module_key: string,
-    title: string, subtitle: string, keywords: string, route: string, permissions: string[]
+    title: string, subtitle: string, keywords: string, route: string, permissions: string[], metadata?: Record<string, any> | null,
   ) => {
     if (!enterprise_id) return;
     await client.query(`
       INSERT INTO ${SCHEMA}.global_search_documents (
         enterprise_id, organization_id, entity_id, entity_type, module_key, 
-        title, subtitle, keywords, route, permissions, is_active, is_deleted, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, false, NOW(), NOW())
+        title, subtitle, keywords, route, permissions, metadata, is_active, is_deleted, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, false, NOW(), NOW())
       ON CONFLICT (enterprise_id, entity_id, entity_type) 
       DO UPDATE SET
         organization_id = EXCLUDED.organization_id,
@@ -32,10 +32,11 @@ async function run() {
         keywords = EXCLUDED.keywords,
         route = EXCLUDED.route,
         permissions = EXCLUDED.permissions,
+        metadata = EXCLUDED.metadata,
         is_active = EXCLUDED.is_active,
         is_deleted = EXCLUDED.is_deleted,
         updated_at = NOW();
-    `, [enterprise_id, organization_id, entity_id, entity_type, module_key, title, subtitle, keywords, route, permissions]);
+    `, [enterprise_id, organization_id, entity_id, entity_type, module_key, title, subtitle, keywords, route, permissions, metadata ? JSON.stringify(metadata) : null]);
   };
 
   // 1. Departments
@@ -45,8 +46,8 @@ async function run() {
   }
   console.log(`Synced ${depts.length} departments.`);
 
-  // 2. Employees (Users)
-  const users = await q(`SELECT id, enterprise_id, organization_id, first_name, middle_name, last_name, email FROM ${SCHEMA}.users WHERE deleted_at IS NULL AND is_platform_admin = false`);
+  // 2. Employees (Active Users)
+  const users = await q(`SELECT id, enterprise_id, organization_id, first_name, middle_name, last_name, email FROM ${SCHEMA}.users WHERE deleted_at IS NULL AND status = 'ACTIVE' AND is_platform_admin = false`);
   for (const u of users) {
     const fullName = [u.first_name, u.middle_name, u.last_name].filter(Boolean).join(' ');
     await upsert(u.enterprise_id, u.organization_id, u.id, 'employee', 'employees', fullName, u.email, `${fullName} ${u.email}`, `/employee/profile/${u.id}`, ['EMP_DIRECTORY']);
@@ -121,7 +122,7 @@ async function run() {
     const reims = await q(`SELECT id, enterprise_id, organization_id, employee_id, title, amount, currency FROM ${SCHEMA}.reimbursement WHERE deleted_at IS NULL`);
     for (const r of reims) {
       const subtitle = r.amount !== undefined && r.amount !== null ? `${r.currency || 'INR'} ${r.amount}` : '';
-      await upsert(r.enterprise_id, r.organization_id, r.id, 'reimbursement', 'reimbursements', r.title, subtitle, r.title, `/reimbursement/list`, ['REIMBURSEMENT', 'EMP_REIMBURSEMENT']);
+      await upsert(r.enterprise_id, r.organization_id, r.id, 'reimbursement', 'reimbursements', r.title, subtitle, r.title, `/reimbursement/list`, ['REIMBURSEMENT', 'EMP_REIMBURSEMENT'], { owner_id: r.employee_id });
     }
     console.log(`Synced ${reims.length} reimbursements.`);
   } catch(e) { console.log(`Reimbursements skipped: ${e.message}`); }

@@ -44,6 +44,13 @@ export class OfferVersionRepository {
     await this.repo.update({ offer_id: offerId }, { is_active: false });
   }
 
+  async extendActiveTokenExpiry(offerId: string, newExpiry: Date): Promise<void> {
+    await this.repo.update(
+      { offer_id: offerId, is_active: true },
+      { token_expires_at: newExpiry },
+    );
+  }
+
   async update(id: string, data: Partial<OfferVersion>): Promise<OfferVersion | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });

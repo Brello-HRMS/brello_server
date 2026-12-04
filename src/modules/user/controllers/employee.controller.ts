@@ -203,7 +203,7 @@ export class EmployeeController {
   }
 
   @Get()
-  @RequirePermission('ACCESS_USERS', 'view')
+  @RequirePermission(['ACCESS_USERS', 'EMP_DIRECTORY'], 'view')
   async listEmployees(
     @LoggedInUser() user: LoggedInUserInterface,
     @Query() query: ListEmployeesDto,
@@ -227,6 +227,7 @@ export class EmployeeController {
     @Body() dto: UpdateEmployeeProfileDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updatePersonalDetails(id, dto, actor.userId);
   }
 
@@ -245,6 +246,7 @@ export class EmployeeController {
     },
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.setEmployeePhoto(actor, id, file);
   }
 
@@ -255,6 +257,7 @@ export class EmployeeController {
     @Body() dto: UpdateEmployeeBasicDto & UpdateEmployeeProfileDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updateEmploymentDetails(id, dto, actor.userId);
   }
 
@@ -265,6 +268,7 @@ export class EmployeeController {
     @Body() dto: UpdatePayrollInfoDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updatePayrollInformation(id, dto, actor.userId);
   }
 
@@ -274,6 +278,7 @@ export class EmployeeController {
     @Param('id', ParseUUIDPipe) id: string,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.onboardEmployee(id, actor.userId);
   }
 
@@ -284,6 +289,7 @@ export class EmployeeController {
     @Param('id', ParseUUIDPipe) id: string,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.activateEmployee(id, actor.userId);
   }
 
@@ -294,6 +300,7 @@ export class EmployeeController {
     @Body() dto: UploadDocumentsDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.uploadDocuments(id, dto, actor.userId);
   }
 
@@ -303,7 +310,9 @@ export class EmployeeController {
   async addEducation(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AddEducationDto,
+    @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.addEducation(id, dto);
   }
 
@@ -316,7 +325,9 @@ export class EmployeeController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('eduId', ParseUUIDPipe) eduId: string,
     @Body() dto: AddEducationDto,
+    @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updateEducation(id, eduId, dto);
   }
 
@@ -328,7 +339,9 @@ export class EmployeeController {
   async deleteEducation(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('eduId', ParseUUIDPipe) eduId: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.deleteEducation(id, eduId);
   }
 
@@ -338,7 +351,9 @@ export class EmployeeController {
   async addExperience(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AddExperienceDto,
+    @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.addExperience(id, dto);
   }
 
@@ -354,7 +369,9 @@ export class EmployeeController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('expId', ParseUUIDPipe) expId: string,
     @Body() dto: AddExperienceDto,
+    @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updateExperience(id, expId, dto);
   }
 
@@ -369,13 +386,19 @@ export class EmployeeController {
   async deleteExperience(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('expId', ParseUUIDPipe) expId: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.deleteExperience(id, expId);
   }
 
   @Get(':id/profile-completion')
   @RequirePermission('ACCESS_USERS', 'view')
-  async getProfileCompletion(@Param('id', ParseUUIDPipe) id: string) {
+  async getProfileCompletion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
+  ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.getProfileCompletion(id);
   }
 
@@ -386,6 +409,7 @@ export class EmployeeController {
     @Body() dto: UpdateSystemAccessDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updateSystemAccess(id, dto, actor.userId);
   }
 
@@ -396,6 +420,7 @@ export class EmployeeController {
     @Body() dto: InitiateOffboardingDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.initiateOffboarding(id, dto, actor.userId);
   }
 
@@ -406,6 +431,7 @@ export class EmployeeController {
     @Body() dto: UpdateOffboardingDto,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.updateOffboarding(id, dto, actor.userId);
   }
 
@@ -415,18 +441,27 @@ export class EmployeeController {
     @Param('id', ParseUUIDPipe) id: string,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.cancelOffboarding(id, actor.userId);
   }
 
   @Get(':id/offboarding')
   @RequirePermission('ACCESS_USERS', 'view')
-  async getOffboardingDetails(@Param('id', ParseUUIDPipe) id: string) {
+  async getOffboardingDetails(
+    @Param('id', ParseUUIDPipe) id: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
+  ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.getOffboardingDetails(id);
   }
 
   @Delete(':id')
   @RequirePermission('ACCESS_USERS', 'delete')
-  async softDeleteEmployee(@Param('id', ParseUUIDPipe) id: string) {
+  async softDeleteEmployee(
+    @Param('id', ParseUUIDPipe) id: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
+  ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.softDeleteEmployee(id);
   }
 }

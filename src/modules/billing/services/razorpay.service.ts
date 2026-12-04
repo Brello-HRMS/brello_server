@@ -156,6 +156,9 @@ export class RazorpayService {
 
   // Verify webhook signature: HMAC_SHA256(rawBody, webhookSecret).
   verifyWebhookSignature(rawBody: string, signature: string | undefined): void {
+    if (!this.webhookSecret) {
+      throw new UnauthorizedException('Webhook secret is not configured');
+    }
     if (!signature) {
       throw new UnauthorizedException('Missing webhook signature');
     }

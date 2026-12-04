@@ -36,16 +36,24 @@ export class InAppWorker implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`In-app job ${job.id} completed`);
     });
 
+    this.worker.on('error', (err) => {
+      this.logger.error(`InAppWorker error: ${err.message}`);
+    });
+
     this.worker.on('failed', async (job, err) => {
       const maxAttempts = DEFAULT_JOB_OPTIONS.attempts;
       if (job && job.attemptsMade >= maxAttempts) {
         this.logger.warn(`In-app job ${job.id} dead-lettered after ${job.attemptsMade} attempts`);
-        await this.dlq.add('dead', {
-          originalJob: job.name,
-          data: job.data,
-          error: err.message,
-          failedAt: new Date().toISOString(),
-        });
+        try {
+          await this.dlq.add('dead', {
+            originalJob: job.name,
+            data: job.data,
+            error: err.message,
+            failedAt: new Date().toISOString(),
+          });
+        } catch (dlqErr) {
+          this.logger.error(`Failed to enqueue dead-letter in-app job ${job.id}: ${(dlqErr as Error).message}`);
+        }
       }
     });
 

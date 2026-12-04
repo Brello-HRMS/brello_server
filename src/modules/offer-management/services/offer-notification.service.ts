@@ -201,7 +201,7 @@ export class OfferNotificationService {
     offerNumber: string,
     organizationId?: string,
   ): Promise<void> {
-    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management`;
+    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management/candidate`;
     await this.notificationService.broadcastAllChannels({
       user_id: approverUserId,
       organization_id: organizationId,
@@ -224,7 +224,7 @@ export class OfferNotificationService {
     approved: boolean;
     comment?: string;
   }): Promise<void> {
-    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management`;
+    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management/candidate`;
     await this.notificationService.broadcastAllChannels({
       user_id: args.hrUserId,
       organization_id: args.organizationId,
@@ -256,7 +256,7 @@ export class OfferNotificationService {
       ? this.candidateName(args.candidate)
       : 'candidate';
     const hrMessage = `Offer ${offerRef} for ${candidateLabel} (${args.offer.position ?? 'role'}) has passed its expiry deadline without completion.`;
-    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management`;
+    const offerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/offer-management/candidate`;
 
     if (args.offer.modified_by) {
       await this.notificationService.broadcastAllChannels({

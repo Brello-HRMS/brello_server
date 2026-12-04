@@ -15,6 +15,7 @@ import { ActionService } from '../services/action.service';
 import { CreateActionDto, UpdateActionDto } from '../dto/action.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../core/guards/access.guard';
+import { PlatformAdminGuard } from '../../../core/guards/platform-admin.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
@@ -25,6 +26,7 @@ export class ActionController {
   constructor(private readonly actionService: ActionService) {}
 
   @Post()
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('ACCESS_PERMISSIONS', 'create')
   create(
@@ -51,6 +53,7 @@ export class ActionController {
   }
 
   @Patch(':id')
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ACCESS_PERMISSIONS', 'edit')
   update(
@@ -62,6 +65,7 @@ export class ActionController {
   }
 
   @Delete(':id')
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermission('ACCESS_PERMISSIONS', 'delete')
   remove(

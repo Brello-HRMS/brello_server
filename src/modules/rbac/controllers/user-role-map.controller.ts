@@ -32,8 +32,11 @@ export class UserRoleMapController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('ACCESS_USERS', 'create')
-  create(@Body() dto: CreateUserRoleMapDto) {
-    return this.userRoleMapService.create(dto);
+  create(
+    @Body() dto: CreateUserRoleMapDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.userRoleMapService.create(dto, user);
   }
 
   @Get()

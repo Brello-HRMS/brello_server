@@ -246,4 +246,69 @@ export class TimesheetRepository {
 
     return raw;
   }
+
+  async findForAdmin(
+    organizationId: string,
+    filters: {
+      status?: string;
+      userId?: string;
+      projectId?: string;
+      fromDate?: string;
+      toDate?: string;
+      page?: number;
+      limit?: number;
+    },
+  ): Promise<{ items: any[]; total: number }> {
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 20;
+
+    const qb = this.timesheetRepo
+      .createQueryBuilder('t')
+      .leftJoin('t.project', 'p')
+      .leftJoin('t.user', 'u')
+      .select([
+        't.id AS id',
+        't.user_id AS user_id',
+        't.project_id AS project_id',
+        't.entry_date AS entry_date',
+        't.start_time AS start_time',
+        't.end_time AS end_time',
+        't.worked_minutes AS worked_minutes',
+        't.task_description AS task_description',
+        't.note AS note',
+        't.submission_status AS submission_status',
+        'p.name AS project_name',
+        'u.first_name AS user_first_name',
+        'u.last_name AS user_last_name',
+        'u.email AS user_email',
+      ])
+      .where('t.organization_id = :orgId', { orgId: organizationId })
+      .andWhere('t.is_deleted = false');
+
+    if (filters.status) {
+      qb.andWhere('t.submission_status = :status', { status: filters.status });
+    }
+    if (filters.userId) {
+      qb.andWhere('t.user_id = :userId', { userId: filters.userId });
+    }
+    if (filters.projectId) {
+      qb.andWhere('t.project_id = :projectId', { projectId: filters.projectId });
+    }
+    if (filters.fromDate) {
+      qb.andWhere('t.entry_date >= :fromDate', { fromDate: filters.fromDate });
+    }
+    if (filters.toDate) {
+      qb.andWhere('t.entry_date <= :toDate', { toDate: filters.toDate });
+    }
+
+    const total = await qb.getCount();
+    const items = await qb
+      .orderBy('t.entry_date', 'DESC')
+      .addOrderBy('t.start_time', 'DESC')
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .getRawMany();
+
+    return { items, total };
+  }
 }

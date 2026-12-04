@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { OrganizationService } from './organization.service';
 import { Enterprise } from '../../enterprise/entities/enterprise.entity';
 import { EnterpriseApp } from '../../enterprise/entities/enterprise-app.entity';
@@ -280,5 +284,37 @@ describe('OrganizationService', () => {
       plan_id: 'plan-std',
       is_trial: true,
     });
+  });
+
+  it('rejects setupCompany when non-platform actor attempts setup for another user_id', async () => {
+    await expect(
+      service.setupCompany(
+        { user_id: 'u-victim', name: 'Acme', subdomain: 'acme' } as any,
+        {
+          userId: 'u-attacker',
+          enterpriseId: 'ent-1',
+          organizationId: 'org-1',
+          appId: 'app-1',
+          isPlatformAdmin: false,
+        },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('enforces organization/enterprise isolation in findOne for non-platform admins', async () => {
+    orgRepo.findById = jest.fn().mockResolvedValueOnce({
+      id: 'org-other',
+      enterprise_id: 'ent-other',
+    });
+
+    await expect(
+      service.findOne('org-other', {
+        userId: 'u-1',
+        enterpriseId: 'ent-1',
+        organizationId: 'org-1',
+        appId: 'app-1',
+        isPlatformAdmin: false,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

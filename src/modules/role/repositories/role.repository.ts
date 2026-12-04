@@ -33,10 +33,15 @@ export class RoleRepository {
     });
   }
 
-  async findByName(name: string): Promise<Role | null> {
-    return this.repository.findOne({
-      where: { name, status: Not(Status.DELETED) },
-    });
+  async findByName(
+    name: string,
+    organizationId?: string,
+    enterpriseId?: string,
+  ): Promise<Role | null> {
+    const where: Record<string, any> = { name, status: Not(Status.DELETED) };
+    if (organizationId) where.organization_id = organizationId;
+    if (enterpriseId) where.enterprise_id = enterpriseId;
+    return this.repository.findOne({ where });
   }
 
   async findByFilter(

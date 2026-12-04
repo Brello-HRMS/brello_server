@@ -224,9 +224,20 @@ export class PlatformAdminAuthService {
       throw new BadRequestException('OTP has expired');
     }
 
+    const maxAttempts = this.configService.get<number>('otp.maxAttempts', 5);
+    if ((otpRecord.attempts_count ?? 0) >= maxAttempts) {
+      await this.otpRepository.delete(otpRecord.id);
+      throw new BadRequestException(
+        'Maximum OTP verification attempts exceeded. Please request a new OTP.',
+      );
+    }
+
+    const allowBypass = this.configService.get<boolean>('otp.allowBypass', false);
+    const bypassCode = this.configService.get<string>('otp.bypassCode', '123456');
     const isDevBypass =
+      allowBypass &&
       this.configService.get<string>('brello.environment') === 'dev' &&
-      otp === '123456';
+      otp === bypassCode;
     const isOtpValid =
       isDevBypass || (await verifyHash(otp, otpRecord.otp_hash));
     if (!isOtpValid) {

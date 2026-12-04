@@ -92,6 +92,24 @@ export class TimesheetController {
     return this.timesheetService.submitEntries(user, dto);
   }
 
+  @Get('admin/entries')
+  @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
+  listAdminEntries(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Query()
+    query: {
+      status?: string;
+      user_id?: string;
+      project_id?: string;
+      from_date?: string;
+      to_date?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    return this.timesheetService.listAdminEntries(user, query);
+  }
+
   @Post(':id/approve')
   @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
   @HttpCode(HttpStatus.OK)

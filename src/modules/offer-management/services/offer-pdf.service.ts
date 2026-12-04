@@ -78,6 +78,21 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
     return this.buildAndUpload(user, model, offer, version, '');
   }
 
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private sanitizePdfHtml(html: string): string {
+    return html
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  }
+
   private async generateFromHtml(html: string): Promise<Buffer> {
     if (!this.browser) {
       this.browser = await puppeteer.launch({
@@ -87,7 +102,15 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
     }
     const page = await this.browser.newPage();
     try {
-      await page.setContent(html, { waitUntil: 'load' });
+      await page.setRequestInterception(true);
+      page.on('request', (req) => {
+        if (req.url() === 'about:blank' || req.url().startsWith('data:')) {
+          void req.continue();
+        } else {
+          void req.abort();
+        }
+      });
+      await page.setContent(this.sanitizePdfHtml(html), { waitUntil: 'load' });
       const pdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
@@ -130,15 +153,15 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
           <table style="width: 100%; font-size: 12px; color: #475569; border-collapse: collapse;">
             <tr>
               <td style="padding: 4px 0; width: 120px;"><strong>Accepted By:</strong></td>
-              <td style="padding: 4px 0;">${candidateName}</td>
+              <td style="padding: 4px 0;">${this.escapeHtml(candidateName)}</td>
             </tr>
             <tr>
               <td style="padding: 4px 0;"><strong>Date & Time:</strong></td>
-              <td style="padding: 4px 0;">${acceptedAt.toLocaleString('en-IN', { dateStyle: 'long', timeStyle: 'short' })}</td>
+              <td style="padding: 4px 0;">${this.escapeHtml(acceptedAt.toLocaleString('en-IN', { dateStyle: 'long', timeStyle: 'short' }))}</td>
             </tr>
             <tr>
               <td style="padding: 4px 0;"><strong>Offer Reference:</strong></td>
-              <td style="padding: 4px 0;">${offer.offer_number ?? offer.id}</td>
+              <td style="padding: 4px 0;">${this.escapeHtml(String(offer.offer_number ?? offer.id))}</td>
             </tr>
           </table>
           <p style="margin-top: 16px; font-size: 10px; color: #94a3b8; font-style: italic;">
@@ -184,7 +207,10 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
     );
     if (!template) return null;
 
-    const candidate = await this.candidateRepo.findById(offer.candidate_id);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      offer.organization_id,
+    );
     if (!candidate) return null;
 
     const variables: Record<string, string> = {
@@ -201,7 +227,9 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
     let signatoryInfo: any = null;
     if (sigId) {
       const sig = await this.signatoryRepo.findById(sigId);
-      if (sig) signatoryInfo = { name: sig.name, designation: sig.designation };
+      if (sig && sig.organization_id === offer.organization_id) {
+        signatoryInfo = { name: sig.name, designation: sig.designation };
+      }
     }
 
     let salaryTable: any = null;

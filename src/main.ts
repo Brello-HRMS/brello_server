@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'crypto';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
@@ -19,9 +20,17 @@ async function bootstrap() {
   // Cookie parser — required for reading HttpOnly refresh token cookies
   app.use(cookieParser());
 
-  // Enable CORS with credentials (required for cross-origin cookie support)
+  const config: ConfigService = app.get(ConfigService);
+  const corsOrigins = config.get<string[] | string>('http.corsOrigins');
+  const parsedOrigins = Array.isArray(corsOrigins)
+    ? corsOrigins
+    : typeof corsOrigins === 'string' && corsOrigins.trim()
+      ? corsOrigins.split(',').map((o) => o.trim())
+      : undefined;
+
+  // Enable CORS with credentials (configured origins when provided)
   app.enableCors({
-    origin: true,
+    origin: parsedOrigins?.length ? parsedOrigins : true,
     credentials: true,
   });
 
@@ -44,7 +53,6 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
 
   // Set global API prefix from YAML properties
-  const config: ConfigService = app.get(ConfigService);
   const apiPrefix = config.get<string>('http.apiPrefix', 'api/v1');
   app.setGlobalPrefix(apiPrefix);
 
@@ -60,7 +68,19 @@ async function bootstrap() {
         ? Buffer.from(encoded, 'base64').toString('utf8').split(':')
         : [];
 
-    if (user === bullBoardUser && password === bullBoardPassword) {
+    const safeEq = (a?: string, b?: string) => {
+      if (!a || !b) return false;
+      const bufA = Buffer.from(a);
+      const bufB = Buffer.from(b);
+      return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+    };
+
+    if (
+      bullBoardUser &&
+      bullBoardPassword &&
+      safeEq(user, bullBoardUser) &&
+      safeEq(password, bullBoardPassword)
+    ) {
       return next();
     }
 

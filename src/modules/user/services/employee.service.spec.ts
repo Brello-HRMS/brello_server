@@ -200,4 +200,26 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
       }),
     );
   });
+
+  it('blocks updating education records owned by a different employee profile', async () => {
+    userRepository.findById.mockResolvedValueOnce({
+      id: 'u-1',
+      organization_id: 'org-1',
+      user_profile_id: 'prof-1',
+    });
+    profileRepository.findByUserId.mockResolvedValueOnce({ id: 'prof-1', user_id: 'u-1' });
+    (service as any).educationRepository = {
+      findById: jest.fn().mockResolvedValueOnce({ id: 'edu-9', user_profile_id: 'prof-other' }),
+      update: jest.fn(),
+    };
+
+    await expect(
+      service.updateEducation('u-1', 'edu-9', {
+        schoolName: 'MIT',
+        degree: 'BTech',
+        fieldOfStudy: 'CS',
+        completionDate: '2022-05-01',
+      } as any),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

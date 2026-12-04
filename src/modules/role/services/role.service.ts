@@ -47,6 +47,8 @@ export class RoleService {
 
     const existingRole = await this.roleRepository.findByName(
       createRoleDto.name,
+      user.organizationId,
+      user.enterpriseId,
     );
     if (existingRole) {
       throw new ConflictException(
@@ -117,12 +119,14 @@ export class RoleService {
   async findByFilter(
     organizationId: string,
     enterpriseId: string,
-    _user: LoggedInUser,
+    user: LoggedInUser,
   ): Promise<Role[]> {
+    const targetOrg = user.isPlatformAdmin ? organizationId : user.organizationId;
+    const targetEnt = user.isPlatformAdmin ? enterpriseId : user.enterpriseId;
     this.logger.log(
-      `Fetching roles for org: ${organizationId}, enterprise: ${enterpriseId}`,
+      `Fetching roles for org: ${targetOrg}, enterprise: ${targetEnt}`,
     );
-    return this.roleRepository.findByFilter(organizationId, enterpriseId);
+    return this.roleRepository.findByFilter(targetOrg, targetEnt);
   }
 
   async findOne(id: string, user: LoggedInUser): Promise<Role> {
@@ -174,6 +178,8 @@ export class RoleService {
     if (updateRoleDto.name) {
       const duplicateRole = await this.roleRepository.findByName(
         updateRoleDto.name,
+        existingRole.organization_id,
+        existingRole.enterprise_id,
       );
       if (duplicateRole && duplicateRole.id !== id) {
         throw new ConflictException(

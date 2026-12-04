@@ -53,50 +53,55 @@ const ADMIN_MODULES: Mod[] = [
 
   { wbs: '02', code: 'EMPLOYEE', name: 'Employee', icon: 'Users', path: '/admin/employee' },
   { wbs: '02.1', code: 'EMP_DIRECTORY', name: 'Directory', parent_wbs: '02', icon: 'Users', path: '/admin/employee/directory' },
-  { wbs: '02.2', code: 'EMP_PROFILE', name: 'Profile', parent_wbs: '02', icon: 'User', path: '/admin/employee/profile' },
+  { wbs: '02.2', code: 'EMP_PROFILE_ADMIN', name: 'Profile', parent_wbs: '02', icon: 'User', path: '/employee/directory' },
 
-  { wbs: '03', code: 'ATTENDANCE', name: 'Attendance', icon: 'Clock', path: '/admin/attendance' },
-  { wbs: '03.1', code: 'ATT_DAILY', name: 'Daily', parent_wbs: '03', icon: 'Calendar', path: '/admin/attendance/daily' },
+  { wbs: '03', code: 'ATTENDANCE_SETUP', name: 'Attendance', icon: 'Clock', path: '/attendance/setup' },
+  { wbs: '03.1', code: 'ATTENDANCE_DAILY', name: 'Daily', parent_wbs: '03', icon: 'Calendar', path: '/attendance/daily' },
 
-  { wbs: '04', code: 'LEAVE', name: 'Leave', icon: 'CalendarOff', path: '/admin/leave' },
-  { wbs: '04.1', code: 'LEAVE_REQUESTS', name: 'Requests', parent_wbs: '04', icon: 'FileText', path: '/admin/leave/requests' },
-  { wbs: '04.2', code: 'LEAVE_BALANCES', name: 'Balances', parent_wbs: '04', icon: 'Wallet', path: '/admin/leave/balances' },
+  { wbs: '04', code: 'LEAVE', name: 'Leave', icon: 'CalendarOff', path: '/leave/requests' },
+  { wbs: '04.1', code: 'LEAVE_REQUESTS', name: 'Requests', parent_wbs: '04', icon: 'FileText', path: '/leave/requests' },
+  { wbs: '04.2', code: 'LEAVE_BALANCE', name: 'Balances', parent_wbs: '04', icon: 'Wallet', path: '/leave/balances' },
 
-  { wbs: '05', code: 'HOLIDAY', name: 'Holidays', icon: 'PartyPopper', path: '/admin/holiday' },
+  { wbs: '05', code: 'LEAVE_HOLIDAYS', name: 'Holidays', icon: 'PartyPopper', path: '/attendance/holidays' },
 
-  { wbs: '06', code: 'PAYROLL', name: 'Payroll', icon: 'DollarSign', path: '/admin/payroll' },
-  { wbs: '06.1', code: 'PAY_LISTING', name: 'Listing', parent_wbs: '06', icon: 'List', path: '/admin/payroll/listing' },
-  { wbs: '06.2', code: 'PAY_PROCESS', name: 'Process', parent_wbs: '06', icon: 'PlayCircle', path: '/admin/payroll/process' },
-  { wbs: '06.3', code: 'PAY_PAYSLIP', name: 'Payslips', parent_wbs: '06', icon: 'FileText', path: '/admin/payroll/payslip' },
+  { wbs: '06', code: 'PAYROLL_OVERVIEW', name: 'Payroll', icon: 'DollarSign', path: '/payroll/listing' },
+  { wbs: '06.1', code: 'PAY_LISTING', name: 'Listing', parent_wbs: '06', icon: 'List', path: '/payroll/listing' },
+  { wbs: '06.2', code: 'PAY_PROCESS', name: 'Process', parent_wbs: '06', icon: 'PlayCircle', path: '/payroll/runs' },
+  { wbs: '06.3', code: 'PAY_PAYSLIP', name: 'Payslips', parent_wbs: '06', icon: 'FileText', path: '/payroll/runs' },
 
-  { wbs: '07', code: 'REIMBURSEMENT', name: 'Reimbursement', icon: 'Receipt', path: '/admin/reimbursement' },
+  { wbs: '07', code: 'REIMBURSEMENT', name: 'Reimbursement', icon: 'Receipt', path: '/reimbursement/list' },
 
-  { wbs: '08', code: 'PROJECT', name: 'Project', icon: 'Briefcase', path: '/admin/project' },
-  { wbs: '08.1', code: 'PROJ_CLIENTS', name: 'Clients', parent_wbs: '08', icon: 'Building', path: '/admin/project/clients' },
-  { wbs: '08.2', code: 'PROJ_PROJECTS', name: 'Projects', parent_wbs: '08', icon: 'FolderKanban', path: '/admin/project/projects' },
+  { wbs: '08', code: 'PROJECT', name: 'Project', icon: 'Briefcase', path: '/project/projects' },
+  { wbs: '08.1', code: 'PROJECT_CLIENTS', name: 'Clients', parent_wbs: '08', icon: 'Building', path: '/project/clients' },
+  { wbs: '08.2', code: 'PROJECT_PROJECTS', name: 'Projects', parent_wbs: '08', icon: 'FolderKanban', path: '/project/projects' },
+  { wbs: '08.3', code: 'PROJECT_TIMESHEET', name: 'Timesheets', parent_wbs: '08', icon: 'Clock', path: '/project/timesheet' },
 
-  { wbs: '09', code: 'HR_LETTERS', name: 'HR Letters', icon: 'FileSignature', path: '/admin/hr-letters' },
-  { wbs: '09.1', code: 'HR_OFFER_LETTERS', name: 'External Offer Letters', parent_wbs: '09', icon: 'FileText', path: '/admin/hr-letters/offer' },
-  { wbs: '09.2', code: 'HR_INTERNAL_LETTERS', name: 'Internal HR Letters', parent_wbs: '09', icon: 'FileText', path: '/admin/hr-letters/internal' },
+  { wbs: '09', code: 'HR_LETTERS', name: 'HR Letters', icon: 'FileSignature', path: '/letter-management/issued-letters' },
+  { wbs: '09.1', code: 'HR_OFFER_LETTERS', name: 'External Offer Letters', parent_wbs: '09', icon: 'FileText', path: '/offer-management/candidate' },
+  { wbs: '09.2', code: 'HR_INTERNAL_LETTERS', name: 'Internal HR Letters', parent_wbs: '09', icon: 'FileText', path: '/letter-management/issued-letters' },
 
-  { wbs: '10', code: 'ANNOUNCEMENT', name: 'Announcements', icon: 'Megaphone', path: '/admin/announcement' },
+  { wbs: '10', code: 'ANNOUNCEMENT', name: 'Announcements', icon: 'Megaphone', path: '/announcements/list' },
 
-  { wbs: '11', code: 'ORGANISATION', name: 'Organisation', icon: 'Building2', path: '/admin/organisation' },
-  { wbs: '11.1', code: 'ORG_DEPARTMENTS', name: 'Department', parent_wbs: '11', icon: 'Network', path: '/admin/organisation/department' },
-  { wbs: '11.2', code: 'ORG_DESIGNATIONS', name: 'Designation', parent_wbs: '11', icon: 'Award', path: '/admin/organisation/designation' },
-  { wbs: '11.3', code: 'ORG_POLICIES', name: 'Policy', parent_wbs: '11', icon: 'Shield', path: '/admin/organisation/policy' },
-  { wbs: '11.4', code: 'ORG_LEAVE', name: 'Leave', parent_wbs: '11', icon: 'CalendarOff', path: '/admin/organisation/leave' },
-  { wbs: '11.5', code: 'ORG_ATTENDANCE', name: 'Attendance', parent_wbs: '11', icon: 'Clock', path: '/admin/organisation/attendance' },
-  { wbs: '11.6', code: 'ORG_PAYROLL', name: 'Payroll', parent_wbs: '11', icon: 'DollarSign', path: '/admin/organisation/payroll' },
+  { wbs: '11', code: 'ORGANISATION', name: 'Organisation', icon: 'Building2', path: '/organisation/profile' },
+  { wbs: '11.1', code: 'ORG_DEPARTMENTS', name: 'Department', parent_wbs: '11', icon: 'Network', path: '/organisation/department' },
+  { wbs: '11.2', code: 'ORG_DESIGNATIONS', name: 'Designation', parent_wbs: '11', icon: 'Award', path: '/organisation/designation' },
+  { wbs: '11.3', code: 'ORG_POLICIES', name: 'Policy', parent_wbs: '11', icon: 'Shield', path: '/organisation/policy' },
+  { wbs: '11.4', code: 'LEAVE_SETUP', name: 'Leave', parent_wbs: '11', icon: 'CalendarOff', path: '/organisation/leave-config' },
+  { wbs: '11.5', code: 'ORG_ATTENDANCE', name: 'Attendance', parent_wbs: '11', icon: 'Clock', path: '/attendance/setup' },
+  { wbs: '11.6', code: 'ORG_PAYROLL', name: 'Payroll', parent_wbs: '11', icon: 'DollarSign', path: '/organisation/payroll' },
 
-  { wbs: '12', code: 'ACCESS', name: 'Access', icon: 'Lock', path: '/admin/access' },
-  { wbs: '12.1', code: 'ACCESS_USERS', name: 'Users', parent_wbs: '12', icon: 'Users', path: '/admin/access/users' },
-  { wbs: '12.2', code: 'ACCESS_ROLES', name: 'Roles', parent_wbs: '12', icon: 'UserCog', path: '/admin/access/roles' },
-  { wbs: '12.3', code: 'ACCESS_PERMISSIONS', name: 'Permissions', parent_wbs: '12', icon: 'Key', path: '/admin/access/permissions' },
+  { wbs: '12', code: 'ACCESS', name: 'Access', icon: 'Lock', path: '/access/users' },
+  { wbs: '12.1', code: 'ACCESS_USERS', name: 'Users', parent_wbs: '12', icon: 'Users', path: '/access/users' },
+  { wbs: '12.2', code: 'ACCESS_ROLES', name: 'Roles', parent_wbs: '12', icon: 'UserCog', path: '/access/roles' },
+  { wbs: '12.3', code: 'ACCESS_PERMISSIONS', name: 'Permissions', parent_wbs: '12', icon: 'Key', path: '/access/permissions' },
 
-  { wbs: '13', code: 'BILLING', name: 'Billing', icon: 'CreditCard', path: '/billing' },
+  { wbs: '13', code: 'BILLING', name: 'Billing', icon: 'CreditCard', path: '/billing/plan' },
   { wbs: '13.1', code: 'BILLING_PLAN', name: 'Plan', parent_wbs: '13', icon: 'Tag', path: '/billing/plan' },
-  { wbs: '13.2', code: 'BILLING_INVOICES', name: 'Invoice', parent_wbs: '13', icon: 'FileText', path: '/billing/invoice' },
+  { wbs: '13.2', code: 'BILLING_INVOICE', name: 'Invoice', parent_wbs: '13', icon: 'FileText', path: '/billing/invoice' },
+
+  { wbs: '14', code: 'AUDIT_LOG', name: 'Audit Logs', icon: 'History', path: '/audit' },
+  { wbs: '15', code: 'SUPPORT_FEEDBACK', name: 'Feedback', icon: 'MessageSquare', path: '/support/feedback' },
+  { wbs: '15.1', code: 'SUPPORT_REPORT', name: 'Report Issue', parent_wbs: '15', icon: 'Bug', path: '/support/report' },
 ];
 
 const EMPLOYEE_MODULES: Mod[] = [
@@ -410,7 +415,8 @@ async function run() {
     '10', // Announcement
     '11', '11.1', '11.2', '11.4', '11.5', // Org (basic)
     '12', '12.1', '12.2', // Access basic
-    '13', '13.1', '13.2', '13.3', // Billing
+    '13', '13.1', '13.2', // Billing
+    '14', '15', '15.1', // Audit & Support
   ];
   const standardWbs = [
     ...freeWbs,
@@ -420,7 +426,7 @@ async function run() {
   ];
   const premiumWbs = [
     ...standardWbs,
-    '08', '08.1', '08.2', // Project
+    '08', '08.1', '08.2', '08.3', // Project & Timesheet
     '09', '09.1', '09.2', // HR Letters
     '12.3', // Access Permissions
   ];

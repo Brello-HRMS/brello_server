@@ -14,6 +14,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PlatformAdminGuard } from '../../../core/guards/platform-admin.guard';
 import { Public } from '../../../common/decorators/public.decorator';
@@ -33,8 +34,8 @@ export class LeadController {
   constructor(private readonly leadService: LeadService) {}
 
   @Post('register')
-  @RequirePermission('LEAD', 'create')
   @Public()
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.CREATED)
   registerLead(
     @Body() createLeadDto: CreateLeadDto,
@@ -44,8 +45,8 @@ export class LeadController {
   }
 
   @Post('verify-otp')
-  @RequirePermission('LEAD', 'create')
   @Public()
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.OK)
   verifyLeadOtp(
     @Body() verifyLeadOtpDto: VerifyLeadOtpDto,

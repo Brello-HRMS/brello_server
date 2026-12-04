@@ -60,6 +60,14 @@ export class OfferLifecycleService {
   ) {}
 
   async createDraft(user: LoggedInUser, dto: CreateOfferDto): Promise<Offer> {
+    const candidate = await this.candidateRepo.findOneByOrg(
+      dto.candidate_id,
+      user.organizationId,
+    );
+    if (!candidate) {
+      throw new NotFoundException(`Candidate "${dto.candidate_id}" not found in your organization`);
+    }
+
     await this.assertNoDuplicateOffer(dto.candidate_id, user.organizationId);
 
     const offer = await this.offerRepo.create({
@@ -247,6 +255,10 @@ export class OfferLifecycleService {
     });
     if (!updated) throw new NotFoundException(`Offer "${id}" not found after expiry extension`);
 
+    if (typeof (this.versionRepo as any).extendActiveTokenExpiry === 'function') {
+      await (this.versionRepo as any).extendActiveTokenExpiry(id, newExpiry);
+    }
+
     await this.timelineRepo.record({
       offer_id: id,
       event: OfferTimelineEvent.EXPIRY_EXTENDED,
@@ -329,6 +341,7 @@ export class OfferLifecycleService {
     details?: { position?: string; department_id?: string; designation_id?: string; employment_type?: any; joining_date?: string; reporting_manager_id?: string; work_mode?: any; work_location?: string; office_address?: string; probation_days?: number; notice_period_days?: number };
     compensation?: { salary_structure_id?: string; ctc_annual?: number; monthly_take_home?: number; salary_components?: any[] };
     policy_ids?: string[];
+    custom_letter_html?: string;
   }): Partial<Offer> {
     const d = dto.details ?? {};
     const c = dto.compensation ?? {};
@@ -349,6 +362,9 @@ export class OfferLifecycleService {
       monthly_take_home: c.monthly_take_home,
       salary_components: c.salary_components ?? [],
       policy_ids: dto.policy_ids ?? [],
+      ...(dto.custom_letter_html !== undefined
+        ? { custom_letter_html: dto.custom_letter_html }
+        : {}),
     };
   }
 }

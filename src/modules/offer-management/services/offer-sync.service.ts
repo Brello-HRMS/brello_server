@@ -125,6 +125,14 @@ export class OfferSyncService {
       );
     }
 
+    await this.employeeService.assertSameOrgEmployee(employeeId, {
+      userId: '',
+      enterpriseId: offer.enterprise_id,
+      organizationId,
+      appId: '',
+      isPlatformAdmin: false,
+    });
+
     await this.assignSalaryFromOffer(offer, employeeId);
     await this.finalizeSync(
       offer,

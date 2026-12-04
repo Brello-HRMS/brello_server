@@ -26,8 +26,11 @@ export class OfferApprovalController {
 
   @Get('steps')
   @RequirePermission('OFFER_CANDIDATES', 'view')
-  getSteps(@Param('offerId', ParseUUIDPipe) offerId: string) {
-    return this.approvalService.getSteps(offerId);
+  getSteps(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('offerId', ParseUUIDPipe) offerId: string,
+  ) {
+    return this.approvalService.getSteps(user, offerId);
   }
 
   @Post('steps')

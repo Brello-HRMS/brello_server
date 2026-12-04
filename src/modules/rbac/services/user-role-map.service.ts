@@ -1,4 +1,9 @@
-import { Injectable, ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserRoleMap } from '../entities/user-role-map.entity';
@@ -20,7 +25,20 @@ export class UserRoleMapService {
     @InjectRepository(Role) private readonly roleRepo: Repository<Role>,
   ) {}
 
-  async create(dto: CreateUserRoleMapDto): Promise<UserRoleMap> {
+  async create(
+    dto: CreateUserRoleMapDto,
+    loggedInUser?: LoggedInUser,
+  ): Promise<UserRoleMap> {
+    if (
+      loggedInUser &&
+      !loggedInUser.isPlatformAdmin &&
+      dto.organization_id !== loggedInUser.organizationId
+    ) {
+      throw new ForbiddenException(
+        'Cannot assign roles for another organization.',
+      );
+    }
+
     // A caller can't guess UUIDs into being a valid, coherent assignment —
     // user, role, and organization must actually belong together.
     const [user, role] = await Promise.all([

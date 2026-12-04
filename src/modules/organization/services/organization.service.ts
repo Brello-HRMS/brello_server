@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Logger,
   Inject,
   forwardRef,
@@ -58,7 +59,13 @@ export class OrganizationService {
     private readonly auditContext: AuditContextService,
   ) {}
 
-  async setupCompany(dto: SetupCompanyDto): Promise<AuthResponseDto> {
+  async setupCompany(
+    dto: SetupCompanyDto,
+    actor?: LoggedInUser,
+  ): Promise<AuthResponseDto> {
+    if (actor && !actor.isPlatformAdmin && actor.userId !== dto.user_id) {
+      throw new ForbiddenException('You can only complete setup for your own account');
+    }
     const userId = dto.user_id;
 
     // Fail early checks before starting the transaction
@@ -491,7 +498,17 @@ export class OrganizationService {
   }
 
   async findAll(user?: LoggedInUser): Promise<Organization[]> {
-    this.logger.log('Fetching all organizations');
+    this.logger.log('Fetching organizations');
+    if (user && !user.isPlatformAdmin) {
+      if (user.enterpriseId) {
+        return this.organizationRepository.findByEnterpriseId(user.enterpriseId);
+      }
+      if (user.organizationId) {
+        const org = await this.organizationRepository.findById(user.organizationId);
+        return org ? [org] : [];
+      }
+      return [];
+    }
     return this.organizationRepository.findAll();
   }
 
@@ -502,6 +519,17 @@ export class OrganizationService {
 
     if (!organization) {
       throw new NotFoundException(`Organization with ID '${id}' not found`);
+    }
+
+    if (user && !user.isPlatformAdmin) {
+      const sameEnterprise =
+        Boolean(user.enterpriseId) &&
+        organization.enterprise_id === user.enterpriseId;
+      const sameOrg =
+        Boolean(user.organizationId) && organization.id === user.organizationId;
+      if (!sameEnterprise && !sameOrg) {
+        throw new ForbiddenException('You do not have access to this organization');
+      }
     }
 
     return organization;

@@ -48,6 +48,9 @@ export class ModuleAccessService implements OnModuleInit {
 
   async create(dto: CreateModuleAccessDto, user?: LoggedInUser): Promise<ModuleAccess> {
     this.logger.log(`Creating module access configuration`);
+    if (user && !user.isPlatformAdmin && dto.role_id) {
+      await this.roleService.findOne(dto.role_id, user);
+    }
     const moduleAccess = this.moduleAccessRepository.create(dto);
     try {
       return await this.moduleAccessRepository.save(moduleAccess);
@@ -59,7 +62,13 @@ export class ModuleAccessService implements OnModuleInit {
   }
 
   async findAll(user?: LoggedInUser): Promise<ModuleAccess[]> {
-    return this.moduleAccessRepository.findAll();
+    const all = await this.moduleAccessRepository.findAll();
+    if (user && !user.isPlatformAdmin) {
+      return all.filter(
+        (m: any) => !m.role?.organization_id || m.role.organization_id === user.organizationId,
+      );
+    }
+    return all;
   }
 
   async assignByCode(dto: AssignModuleAccessByCodeDto, user: LoggedInUser): Promise<ModuleAccess> {
@@ -181,10 +190,16 @@ export class ModuleAccessService implements OnModuleInit {
     if (!access) {
       throw new NotFoundException(`ModuleAccess with ID "${id}" not found`);
     }
+    if (user && !user.isPlatformAdmin && access.role_id) {
+      await this.roleService.findOne(access.role_id, user);
+    }
     return access;
   }
 
   async findByRole(roleId: string, user?: LoggedInUser): Promise<ModuleAccess[]> {
+    if (user && !user.isPlatformAdmin) {
+      await this.roleService.findOne(roleId, user);
+    }
     return this.moduleAccessRepository.findByRole(roleId);
   }
 

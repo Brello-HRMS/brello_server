@@ -410,19 +410,19 @@ export class AnnouncementService {
     if (first.target_type === 'ALL') return { type: 'ALL' };
     if (first.target_type === 'DEPARTMENT') {
       return {
-        type: 'DEPARTMENTS',
+        type: 'DEPARTMENT',
         department_ids: targets.map((t) => t.target_id),
       };
     }
     if (first.target_type === 'LOCATION') {
       return {
-        type: 'LOCATIONS',
+        type: 'LOCATION',
         location_ids: targets.map((t) => t.target_id),
       };
     }
     if (first.target_type === 'EMPLOYEE') {
       return {
-        type: 'EMPLOYEES',
+        type: 'EMPLOYEE',
         employee_ids: targets.map((t) => t.target_id),
       };
     }

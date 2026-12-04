@@ -5,11 +5,13 @@ import {
   SelectQueryBuilder,
   FindOneOptions,
   DeepPartial,
+  In,
 } from 'typeorm';
 import { Project } from '../entities/project.entity';
 import { ProjectTeam } from '../entities/project-team.entity';
 import { ProjectContract } from '../entities/project-contract.entity';
 import { Status } from 'src/common/enums';
+import { User } from '../../user/entities/user.entity';
 
 @Injectable()
 export class ProjectRepository {
@@ -112,5 +114,21 @@ export class ProjectRepository {
       project_id: projectId,
       user_id: userId,
     });
+  }
+
+  async areUsersInOrganization(
+    userIds: string[],
+    organizationId: string,
+  ): Promise<boolean> {
+    const uniqueIds = Array.from(new Set(userIds));
+    if (uniqueIds.length === 0) return true;
+    const count = await this.repository.manager.getRepository(User).count({
+      where: {
+        id: In(uniqueIds),
+        organization_id: organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    return count === uniqueIds.length;
   }
 }

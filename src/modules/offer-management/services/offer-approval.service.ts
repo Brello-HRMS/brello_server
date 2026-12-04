@@ -26,7 +26,8 @@ export class OfferApprovalService {
     private readonly notificationService: OfferNotificationService,
   ) {}
 
-  async getSteps(offerId: string): Promise<OfferApprovalStep[]> {
+  async getSteps(user: LoggedInUser, offerId: string): Promise<OfferApprovalStep[]> {
+    await this.findOffer(user, offerId);
     return this.stepRepo.find({
       where: { offer_id: offerId },
       order: { step_order: 'ASC' },
@@ -35,14 +36,24 @@ export class OfferApprovalService {
 
   async getPendingForApprover(user: LoggedInUser): Promise<{ step: OfferApprovalStep, offer: any }[]> {
     const steps = await this.stepRepo.find({
-      where: { approver_id: user.userId, approval_status: OfferApprovalStatus.PENDING },
+      where: {
+        approver_id: user.userId,
+        organization_id: user.organizationId,
+        approval_status: OfferApprovalStatus.PENDING,
+      },
       relations: ['offer', 'offer.candidate'],
       order: { created_at: 'DESC' }
     });
 
     // Only return steps where the offer is actually pending this specific step
     return steps
-      .filter((s) => s.offer && s.offer.offer_status === OfferStatus.PENDING_APPROVAL && s.offer.current_approval_step === s.step_order)
+      .filter(
+        (s) =>
+          s.offer &&
+          s.offer.organization_id === user.organizationId &&
+          s.offer.offer_status === OfferStatus.PENDING_APPROVAL &&
+          s.offer.current_approval_step === s.step_order,
+      )
       .map((s) => ({ step: s, offer: s.offer }));
   }
 
@@ -52,7 +63,7 @@ export class OfferApprovalService {
       throw new ConflictException('Approval steps can only be added to draft offers');
     }
 
-    const existingSteps = await this.getSteps(offerId);
+    const existingSteps = await this.getSteps(user, offerId);
     const stepOrder = dto.step_order ?? existingSteps.length + 1;
 
     const step = await this.stepRepo.save(
@@ -77,7 +88,7 @@ export class OfferApprovalService {
       throw new ConflictException('Only draft offers can be submitted for approval');
     }
 
-    const steps = await this.getSteps(offerId);
+    const steps = await this.getSteps(user, offerId);
     if (steps.length === 0) {
       throw new ConflictException('No approval steps configured for this offer');
     }
@@ -114,7 +125,7 @@ export class OfferApprovalService {
       actioned_at: new Date(),
     });
 
-    const allSteps = await this.getSteps(offerId);
+    const allSteps = await this.getSteps(user, offerId);
     const nextStep = allSteps.find((s) => s.step_order === step.step_order + 1);
 
     if (nextStep) {
@@ -197,7 +208,7 @@ export class OfferApprovalService {
       throw new ConflictException('Offer is not pending approval');
     }
 
-    const steps = await this.getSteps(offerId);
+    const steps = await this.getSteps(user, offerId);
     const step = steps.find((s) => s.step_order === offer.current_approval_step);
     if (!step) throw new NotFoundException('Approval step not found');
 

@@ -75,8 +75,9 @@ export class EmailNotificationService {
 
     let mailAttachments: { filename: string; content?: Buffer | string; path?: string }[] = [];
     if (dto.attachments && dto.attachments.length > 0) {
-      mailAttachments = await Promise.all(
-        dto.attachments.map(async (att) => {
+      type ResolvedAttachment = { filename: string; content?: Buffer | string; path?: string };
+      const resolved = await Promise.all(
+        dto.attachments.map(async (att): Promise<ResolvedAttachment | null> => {
           if (att.content) {
             const content =
               att.encoding === 'base64'
@@ -84,23 +85,27 @@ export class EmailNotificationService {
                 : att.content;
             return { filename: att.filename, content };
           } else if (att.url) {
-            // Download the file from the URL to a Buffer
+            // Download the file from the URL to a Buffer (resolve local /api/v1/... paths directly)
             try {
-              const response = await fetch(att.url);
+              const targetUrl = att.url.startsWith('/')
+                ? `http://127.0.0.1:${this.configService.get<number>('http.port', 8000)}${att.url}`
+                : att.url;
+              const response = await fetch(targetUrl);
               if (!response.ok) {
                 this.logger.error(`Failed to download attachment ${att.filename} from ${att.url}: ${response.statusText}`);
-                return { filename: att.filename, content: '' };
+                return null;
               }
               const arrayBuffer = await response.arrayBuffer();
               return { filename: att.filename, content: Buffer.from(arrayBuffer) };
             } catch (err) {
               this.logger.error(`Error downloading attachment ${att.filename}: ${(err as Error).message}`);
-              return { filename: att.filename, content: '' };
+              return null;
             }
           }
-          return { filename: att.filename, content: '' };
-        })
+          return null;
+        }),
       );
+      mailAttachments = resolved.filter((item): item is ResolvedAttachment => item !== null);
     }
 
     // Per-organization Gmail integration takes precedence: if the org has an

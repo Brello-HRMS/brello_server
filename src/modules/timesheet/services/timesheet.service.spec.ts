@@ -110,4 +110,54 @@ describe('TimesheetService', () => {
     const appRes = await service.approveEntry(user, 'ts-sub');
     expect(appRes.submission_status).toBe(TimesheetSubmissionStatus.APPROVED);
   });
+
+  it('lists org admin timesheet entries with mapped employee/project metadata and pagination', async () => {
+    repo.findForAdmin = jest.fn().mockResolvedValue({
+      items: [
+        {
+          id: 'ts-9',
+          user_id: 'emp-2',
+          user_first_name: 'Riya',
+          user_last_name: 'Sen',
+          user_email: 'riya@acme.com',
+          project_id: 'proj-1',
+          project_name: 'Core App',
+          entry_date: '2026-06-10',
+          start_time: '09:00',
+          end_time: '12:30',
+          worked_minutes: 210,
+          task_description: 'API integration',
+          note: null,
+          submission_status: TimesheetSubmissionStatus.SUBMITTED,
+        },
+      ],
+      total: 1,
+    });
+
+    const result = await service.listAdminEntries(user, {
+      status: TimesheetSubmissionStatus.SUBMITTED,
+      page: 1,
+      limit: 10,
+    });
+
+    expect(repo.findForAdmin).toHaveBeenCalledWith('org-1', {
+      status: TimesheetSubmissionStatus.SUBMITTED,
+      userId: undefined,
+      projectId: undefined,
+      fromDate: undefined,
+      toDate: undefined,
+      page: 1,
+      limit: 10,
+    });
+    expect(result.items).toEqual([
+      expect.objectContaining({
+        id: 'ts-9',
+        employee_name: 'Riya Sen',
+        project_name: 'Core App',
+        worked_hours: '03:30',
+        submission_status: TimesheetSubmissionStatus.SUBMITTED,
+      }),
+    ]);
+    expect(result.pagination).toEqual({ page: 1, limit: 10, total: 1 });
+  });
 });

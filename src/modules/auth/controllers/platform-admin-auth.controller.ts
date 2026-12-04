@@ -5,9 +5,11 @@ import {
   HttpCode,
   HttpStatus,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import * as express from 'express';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { PlatformAdminAuthService } from '../services/platform-admin-auth.service';
 import { CookieService } from '../services/cookie.service';
 import {
@@ -20,6 +22,7 @@ import {
 // Controller specifically for handling Platform Admin authentication flows
 @ApiTags('Platform Admin Authentication')
 @Controller('auth/platform-admin')
+@UseGuards(ThrottlerGuard)
 export class PlatformAdminAuthController {
   constructor(
     private readonly platformAdminAuthService: PlatformAdminAuthService,

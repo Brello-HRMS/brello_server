@@ -161,35 +161,41 @@ describe('AutoCheckoutService', () => {
   });
 
   it('sends pre-checkout reminder only within 30 minutes prior to cutoff and marks reminder_sent', async () => {
-    // Check in 13h45m ago with max_session_hours=14 -> cutoff in ~15m (inside 30m window)
-    const checkInInWindow = new Date(Date.now() - (13 * 60 + 45) * 60_000);
-    sessionRepo.find.mockResolvedValueOnce([
-      {
-        id: 'ses-warn',
-        attendance_record_id: 'rec-warn',
-        employee_id: 'u-1',
-        organization_id: 'org-1',
-        check_in_at: checkInInWindow,
-      },
-    ]);
-    recordRepo.findById.mockResolvedValueOnce({
-      id: 'rec-warn',
-      shift_id: 'sh-1',
-    });
-    shiftRepo.findOneByOrg.mockResolvedValueOnce({
-      id: 'sh-1',
-      end_time: '23:59',
-      is_night_shift: false,
-      auto_checkout_enabled: true,
-      overtime_grace_minutes: 600,
-      max_session_hours: 14,
-    });
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-06-15T06:00:00.000Z'));
+    try {
+      // Check in 13h45m ago with max_session_hours=14 -> cutoff in ~15m (inside 30m window)
+      const checkInInWindow = new Date(Date.now() - (13 * 60 + 45) * 60_000);
+      sessionRepo.find.mockResolvedValueOnce([
+        {
+          id: 'ses-warn',
+          attendance_record_id: 'rec-warn',
+          employee_id: 'u-1',
+          organization_id: 'org-1',
+          check_in_at: checkInInWindow,
+        },
+      ]);
+      recordRepo.findById.mockResolvedValueOnce({
+        id: 'rec-warn',
+        shift_id: 'sh-1',
+      });
+      shiftRepo.findOneByOrg.mockResolvedValueOnce({
+        id: 'sh-1',
+        end_time: '23:59',
+        is_night_shift: false,
+        auto_checkout_enabled: true,
+        overtime_grace_minutes: 900,
+        max_session_hours: 14,
+      });
 
-    const sent = await service.sendPreCheckoutReminders();
-    expect(sent).toBe(1);
-    expect(notificationService.send).toHaveBeenCalled();
-    expect(sessionRepo.update).toHaveBeenCalledWith('ses-warn', {
-      reminder_sent: true,
-    });
+      const sent = await service.sendPreCheckoutReminders();
+      expect(sent).toBe(1);
+      expect(notificationService.send).toHaveBeenCalled();
+      expect(sessionRepo.update).toHaveBeenCalledWith('ses-warn', {
+        reminder_sent: true,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

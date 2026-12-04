@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, Not } from 'typeorm';
+import { randomInt } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { LeadRepository } from '../repositories/lead.repository';
 import { OtpRepository } from '../../auth/repositories/otp.repository';
@@ -64,7 +65,7 @@ export class LeadService {
       lead_status: LeadStatus.NEW,
       is_verified: false,
       plan_id: createLeadDto.plan_id,
-      enterprise_id: createLeadDto.enterprise_id,
+      enterprise_id: undefined,
     });
 
     await this.generateAndSendOtp(lead.email);
@@ -184,7 +185,7 @@ export class LeadService {
   }
 
   private generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return randomInt(100000, 1000000).toString();
   }
 
   private calculateOtpExpiration(): Date {

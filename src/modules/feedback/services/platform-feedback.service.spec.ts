@@ -164,6 +164,7 @@ describe('PlatformFeedbackService', () => {
         ticket,
         FeedbackStatus.UNDER_REVIEW,
         'admin-1',
+        expect.anything(),
       );
       expect(statusLogRepo.log).toHaveBeenCalledWith(
         'tkt-1',
@@ -171,11 +172,13 @@ describe('PlatformFeedbackService', () => {
         FeedbackStatus.SUBMITTED,
         FeedbackStatus.UNDER_REVIEW,
         'Queued for Q2',
+        expect.anything(),
       );
       expect(ticketRepo.updatePriority).toHaveBeenCalledWith(
         ticket,
         FeedbackPriority.HIGH,
         'admin-1',
+        expect.anything(),
       );
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -209,6 +212,7 @@ describe('PlatformFeedbackService', () => {
         ticket,
         FeedbackPriority.CRITICAL,
         'admin-1',
+        expect.anything(),
       );
       expect(notificationService.broadcastAllChannels).not.toHaveBeenCalled();
     });
@@ -274,6 +278,42 @@ describe('PlatformFeedbackService', () => {
         is_internal: true,
       });
       expect(notificationService.broadcastAllChannels).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    it('forwards transaction EntityManager to updateStatus and statusLogRepo.log', async () => {
+      const txManager = { tag: 'tx-manager' };
+      dataSource.transaction.mockImplementationOnce(async (cb: any) => cb(txManager));
+      const existing = {
+        id: 'tkt-9',
+        title: 'CSV export issue',
+        ticket_status: FeedbackStatus.SUBMITTED,
+        priority: FeedbackPriority.MEDIUM,
+        submitted_by: 'u-1',
+        organization_id: 'org-1',
+      };
+      ticketRepo.findById.mockResolvedValueOnce(existing);
+
+      await service.update('tkt-9', 'admin-1', {
+        status: FeedbackStatus.UNDER_REVIEW,
+        note: 'Assigned to team',
+      });
+
+      expect(ticketRepo.updateStatus).toHaveBeenCalledWith(
+        existing,
+        FeedbackStatus.UNDER_REVIEW,
+        'admin-1',
+        txManager,
+      );
+      expect(statusLogRepo.log).toHaveBeenCalledWith(
+        'tkt-9',
+        'admin-1',
+        FeedbackStatus.SUBMITTED,
+        FeedbackStatus.UNDER_REVIEW,
+        'Assigned to team',
+        txManager,
+      );
     });
   });
 

@@ -927,13 +927,17 @@ export class EmployeeService {
     educationId: string,
     dto: AddEducationDto,
   ): Promise<any> {
-    await this.validateProfileAccess(id);
+    const profile = await this.validateProfileAccess(id);
     const existingEdu = await this.educationRepository.findById(educationId);
-    if (existingEdu) {
-      this.auditContext.setPreValue(
-        existingEdu as unknown as Record<string, unknown>,
-      );
+    if (!existingEdu) {
+      throw new NotFoundException('Education record not found.');
     }
+    if (existingEdu.user_profile_id !== profile.id) {
+      throw new ForbiddenException('You do not have permission to update this education record.');
+    }
+    this.auditContext.setPreValue(
+      existingEdu as unknown as Record<string, unknown>,
+    );
     await this.educationRepository.update(educationId, {
       school_name: dto.schoolName,
       degree: dto.degree,
@@ -945,13 +949,17 @@ export class EmployeeService {
   }
 
   async deleteEducation(id: string, educationId: string): Promise<any> {
-    await this.validateProfileAccess(id); // Ensures user exists
+    const profile = await this.validateProfileAccess(id); // Ensures user exists
     const education = await this.educationRepository.findById(educationId);
-    if (education) {
-      this.auditContext.setPreValue(
-        education as unknown as Record<string, unknown>,
-      );
+    if (!education) {
+      throw new NotFoundException('Education record not found.');
     }
+    if (education.user_profile_id !== profile.id) {
+      throw new ForbiddenException('You do not have permission to delete this education record.');
+    }
+    this.auditContext.setPreValue(
+      education as unknown as Record<string, unknown>,
+    );
     await this.educationRepository.softDelete(educationId);
     return { success: true };
   }
@@ -979,13 +987,17 @@ export class EmployeeService {
     experienceId: string,
     dto: AddExperienceDto,
   ): Promise<any> {
-    await this.validateProfileAccess(id);
+    const profile = await this.validateProfileAccess(id);
     const existingExp = await this.experienceRepository.findById(experienceId);
-    if (existingExp) {
-      this.auditContext.setPreValue(
-        existingExp as unknown as Record<string, unknown>,
-      );
+    if (!existingExp) {
+      throw new NotFoundException('Experience record not found.');
     }
+    if (existingExp.user_profile_id !== profile.id) {
+      throw new ForbiddenException('You do not have permission to update this experience record.');
+    }
+    this.auditContext.setPreValue(
+      existingExp as unknown as Record<string, unknown>,
+    );
     await this.experienceRepository.update(experienceId, {
       designation: dto.designation,
       company: dto.company,
@@ -998,13 +1010,17 @@ export class EmployeeService {
   }
 
   async deleteExperience(id: string, experienceId: string): Promise<any> {
-    await this.validateProfileAccess(id);
+    const profile = await this.validateProfileAccess(id);
     const experience = await this.experienceRepository.findById(experienceId);
-    if (experience) {
-      this.auditContext.setPreValue(
-        experience as unknown as Record<string, unknown>,
-      );
+    if (!experience) {
+      throw new NotFoundException('Experience record not found.');
     }
+    if (experience.user_profile_id !== profile.id) {
+      throw new ForbiddenException('You do not have permission to delete this experience record.');
+    }
+    this.auditContext.setPreValue(
+      experience as unknown as Record<string, unknown>,
+    );
     await this.experienceRepository.softDelete(experienceId);
     return { success: true };
   }
@@ -1333,6 +1349,26 @@ export class EmployeeService {
     }
 
     return { success: true };
+  }
+
+  async assertSameOrgEmployee(
+    targetUserId: string,
+    actor?: LoggedInUser,
+  ): Promise<void> {
+    if (!actor || actor.isPlatformAdmin || actor.userId === targetUserId) return;
+    const target = await this.userRepository.findById(targetUserId);
+    if (!target) {
+      throw new NotFoundException(`Employee with ID '${targetUserId}' not found`);
+    }
+    if (
+      actor.organizationId &&
+      target.organization_id &&
+      target.organization_id !== actor.organizationId
+    ) {
+      throw new ForbiddenException(
+        'You do not have access to this employee in another organization.',
+      );
+    }
   }
 
   private async validateProfileAccess(userId: string): Promise<UserProfile> {

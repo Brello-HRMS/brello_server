@@ -63,11 +63,16 @@ export class UserService {
   async create(createUserDto: CreateUserDto, loggedInUser?: LoggedInUser): Promise<User> {
     this.logger.log(`Creating user: ${createUserDto.email}`);
 
+    if (loggedInUser && !loggedInUser.isPlatformAdmin) {
+      createUserDto.enterprise_id = loggedInUser.enterpriseId;
+      createUserDto.organization_id = loggedInUser.organizationId;
+    }
+
     // Validate enterprise exists
-    await this.enterpriseService.findOneById(createUserDto.enterprise_id);
+    await this.enterpriseService.findOneById(createUserDto.enterprise_id, loggedInUser);
 
     // Validate organization exists
-    await this.organizationService.findOne(createUserDto.organization_id);
+    await this.organizationService.findOne(createUserDto.organization_id, loggedInUser);
 
     // Check email uniqueness
     const emailExists = await this.userRepository.emailExists(
@@ -355,14 +360,20 @@ export class UserService {
     // Verify user exists
     const existingUser = await this.findOne(id, loggedInUser);
 
+    // Prevent non-platform-admins from reassigning tenant IDs
+    if (loggedInUser && !loggedInUser.isPlatformAdmin) {
+      delete updateUserDto.enterprise_id;
+      delete updateUserDto.organization_id;
+    }
+
     // Validate enterprise if being updated
     if (updateUserDto.enterprise_id) {
-      await this.enterpriseService.findOneById(updateUserDto.enterprise_id);
+      await this.enterpriseService.findOneById(updateUserDto.enterprise_id, loggedInUser);
     }
 
     // Validate organization if being updated
     if (updateUserDto.organization_id) {
-      await this.organizationService.findOne(updateUserDto.organization_id);
+      await this.organizationService.findOne(updateUserDto.organization_id, loggedInUser);
     }
 
     // Check email uniqueness if being updated

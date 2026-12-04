@@ -313,7 +313,7 @@ export class IssuedLetterService {
     letter.acknowledged_at = acknowledgedAt;
     if (!letter.viewed_at) letter.viewed_at = acknowledgedAt;
 
-    const issuerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/letter-management/issued`;
+    const issuerUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/letter-management/issued-letters`;
     this.notificationService
       .broadcastAllChannels({
         user_id: letter.generated_by,

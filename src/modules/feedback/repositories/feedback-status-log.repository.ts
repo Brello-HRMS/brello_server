@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { FeedbackStatusLog } from '../entities/feedback-status-log.entity';
 import { FeedbackStatus } from '../enums/feedback-status.enum';
 
@@ -17,15 +17,17 @@ export class FeedbackStatusLogRepository {
     oldStatus: FeedbackStatus,
     newStatus: FeedbackStatus,
     note?: string,
+    manager?: EntityManager,
   ): Promise<void> {
-    const entry = this.repo.create({
+    const targetRepo = manager ? manager.getRepository(FeedbackStatusLog) : this.repo;
+    const entry = targetRepo.create({
       ticket_id: ticketId,
       changed_by: changedBy,
       old_status: oldStatus,
       new_status: newStatus,
       note: note ?? null,
     });
-    await this.repo.save(entry);
+    await targetRepo.save(entry);
   }
 
   async findByTicket(ticketId: string): Promise<FeedbackStatusLog[]> {

@@ -125,4 +125,35 @@ describe('OfferLifecycleService', () => {
       service.withdrawOffer(user, 'missing', { reason: 'N/A' } as any),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('extends offer expiry and updates active version token expiry', async () => {
+    const initialExpiry = new Date('2026-06-10T00:00:00.000Z');
+    const extendedOffer = {
+      id: 'off-exp',
+      offer_status: OfferStatus.SENT,
+      expires_at: initialExpiry,
+      organization_id: 'org-1',
+    };
+    offerRepo.findOneByOrg = jest.fn().mockResolvedValueOnce(extendedOffer);
+    offerRepo.update.mockResolvedValueOnce({
+      ...extendedOffer,
+      expires_at: new Date('2026-06-15T00:00:00.000Z'),
+    });
+    versionRepo.extendActiveTokenExpiry = jest.fn().mockResolvedValue(undefined);
+
+    const updated = await service.extendExpiry(user, 'off-exp', { extra_days: 5 } as any);
+
+    expect(offerRepo.update).toHaveBeenCalledWith(
+      'off-exp',
+      expect.objectContaining({
+        offer_status: OfferStatus.SENT,
+        expires_at: expect.any(Date),
+      }),
+    );
+    expect(versionRepo.extendActiveTokenExpiry).toHaveBeenCalledWith(
+      'off-exp',
+      expect.any(Date),
+    );
+    expect(updated.offer_status).toBe(OfferStatus.SENT);
+  });
 });

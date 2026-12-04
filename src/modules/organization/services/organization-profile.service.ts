@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   Logger,
   Inject,
   forwardRef,
@@ -36,6 +37,15 @@ export class OrganizationProfileService {
     this.logger.log(
       `Creating organization profile for org: ${createDto.organization_id}`,
     );
+
+    if (
+      user &&
+      !user.isPlatformAdmin &&
+      user.organizationId &&
+      createDto.organization_id !== user.organizationId
+    ) {
+      throw new ForbiddenException('You can only create a profile for your own organization');
+    }
 
     // Check if organization exists
     await this.organizationService.findOne(createDto.organization_id, user);
@@ -101,6 +111,11 @@ export class OrganizationProfileService {
         `Organization profile with ID '${id}' not found`,
       );
     }
+
+    const orgId = profile.organization?.id ?? profile.organization_id;
+    if (user && !user.isPlatformAdmin && orgId) {
+      await this.organizationService.findOne(orgId, user);
+    }
     return profile;
   }
 
@@ -109,6 +124,9 @@ export class OrganizationProfileService {
     user?: LoggedInUser,
   ): Promise<OrganizationProfile> {
     this.logger.log(`Fetching profile for organization: ${organizationId}`);
+    if (user && !user.isPlatformAdmin) {
+      await this.organizationService.findOne(organizationId, user);
+    }
     const profile =
       await this.profileRepository.findByOrganizationId(organizationId);
 

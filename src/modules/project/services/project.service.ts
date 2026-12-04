@@ -102,7 +102,7 @@ export class ProjectService {
 
     return ListingHelper.apply(queryBuilder, query, user, {
       searchFields: ['name', 'description'],
-      filterFields: ['status', 'priority'],
+      filterFields: ['project_status', 'priority'],
       alias: 'project',
     });
   }
@@ -265,6 +265,21 @@ export class ProjectService {
     const leadCount = dto.members.filter((m) => m.is_lead).length;
     if (leadCount > 1) {
       throw new BadRequestException('A project can have at most one team lead');
+    }
+
+    if (
+      dto.members.length > 0 &&
+      typeof this.projectRepository.areUsersInOrganization === 'function'
+    ) {
+      const valid = await this.projectRepository.areUsersInOrganization(
+        dto.members.map((m) => m.user_id),
+        user.organizationId,
+      );
+      if (!valid) {
+        throw new BadRequestException(
+          'All assigned team members must belong to your organization',
+        );
+      }
     }
 
     // V1: Replace existing team mapping

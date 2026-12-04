@@ -220,6 +220,56 @@ export class TimesheetService {
     return { success: true, submission_status: TimesheetSubmissionStatus.REJECTED };
   }
 
+  async listAdminEntries(
+    user: LoggedInUser,
+    query: {
+      status?: string;
+      user_id?: string;
+      project_id?: string;
+      from_date?: string;
+      to_date?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    const page = Number(query.page ?? 1) || 1;
+    const limit = Number(query.limit ?? 20) || 20;
+    const { items, total } = await this.timesheetRepository.findForAdmin(
+      user.organizationId,
+      {
+        status: query.status,
+        userId: query.user_id,
+        projectId: query.project_id,
+        fromDate: query.from_date,
+        toDate: query.to_date,
+        page,
+        limit,
+      },
+    );
+
+    return {
+      items: items.map((e) => ({
+        id: e.id,
+        user_id: e.user_id,
+        employee_name:
+          [e.user_first_name, e.user_last_name].filter(Boolean).join(' ') ||
+          e.user_email ||
+          'Employee',
+        project_id: e.project_id,
+        project_name: e.project_name ?? 'Project',
+        entry_date: e.entry_date,
+        start_time: e.start_time,
+        end_time: e.end_time,
+        worked_minutes: e.worked_minutes,
+        worked_hours: formatMinutesToHours(Number(e.worked_minutes ?? 0)),
+        task_description: e.task_description,
+        note: e.note,
+        submission_status: e.submission_status,
+      })),
+      pagination: { page, limit, total },
+    };
+  }
+
   // ─── Calendar ──────────────────────────────────────────────────────────────
 
   /**

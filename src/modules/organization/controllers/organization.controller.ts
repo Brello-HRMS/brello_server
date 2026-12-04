@@ -29,10 +29,13 @@ export class OrganizationController {
 
   @AuditLog(AuditLogModule.ORGANIZATION, AuditAction.CREATE, 'organization')
   @Post('setup')
-  @RequirePermission('ORGANISATION', 'create')
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async setupCompany(@Body() dto: SetupCompanyDto) {
-    return this.organizationService.setupCompany(dto);
+  async setupCompany(
+    @Body() dto: SetupCompanyDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.organizationService.setupCompany(dto, user);
   }
 
   @Get()

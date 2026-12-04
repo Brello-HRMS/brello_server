@@ -550,7 +550,7 @@ describe('IssuedLetterService', () => {
         ]
       )[0];
       expect(ackPayload.metadata?.ctaUrl).toBe(
-        'https://app.brello.test/letter-management/issued',
+        'https://app.brello.test/letter-management/issued-letters',
       );
       expect(auditService.log).toHaveBeenCalledWith(
         expect.objectContaining({

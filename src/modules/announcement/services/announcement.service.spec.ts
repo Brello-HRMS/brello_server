@@ -295,7 +295,7 @@ describe('AnnouncementService', () => {
       const res = await service.findOne('ann-1');
 
       expect(res.audience).toEqual({
-        type: 'DEPARTMENTS',
+        type: 'DEPARTMENT',
         department_ids: ['d-1', 'd-2'],
       });
       expect(res.analytics).toEqual({ read_count: 12 });

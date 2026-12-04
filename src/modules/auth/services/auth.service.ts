@@ -538,6 +538,14 @@ export class AuthService {
 
     await this.sessionRepository.update(payload.sessionId, {
       refresh_token_hash: newRefreshTokenHash,
+      expires_at: new Date(
+        Date.now() +
+          this.configService.get<number>('session.expirationDays', 7) *
+            24 *
+            60 *
+            60 *
+            1000,
+      ),
       last_activity: new Date(),
     });
 
@@ -716,14 +724,14 @@ export class AuthService {
       dto.purpose,
     );
 
-    // 2. Resolve user_id — from existing OTP if present, otherwise look up from DB
+    // 2. Resolve user_id — return silently if no account exists to prevent email enumeration
     let userId: string;
     if (existingOtp) {
       userId = existingOtp.user_id;
     } else {
       const user = await this.userService.findByEmail(dto.email);
       if (!user) {
-        throw new BadRequestException('No account found for this email.');
+        return;
       }
       userId = user.id;
     }

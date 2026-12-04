@@ -20,6 +20,7 @@ import {
 } from '../dto/app-module.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../core/guards/access.guard';
+import { PlatformAdminGuard } from '../../../core/guards/platform-admin.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
@@ -30,6 +31,7 @@ export class AppModuleController {
   constructor(private readonly appModuleService: AppModuleService) {}
 
   @Post()
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('ACCESS_PERMISSIONS', 'create')
   create(
@@ -60,6 +62,7 @@ export class AppModuleController {
   }
 
   @Patch('reorder')
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ACCESS_PERMISSIONS', 'edit')
   reorder(
@@ -70,6 +73,7 @@ export class AppModuleController {
   }
 
   @Patch(':id')
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ACCESS_PERMISSIONS', 'edit')
   update(
@@ -81,6 +85,7 @@ export class AppModuleController {
   }
 
   @Delete(':id')
+  @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermission('ACCESS_PERMISSIONS', 'delete')
   remove(

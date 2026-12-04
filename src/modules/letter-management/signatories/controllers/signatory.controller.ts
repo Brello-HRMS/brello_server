@@ -13,6 +13,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SignatoryService } from '../services/signatory.service';
@@ -33,7 +34,15 @@ export class SignatoryController {
   constructor(private readonly signatoryService: SignatoryService) {}
 
   @Post()
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 2 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        const ok = /^image\/(png|jpeg|jpg|webp|svg\+xml)$/i.test(file.mimetype);
+        cb(ok ? null : new BadRequestException('Only PNG/JPEG/WEBP/SVG images allowed'), ok);
+      },
+    }),
+  )
   @RequirePermission('LETTER_TEMPLATES', 'create')
   @AuditLog(AuditLogModule.LETTER_SIGNATORY, AuditAction.CREATE, 'signatory')
   @HttpCode(HttpStatus.CREATED)
@@ -48,6 +57,9 @@ export class SignatoryController {
     @Body() dto: CreateSignatoryDto,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
+    if (!file) {
+      throw new BadRequestException('Signature image file is required');
+    }
     return this.signatoryService.create(user, dto, file);
   }
 

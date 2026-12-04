@@ -1,4 +1,12 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../../../core/guards/jwt-auth.guard';
 import { PlatformAdminGuard } from '../../../core/guards/platform-admin.guard';
 import { AuditService } from '../services/audit.service';
@@ -37,6 +45,9 @@ export class PlatformAuditController {
     @Param('entityType') entityType: string,
     @Param('entityId', ParseUUIDPipe) entityId: string,
   ) {
-    return this.auditService.findEntityHistory(organizationId ?? '', entityType, entityId);
+    if (!organizationId?.trim()) {
+      throw new BadRequestException('organization_id query parameter is required');
+    }
+    return this.auditService.findEntityHistory(organizationId.trim(), entityType, entityId);
   }
 }

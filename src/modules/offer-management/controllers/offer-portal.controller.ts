@@ -52,7 +52,23 @@ export class OfferPortalController {
   }
 
   @Post(':token/documents')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        const ok =
+          /^(application\/pdf|image\/(png|jpeg|jpg|webp))$/i.test(
+            file.mimetype,
+          );
+        cb(
+          ok
+            ? null
+            : new BadRequestException('Only PDF, PNG, JPEG, or WEBP files allowed'),
+          ok,
+        );
+      },
+    }),
+  )
   async uploadOnboardingDocument(
     @Param('token') token: string,
     @Body('name') name: string,

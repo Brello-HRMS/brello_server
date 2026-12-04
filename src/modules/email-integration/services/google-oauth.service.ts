@@ -78,8 +78,9 @@ export class GoogleOAuthService {
   buildState(
     payload: Omit<OAuthStatePayload, 'nonce'>,
   ): string {
-    const state: OAuthStatePayload = {
+    const state = {
       ...payload,
+      purpose: 'gmail_oauth_state',
       nonce: randomBytes(16).toString('hex'),
     };
     return this.jwtService.sign(state, {
@@ -87,10 +88,16 @@ export class GoogleOAuthService {
     });
   }
 
-  /** Verifies and decodes a state token; throws if forged or expired. */
+  /** Verifies and decodes a state token; throws if forged, wrong purpose, or expired. */
   verifyState(state: string): OAuthStatePayload {
     try {
-      return this.jwtService.verify<OAuthStatePayload>(state);
+      const decoded = this.jwtService.verify<
+        OAuthStatePayload & { purpose?: string }
+      >(state);
+      if (decoded.purpose !== 'gmail_oauth_state') {
+        throw new UnauthorizedException('Invalid OAuth state token purpose.');
+      }
+      return decoded;
     } catch {
       throw new UnauthorizedException(
         'Invalid or expired OAuth state. Please start the connection again.',

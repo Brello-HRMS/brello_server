@@ -130,7 +130,11 @@ describe('RoleService', () => {
 
       const result = await service.create(dto, regularUser);
 
-      expect(roleRepository.findByName).toHaveBeenCalledWith('HR Manager');
+      expect(roleRepository.findByName).toHaveBeenCalledWith(
+        'HR Manager',
+        'org-1',
+        'ent-1',
+      );
       expect(roleRepository.create).toHaveBeenCalledWith({
         name: 'HR Manager',
         description: 'Manages HR',
@@ -246,6 +250,17 @@ describe('RoleService', () => {
 
       expect(roleRepository.findByFilter).toHaveBeenCalledWith('org-1', 'ent-1');
       expect(res).toEqual(roles);
+    });
+
+    it('overrides caller-supplied org/enterprise ids with logged-in user tenant ids for non-platform admins', async () => {
+      roleRepository.findByFilter.mockResolvedValueOnce([]);
+
+      await service.findByFilter('org-other', 'ent-other', regularUser);
+
+      expect(roleRepository.findByFilter).toHaveBeenCalledWith(
+        regularUser.organizationId,
+        regularUser.enterpriseId,
+      );
     });
   });
 

@@ -69,14 +69,14 @@ export class PlatformFeedbackService {
       }
     }
 
-    await this.dataSource.transaction(async () => {
+    await this.dataSource.transaction(async (manager) => {
       if (dto.status) {
         const oldStatus = ticket.ticket_status;
-        await this.ticketRepo.updateStatus(ticket, dto.status, adminId);
-        await this.statusLogRepo.log(id, adminId, oldStatus, dto.status, dto.note ?? undefined);
+        await this.ticketRepo.updateStatus(ticket, dto.status, adminId, manager);
+        await this.statusLogRepo.log(id, adminId, oldStatus, dto.status, dto.note ?? undefined, manager);
       }
       if (dto.priority) {
-        await this.ticketRepo.updatePriority(ticket, dto.priority, adminId);
+        await this.ticketRepo.updatePriority(ticket, dto.priority, adminId, manager);
       }
     });
 

@@ -1,8 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { JwtPayload } from '../interfaces/jwt-payload.interface';
+import { SessionRepository } from '../repositories/session.repository';
 
 /**
  * JWT Strategy
@@ -22,7 +23,10 @@ import { JwtPayload } from '../interfaces/jwt-payload.interface';
  */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    @Optional() private readonly sessionRepository?: SessionRepository,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -45,11 +49,16 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Invalid token payload');
     }
 
-    // We no longer strictly enforce appId or organizationId here
-    // because users in the "setup phase" will have valid tokens
-    // but no organization or app assigned yet.
-    // Domain-specific guards (like AccessGuard) and PermissionResolverService
-    // will enforce access control based on these fields later if required.
+    if (this.sessionRepository) {
+      const session = await this.sessionRepository.findById(payload.sessionId);
+      if (
+        !session ||
+        session.logout_time ||
+        (session.expires_at && new Date() > new Date(session.expires_at))
+      ) {
+        throw new UnauthorizedException('Session is expired or has been logged out');
+      }
+    }
 
     return payload;
   }

@@ -1,6 +1,13 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as jwt from 'jsonwebtoken';
+import { SessionRepository } from '../../modules/auth/repositories/session.repository';
 
 /**
  * Guard for SSE endpoints where EventSource cannot set Authorization headers.
@@ -10,9 +17,12 @@ import * as jwt from 'jsonwebtoken';
  */
 @Injectable()
 export class SseJwtGuard implements CanActivate {
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @Optional() private readonly sessionRepository?: SessionRepository,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 
     let token: string | undefined =
@@ -33,6 +43,17 @@ export class SseJwtGuard implements CanActivate {
       const secret =
         this.configService.get<string>('auth.JWT_SECRET') || 'default-secret';
       const payload = jwt.verify(token, secret) as Record<string, any>;
+
+      if (this.sessionRepository && payload.sessionId) {
+        const session = await this.sessionRepository.findById(payload.sessionId);
+        if (
+          !session ||
+          session.logout_time ||
+          (session.expires_at && new Date() > new Date(session.expires_at))
+        ) {
+          throw new UnauthorizedException('Session expired or revoked');
+        }
+      }
 
       request.user = payload;
       request.loggedInUser = {

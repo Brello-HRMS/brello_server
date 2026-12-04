@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { EntityManager, IsNull, Repository } from 'typeorm';
 import { FeedbackTicket } from '../entities/feedback-ticket.entity';
 import { FeedbackStatus } from '../enums/feedback-status.enum';
 import { FeedbackPriority } from '../enums/feedback-priority.enum';
@@ -85,6 +85,7 @@ export class FeedbackTicketRepository {
     ticket: FeedbackTicket,
     newStatus: FeedbackStatus,
     adminId: string,
+    manager?: EntityManager,
   ): Promise<FeedbackTicket> {
     ticket.ticket_status = newStatus;
     ticket.modified_by = adminId;
@@ -93,18 +94,21 @@ export class FeedbackTicketRepository {
     if (newStatus === FeedbackStatus.RESOLVED) ticket.resolved_at = new Date();
     if (newStatus === FeedbackStatus.CLOSED) ticket.closed_at = new Date();
 
-    return this.repo.save(ticket);
+    const targetRepo = manager ? manager.getRepository(FeedbackTicket) : this.repo;
+    return targetRepo.save(ticket);
   }
 
   async updatePriority(
     ticket: FeedbackTicket,
     priority: FeedbackPriority,
     adminId: string,
+    manager?: EntityManager,
   ): Promise<FeedbackTicket> {
     ticket.priority = priority;
     ticket.modified_by = adminId;
     ticket.modified_at = new Date();
-    return this.repo.save(ticket);
+    const targetRepo = manager ? manager.getRepository(FeedbackTicket) : this.repo;
+    return targetRepo.save(ticket);
   }
 
   async getStats(): Promise<{

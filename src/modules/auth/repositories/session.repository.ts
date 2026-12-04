@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, IsNull } from 'typeorm';
+import { Repository, LessThan, MoreThan, IsNull } from 'typeorm';
 import { Session } from '../entities/session.entity';
 
 // Session Repository - Implements the Repository Pattern to encapsulate data access logic
@@ -37,7 +37,7 @@ export class SessionRepository {
       where: {
         user_id: userId,
         logout_time: IsNull(),
-        expires_at: LessThan(new Date()),
+        expires_at: MoreThan(new Date()),
       },
       order: { login_time: 'DESC' },
     });

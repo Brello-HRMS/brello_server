@@ -16,24 +16,44 @@ const PATHS: Record<string, string> = {
   // Admin App
   DASHBOARD: '/',
   EMP_DIRECTORY: '/employee/directory',
-  EMP_PROFILE: '/employee/profile',
+  EMP_PROFILE: '/employee/directory',
+  EMP_PROFILE_ADMIN: '/employee/directory',
   ATTENDANCE: '/attendance/setup',
+  ATTENDANCE_SETUP: '/attendance/setup',
+  ATT_DAILY: '/attendance/daily',
+  ATTENDANCE_DAILY: '/attendance/daily',
   HOLIDAY: '/attendance/holidays',
+  LEAVE_HOLIDAYS: '/attendance/holidays',
+  LEAVE_REQUESTS: '/leave/requests',
+  LEAVE_BALANCE: '/leave/balances',
+  LEAVE_BALANCES: '/leave/balances',
   PAY_LISTING: '/payroll/listing',
+  PAYROLL_OVERVIEW: '/payroll/listing',
   PAY_PROCESS: '/payroll/runs',
   PAY_PAYSLIP: '/payroll/runs',
   REIMBURSEMENT: '/reimbursement/list',
   PROJ_CLIENTS: '/project/clients',
+  PROJECT_CLIENTS: '/project/clients',
   PROJ_PROJECTS: '/project/projects',
+  PROJECT_PROJECTS: '/project/projects',
+  PROJECT_TIMESHEET: '/project/timesheet',
   ANNOUNCEMENT: '/announcements/list',
-  ORG_DEPARTMENTS: '/organisation/departments',
-  ORG_DESIGNATIONS: '/organisation/designations',
-  ORG_POLICIES: '/organisation/policies',
+  ORG_DEPARTMENTS: '/organisation/department',
+  ORG_DESIGNATIONS: '/organisation/designation',
+  ORG_POLICIES: '/organisation/policy',
   ORG_LEAVE: '/organisation/leave-config',
+  LEAVE_SETUP: '/organisation/leave-config',
   ORG_PAYROLL: '/organisation/payroll',
   ACCESS_USERS: '/access/users',
   ACCESS_ROLES: '/access/roles',
+  ACCESS_PERMISSIONS: '/access/permissions',
+  BILLING_PLAN: '/billing/plan',
+  BILLING_INVOICE: '/billing/invoice',
+  BILLING_INVOICES: '/billing/invoice',
   COMPANY_STRUCTURE: '/company-structure',
+  AUDIT_LOG: '/audit',
+  SUPPORT_FEEDBACK: '/support/feedback',
+  SUPPORT_REPORT: '/support/report',
   // Employee App
   EMP_DASHBOARD: '/',
   EMP_ATTENDANCE: '/attendance/me',
@@ -76,7 +96,7 @@ async function run() {
     const r = await c.query(
       `UPDATE modules m
        SET path = $1, updated_at = NOW()
-       FROM apps a
+       FROM app a
        WHERE m.app_id = a.id
          AND UPPER(a.name) = 'EMPLOYEE'
          AND m.code = $2
