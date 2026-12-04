@@ -69,6 +69,7 @@ export interface IndexReimbursementInput {
   title: string;
   amount?: number;
   currency?: string;
+  employee_id?: string;
 }
 
 @Injectable()
@@ -373,6 +374,9 @@ export class SearchIndexingService {
       keywords: reimbursement.title,
       route: '/reimbursement/list',
       permissions: ['REIMBURSEMENT', 'EMP_REIMBURSEMENT'],
+      metadata: reimbursement.employee_id
+        ? { owner_id: reimbursement.employee_id }
+        : undefined,
       is_active: true,
     });
   }

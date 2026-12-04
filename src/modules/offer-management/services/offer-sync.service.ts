@@ -94,6 +94,7 @@ export class OfferSyncService {
     );
 
     await this.assignSalaryFromOffer(offer, userId);
+    await this.employeeService.onboardEmployee(userId, actorId);
     await this.finalizeSync(offer, userId, 'Offer synced to create Employee record');
 
     this.logger.log(`Successfully synced offer ${offer.id} -> User ${userId}`);

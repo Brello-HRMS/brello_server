@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -302,6 +303,9 @@ export class CorrectionRequestService {
   async getOne(user: LoggedInUser, id: string) {
     const request = await this.correctionRepo.findById(id, user.organizationId);
     if (!request) throw new NotFoundException('Correction request not found.');
+    if (request.employee_id !== user.userId && !user.isPlatformAdmin) {
+      throw new ForbiddenException('You can only view your own correction requests.');
+    }
     return request;
   }
 

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FeedbackTicketRepository } from '../repositories/feedback-ticket.repository';
 import { FeedbackCommentRepository } from '../repositories/feedback-comment.repository';
@@ -11,13 +12,18 @@ import { OrgQueryFeedbackDto } from '../dto/org-query-feedback.dto';
 import { FeedbackStatus } from '../enums/feedback-status.enum';
 import { FeedbackPriority } from '../enums/feedback-priority.enum';
 import { FeedbackType } from '../enums/feedback-type.enum';
-import { FEEDBACK_CATEGORIES, ISSUE_CATEGORIES } from '../enums/feedback-category.enum';
+import {
+  FEEDBACK_CATEGORIES,
+  ISSUE_CATEGORIES,
+} from '../enums/feedback-category.enum';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
 // Platform admin user ID / email to notify — resolved via env/config in production
-const PLATFORM_ADMIN_NOTIFICATION_USER_ID = process.env.PLATFORM_ADMIN_USER_ID ?? null;
-const PLATFORM_ADMIN_NOTIFICATION_EMAIL = process.env.PLATFORM_ADMIN_EMAIL ?? null;
+const PLATFORM_ADMIN_NOTIFICATION_USER_ID =
+  process.env.PLATFORM_ADMIN_USER_ID ?? null;
+const PLATFORM_ADMIN_NOTIFICATION_EMAIL =
+  process.env.PLATFORM_ADMIN_EMAIL ?? null;
 
 @Injectable()
 export class FeedbackService {
@@ -56,7 +62,8 @@ export class FeedbackService {
         organization_id: organizationId,
         event_type: NotificationEventType.FEEDBACK_SUBMITTED,
         title: `Support Ticket Received: ${dto.title}`,
-        message: 'Thank you for reaching out! We have received your ticket and our support team will review it shortly.',
+        message:
+          'Thank you for reaching out! We have received your ticket and our support team will review it shortly.',
         metadata: {
           ticket_id: ticket.id,
           category: 'Support Ticket',
@@ -93,17 +100,30 @@ export class FeedbackService {
     organizationId: string,
     enterpriseId: string,
     query: OrgQueryFeedbackDto,
+    submittedBy?: string,
   ) {
-    const [items, total] = await this.ticketRepo.findByOrg(organizationId, enterpriseId, query);
+    const [items, total] = submittedBy
+      ? await this.ticketRepo.findByOrg(
+          organizationId,
+          enterpriseId,
+          query,
+          submittedBy,
+        )
+      : await this.ticketRepo.findByOrg(organizationId, enterpriseId, query);
     return {
       items,
       pagination: { page: query.page ?? 1, limit: query.limit ?? 20, total },
     };
   }
 
-  async findOne(id: string, organizationId: string) {
+  async findOne(id: string, organizationId: string, submittedBy?: string) {
     const ticket = await this.ticketRepo.findByIdAndOrg(id, organizationId);
     if (!ticket) throw new NotFoundException('Feedback ticket not found.');
+    if (submittedBy && ticket.submitted_by !== submittedBy) {
+      throw new ForbiddenException(
+        'You can only view your own feedback tickets.',
+      );
+    }
 
     const comments = await this.commentRepo.findByTicket(id, false);
     return { ...ticket, comments };
@@ -114,9 +134,18 @@ export class FeedbackService {
     userId: string,
     organizationId: string,
     dto: AddCommentDto,
+    restrictToSubmitter = false,
   ) {
-    const ticket = await this.ticketRepo.findByIdAndOrg(ticketId, organizationId);
+    const ticket = await this.ticketRepo.findByIdAndOrg(
+      ticketId,
+      organizationId,
+    );
     if (!ticket) throw new NotFoundException('Feedback ticket not found.');
+    if (restrictToSubmitter && ticket.submitted_by !== userId) {
+      throw new ForbiddenException(
+        'You can only comment on your own feedback tickets.',
+      );
+    }
 
     const comment = await this.commentRepo.create({
       ticket_id: ticketId,
@@ -141,20 +170,34 @@ export class FeedbackService {
   }
 
   private validateTypeCategory(type: FeedbackType, category: any) {
-    if (type === FeedbackType.FEEDBACK && !FEEDBACK_CATEGORIES.includes(category)) {
+    if (
+      type === FeedbackType.FEEDBACK &&
+      !FEEDBACK_CATEGORIES.includes(category)
+    ) {
       throw new BadRequestException(
         `Category "${category}" is not valid for type FEEDBACK. Use FEATURE_REQUEST, SUGGESTION, or PRAISE.`,
       );
     }
-    if (type === FeedbackType.ISSUE_REPORT && !ISSUE_CATEGORIES.includes(category)) {
+    if (
+      type === FeedbackType.ISSUE_REPORT &&
+      !ISSUE_CATEGORIES.includes(category)
+    ) {
       throw new BadRequestException(
         `Category "${category}" is not valid for type ISSUE_REPORT. Use BUG, UI_UX, PERFORMANCE, or DATA_ISSUE.`,
       );
     }
   }
 
-  private notifyPlatformAdmin(title: string, message: string, metadata: Record<string, any>) {
-    if (!PLATFORM_ADMIN_NOTIFICATION_USER_ID && !PLATFORM_ADMIN_NOTIFICATION_EMAIL) return;
+  private notifyPlatformAdmin(
+    title: string,
+    message: string,
+    metadata: Record<string, any>,
+  ) {
+    if (
+      !PLATFORM_ADMIN_NOTIFICATION_USER_ID &&
+      !PLATFORM_ADMIN_NOTIFICATION_EMAIL
+    )
+      return;
     this.notificationService
       .broadcastAllChannels({
         user_id: PLATFORM_ADMIN_NOTIFICATION_USER_ID ?? undefined,

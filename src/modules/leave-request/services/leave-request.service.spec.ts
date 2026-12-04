@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { LeaveRequestService } from './leave-request.service';
@@ -195,5 +196,20 @@ describe('LeaveRequestService', () => {
     await expect(
       service.adminCancel({ ...user, userId: 'mgr-1' }, 'lr-2', { reason: 'Undo' }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('blocks non-admin employee from reading another employee leave request details or history', async () => {
+    requestRepo.findById.mockResolvedValue({
+      id: 'lr-other',
+      employee_id: 'emp-other',
+      organization_id: 'org-1',
+    });
+
+    await expect(
+      service.getById(user, 'lr-other', true),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.getHistory(user, 'lr-other', true),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

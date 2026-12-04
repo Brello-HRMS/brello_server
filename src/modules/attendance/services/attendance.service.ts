@@ -1108,6 +1108,8 @@ export class AttendanceService {
           checkOutLoc = 'Office Location';
         }
 
+        const autoCheckoutSession = rSessions.find((s) => s.is_auto_checkout);
+
         return {
           attendance_id: r.id,
           date: r.date,
@@ -1122,6 +1124,10 @@ export class AttendanceService {
           check_in_location: checkInLoc,
           check_out_location: checkOutLoc,
           notes: r.notes,
+          auto_checkout_session_id: autoCheckoutSession?.id ?? null,
+          auto_checkout_at: autoCheckoutSession?.check_out_at
+            ? autoCheckoutSession.check_out_at.toISOString()
+            : null,
         };
       }),
       pagination: { page, limit, total },

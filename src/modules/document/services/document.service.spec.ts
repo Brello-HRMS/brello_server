@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { DocumentService } from './document.service';
 import { FolderType, StorageProvider } from '../enums/document.enum';
 import { Status } from '../../../common/enums';
@@ -598,6 +602,55 @@ describe('DocumentService', () => {
         deleted_at: expect.any(Date),
       });
       expect(result).toEqual({ success: true });
+    });
+  });
+
+  describe('access control & IDOR protection', () => {
+    it('blocks non-admin employee from viewing or deleting another employee personal document', async () => {
+      documentRepository.findById.mockResolvedValue({
+        id: 'doc-other',
+        organization_id: 'org-1',
+        employee_id: 'other-user',
+        modified_by: 'other-user',
+        folder_type: FolderType.EMPLOYEE_DOCUMENT,
+        status: Status.ACTIVE,
+      });
+
+      await expect(service.findOne('doc-other', user)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(service.remove('doc-other', user)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('blocks cross-organization document access even on org-readable folder types', async () => {
+      documentRepository.findById.mockResolvedValue({
+        id: 'doc-org2',
+        organization_id: 'org-2',
+        folder_type: FolderType.ORGANIZATION_DOCUMENT,
+        status: Status.ACTIVE,
+      });
+
+      await expect(service.findOne('doc-org2', user)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('defaults personal upload employeeId to requester userId when omitted', async () => {
+      await service.generateUploadUrl(user, {
+        folderType: FolderType.EMPLOYEE_DOCUMENT,
+        originalName: 'id.pdf',
+        mimeType: 'application/pdf',
+        size: 512,
+      });
+
+      expect(documentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          employee_id: 'user-1',
+          folder_type: FolderType.EMPLOYEE_DOCUMENT,
+        }),
+      );
     });
   });
 });

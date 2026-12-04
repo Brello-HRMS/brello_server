@@ -91,6 +91,11 @@ export class AttendanceController {
     return this.attendanceService.getMyHistory(user, query);
   }
 
+  @Get('me/rules')
+  getMyRules(@LoggedInUser() user: LoggedInUserInterface) {
+    return this.attendanceService.getEffectiveRules(user);
+  }
+
   @Get('rules')
   getRules(@LoggedInUser() user: LoggedInUserInterface) {
     return this.attendanceService.getEffectiveRules(user);

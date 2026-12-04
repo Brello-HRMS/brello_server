@@ -3,8 +3,10 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { PayslipService } from '../services/payslip.service';
 import { PayslipPdfService } from '../services/payslip-pdf.service';
 import { JwtAuthGuard } from '../../../core/guards/jwt-auth.guard';
@@ -54,6 +56,21 @@ export class PayrollPayslipController {
     return this.payslipPdfService.getDownloadUrl(user, id, itemId);
   }
 
+  @Get('runs/:id/payslips/:itemId/pdf/download')
+  @UseGuards(JwtAuthGuard, AccessGuard)
+  @RequirePermission('PAYROLL_OVERVIEW', 'view')
+  async downloadPayslipPdf(
+    @CurrentUser() user: LoggedInUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, fileName } = await this.payslipPdfService.getPdfBuffer(user, id, itemId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(buffer);
+  }
+
   // ─── Employee self-service: own payslips ─────────────────────────────────────
 
   @Get('me/payslips')
@@ -78,5 +95,18 @@ export class PayrollPayslipController {
     @Param('itemId', ParseUUIDPipe) itemId: string,
   ) {
     return this.payslipPdfService.getMyDownloadUrl(user, itemId);
+  }
+
+  @Get('me/payslips/:itemId/pdf/download')
+  @UseGuards(JwtAuthGuard)
+  async downloadMyPayslipPdf(
+    @CurrentUser() user: LoggedInUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, fileName } = await this.payslipPdfService.getMyPdfBuffer(user, itemId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(buffer);
   }
 }

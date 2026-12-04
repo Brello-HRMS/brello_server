@@ -106,4 +106,26 @@ describe('PayslipPdfService', () => {
 
     expect(storage.uploadFile).not.toHaveBeenCalled();
   });
+
+  it('returns direct DB download path and PDF buffer for getMyDownloadUrl and getMyPdfBuffer in database mode', async () => {
+    const dbConfig = { get: jest.fn().mockReturnValue('DATABASE') } as any;
+    const dbService = new PayslipPdfService(
+      itemRepo,
+      { ...payslipService, getMyPayslip: jest.fn().mockResolvedValue(samplePayslip) },
+      storage,
+      dbConfig,
+    );
+
+    itemRepo.findLockedItemForUser = jest
+      .fn()
+      .mockResolvedValue({ id: 'item-db', payroll_run_id: 'run1' });
+
+    const { url } = await dbService.getMyDownloadUrl(user, 'item-db');
+    expect(url).toBe('/api/v1/payroll/me/payslips/item-db/pdf/download');
+
+    const { buffer, fileName } = await dbService.getMyPdfBuffer(user, 'item-db');
+    expect(Buffer.isBuffer(buffer)).toBe(true);
+    expect(buffer.length).toBeGreaterThan(0);
+    expect(fileName).toBe('payslip-apr-2026.pdf');
+  });
 });

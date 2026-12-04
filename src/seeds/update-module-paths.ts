@@ -36,10 +36,21 @@ const PATHS: Record<string, string> = {
   COMPANY_STRUCTURE: '/company-structure',
   // Employee App
   EMP_DASHBOARD: '/',
+  EMP_ATTENDANCE: '/attendance/me',
+  EMP_TIMESHEET: '/timesheet/me',
+  EMP_LEAVE: '/leave/me',
+  EMP_HOLIDAY: '/holiday',
   EMP_REIMBURSEMENT: '/reimbursement/me',
   EMP_PAYSLIP: '/payslips/me',
+  EMP_PROJECT: '/project/me',
+  EMP_HR_LETTERS: '/letters/me',
+  EMP_POLICY: '/policy',
   EMP_ANNOUNCEMENT: '/announcements/me',
   EMP_COMPANY_STRUCTURE: '/team',
+};
+
+const EMPLOYEE_ONLY_PATHS: Record<string, string> = {
+  EMP_PROFILE: '/profile',
 };
 
 async function run() {
@@ -58,6 +69,20 @@ async function run() {
       [path, code],
     );
     if (!r.rowCount) missing.push(code);
+    updated += r.rowCount ?? 0;
+  }
+
+  for (const [code, path] of Object.entries(EMPLOYEE_ONLY_PATHS)) {
+    const r = await c.query(
+      `UPDATE modules m
+       SET path = $1, updated_at = NOW()
+       FROM apps a
+       WHERE m.app_id = a.id
+         AND UPPER(a.name) = 'EMPLOYEE'
+         AND m.code = $2
+         AND m.deleted_at IS NULL`,
+      [path, code],
+    );
     updated += r.rowCount ?? 0;
   }
 

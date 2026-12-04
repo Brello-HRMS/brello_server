@@ -75,7 +75,7 @@ async function run() {
   try {
     const projs = await q(`SELECT id, enterprise_id, organization_id, name, client_id, status FROM ${SCHEMA}.projects WHERE deleted_at IS NULL`);
     for (const p of projs) {
-      await upsert(p.enterprise_id, p.organization_id, p.id, 'project', 'projects', p.name, p.status || '', p.name, `/project/clients/${p.client_id}/projects/${p.id}`, ['PROJECT_PROJECTS']);
+      await upsert(p.enterprise_id, p.organization_id, p.id, 'project', 'projects', p.name, p.status || '', p.name, `/project/clients/${p.client_id}/projects/${p.id}`, ['PROJECT_PROJECTS', 'EMP_PROJECT']);
     }
     console.log(`Synced ${projs.length} projects.`);
   } catch(e) { console.log(`Projects skipped: ${e.message}`); }
@@ -84,7 +84,7 @@ async function run() {
   try {
     const anns = await q(`SELECT id, enterprise_id, organization_id, title, priority FROM ${SCHEMA}.announcements WHERE deleted_at IS NULL`);
     for (const a of anns) {
-      await upsert(a.enterprise_id, a.organization_id, a.id, 'announcement', 'announcements', a.title, a.priority || '', a.title, `/announcements/list`, ['ANNOUNCEMENT']);
+      await upsert(a.enterprise_id, a.organization_id, a.id, 'announcement', 'announcements', a.title, a.priority || '', a.title, `/announcements/list`, ['ANNOUNCEMENT', 'EMP_ANNOUNCEMENT']);
     }
     console.log(`Synced ${anns.length} announcements.`);
   } catch(e) { console.log(`Announcements skipped: ${e.message}`); }
@@ -111,17 +111,17 @@ async function run() {
   try {
     const hols = await q(`SELECT id, enterprise_id, organization_id, name, calendar_id, type FROM ${SCHEMA}.holidays WHERE deleted_at IS NULL`);
     for (const h of hols) {
-      await upsert(h.enterprise_id, h.organization_id, h.id, 'holiday', 'holidays', h.name, h.type || '', h.name, `/attendance/holidays/${h.calendar_id}`, ['LEAVE_HOLIDAYS']);
+      await upsert(h.enterprise_id, h.organization_id, h.id, 'holiday', 'holidays', h.name, h.type || '', h.name, `/attendance/holidays/${h.calendar_id}`, ['LEAVE_HOLIDAYS', 'EMP_HOLIDAY']);
     }
     console.log(`Synced ${hols.length} holidays.`);
   } catch(e) { console.log(`Holidays skipped: ${e.message}`); }
 
   // 10. Reimbursements
   try {
-    const reims = await q(`SELECT id, enterprise_id, organization_id, title, amount, currency FROM ${SCHEMA}.reimbursement WHERE deleted_at IS NULL`);
+    const reims = await q(`SELECT id, enterprise_id, organization_id, employee_id, title, amount, currency FROM ${SCHEMA}.reimbursement WHERE deleted_at IS NULL`);
     for (const r of reims) {
       const subtitle = r.amount !== undefined && r.amount !== null ? `${r.currency || 'INR'} ${r.amount}` : '';
-      await upsert(r.enterprise_id, r.organization_id, r.id, 'reimbursement', 'reimbursements', r.title, subtitle, r.title, `/reimbursement/list`, ['REIMBURSEMENT']);
+      await upsert(r.enterprise_id, r.organization_id, r.id, 'reimbursement', 'reimbursements', r.title, subtitle, r.title, `/reimbursement/list`, ['REIMBURSEMENT', 'EMP_REIMBURSEMENT']);
     }
     console.log(`Synced ${reims.length} reimbursements.`);
   } catch(e) { console.log(`Reimbursements skipped: ${e.message}`); }

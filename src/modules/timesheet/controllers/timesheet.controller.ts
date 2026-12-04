@@ -32,7 +32,7 @@ export class TimesheetController {
   // ─── Dashboard ──────────────────────────────────────────────────────────────
 
   @Get('dashboard')
-  @RequirePermission('PROJECT_TIMESHEET', 'view')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'view')
   getDashboard(@LoggedInUser() user: LoggedInUserInterface) {
     return this.timesheetService.getDashboard(user);
   }
@@ -40,7 +40,7 @@ export class TimesheetController {
   // ─── Assigned Projects Dropdown ─────────────────────────────────────────────
 
   @Get('projects')
-  @RequirePermission('PROJECT_TIMESHEET', 'view')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'view')
   getAssignedProjects(@LoggedInUser() user: LoggedInUserInterface) {
     return this.timesheetService.getAssignedProjects(user);
   }
@@ -48,7 +48,7 @@ export class TimesheetController {
   // ─── Calendar ───────────────────────────────────────────────────────────────
 
   @Get('calendar')
-  @RequirePermission('PROJECT_TIMESHEET', 'view')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'view')
   getCalendarEntries(
     @LoggedInUser() user: LoggedInUserInterface,
     @Query() query: TimesheetCalendarQueryDto,
@@ -59,7 +59,7 @@ export class TimesheetController {
   // ─── Create ─────────────────────────────────────────────────────────────────
 
   @Post()
-  @RequirePermission('PROJECT_TIMESHEET', 'create')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'create')
   @HttpCode(HttpStatus.CREATED)
   createEntry(
     @LoggedInUser() user: LoggedInUserInterface,
@@ -71,7 +71,7 @@ export class TimesheetController {
   // ─── Update ─────────────────────────────────────────────────────────────────
 
   @Patch(':id')
-  @RequirePermission('PROJECT_TIMESHEET', 'update')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'update')
   updateEntry(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,10 +80,43 @@ export class TimesheetController {
     return this.timesheetService.updateEntry(user, id, dto);
   }
 
+  // ─── Submit & Approval ──────────────────────────────────────────────────────
+
+  @Post('submit')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'create')
+  @HttpCode(HttpStatus.OK)
+  submitEntries(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body() dto: { ids?: string[]; from_date?: string; to_date?: string },
+  ) {
+    return this.timesheetService.submitEntries(user, dto);
+  }
+
+  @Post(':id/approve')
+  @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
+  @HttpCode(HttpStatus.OK)
+  approveEntry(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.timesheetService.approveEntry(user, id);
+  }
+
+  @Post(':id/reject')
+  @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
+  @HttpCode(HttpStatus.OK)
+  rejectEntry(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto?: { reason?: string },
+  ) {
+    return this.timesheetService.rejectEntry(user, id, dto?.reason);
+  }
+
   // ─── Delete ─────────────────────────────────────────────────────────────────
 
   @Delete(':id')
-  @RequirePermission('PROJECT_TIMESHEET', 'delete')
+  @RequirePermission(['PROJECT_TIMESHEET', 'EMP_TIMESHEET'], 'delete')
   @HttpCode(HttpStatus.OK)
   deleteEntry(
     @LoggedInUser() user: LoggedInUserInterface,

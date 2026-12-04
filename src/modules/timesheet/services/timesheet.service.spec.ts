@@ -82,4 +82,32 @@ describe('TimesheetService', () => {
       ForbiddenException,
     );
   });
+
+  it('blocks update/delete once submitted and supports submitEntries & approveEntry workflows', async () => {
+    repo.findById.mockResolvedValue({
+      id: 'ts-sub',
+      user_id: 'u-1',
+      organization_id: 'org-1',
+      submission_status: TimesheetSubmissionStatus.SUBMITTED,
+    });
+    repo.update = jest.fn().mockResolvedValue(undefined);
+
+    await expect(
+      service.updateEntry(user, 'ts-sub', { task_description: 'Edit' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.deleteEntry(user, 'ts-sub')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+
+    repo.findDraftsByIdsOrRange = jest.fn().mockResolvedValue([
+      { id: 'ts-1', submission_status: TimesheetSubmissionStatus.DRAFT },
+      { id: 'ts-2', submission_status: TimesheetSubmissionStatus.REJECTED },
+    ]);
+    const subRes = await service.submitEntries(user, { ids: ['ts-1', 'ts-2'] });
+    expect(subRes.submitted_count).toBe(2);
+    expect(repo.update).toHaveBeenCalledTimes(2);
+
+    const appRes = await service.approveEntry(user, 'ts-sub');
+    expect(appRes.submission_status).toBe(TimesheetSubmissionStatus.APPROVED);
+  });
 });

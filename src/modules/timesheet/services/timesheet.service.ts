@@ -73,6 +73,15 @@ export class TimesheetService {
     this.logger.log(`Updating timesheet entry ${entryId} for user ${user.userId}`);
 
     const entry = await this.findOwnedEntryOrFail(entryId, user);
+    if (
+      entry.submission_status === TimesheetSubmissionStatus.SUBMITTED ||
+      entry.submission_status === TimesheetSubmissionStatus.PENDING_APPROVAL ||
+      entry.submission_status === TimesheetSubmissionStatus.APPROVED
+    ) {
+      throw new ConflictException(
+        `Cannot modify timesheet entry in '${entry.submission_status}' status.`,
+      );
+    }
 
     // Resolve the effective values after the patch
     const effectiveProjectId = dto.project_id ?? entry.project_id;
@@ -122,10 +131,93 @@ export class TimesheetService {
   async deleteEntry(user: LoggedInUser, entryId: string) {
     this.logger.log(`Soft-deleting timesheet entry ${entryId} for user ${user.userId}`);
 
-    await this.findOwnedEntryOrFail(entryId, user);
+    const entry = await this.findOwnedEntryOrFail(entryId, user);
+    if (
+      entry.submission_status === TimesheetSubmissionStatus.SUBMITTED ||
+      entry.submission_status === TimesheetSubmissionStatus.PENDING_APPROVAL ||
+      entry.submission_status === TimesheetSubmissionStatus.APPROVED
+    ) {
+      throw new ConflictException(
+        `Cannot delete timesheet entry in '${entry.submission_status}' status.`,
+      );
+    }
     await this.timesheetRepository.softDelete(entryId, user.userId);
 
     return { success: true };
+  }
+
+  async submitEntries(
+    user: LoggedInUser,
+    dto: { ids?: string[]; from_date?: string; to_date?: string },
+  ) {
+    const entries = await this.timesheetRepository.findDraftsByIdsOrRange(
+      user.organizationId,
+      user.userId,
+      dto,
+    );
+    if (entries.length === 0) {
+      throw new BadRequestException('No draft or rejected timesheet entries found to submit.');
+    }
+
+    const now = new Date();
+    for (const entry of entries) {
+      await this.timesheetRepository.update(entry.id, {
+        submission_status: TimesheetSubmissionStatus.SUBMITTED,
+        modified_by: user.userId,
+        modified_at: now,
+      });
+    }
+
+    return {
+      submitted_count: entries.length,
+      ids: entries.map((e) => e.id),
+      submission_status: TimesheetSubmissionStatus.SUBMITTED,
+    };
+  }
+
+  async approveEntry(user: LoggedInUser, entryId: string) {
+    const entry = await this.timesheetRepository.findById(entryId, user.organizationId);
+    if (!entry) {
+      throw new NotFoundException(`Timesheet entry "${entryId}" not found`);
+    }
+    if (
+      entry.submission_status !== TimesheetSubmissionStatus.SUBMITTED &&
+      entry.submission_status !== TimesheetSubmissionStatus.PENDING_APPROVAL
+    ) {
+      throw new ConflictException(
+        `Only submitted timesheet entries can be approved (current: ${entry.submission_status}).`,
+      );
+    }
+    const now = new Date();
+    await this.timesheetRepository.update(entryId, {
+      submission_status: TimesheetSubmissionStatus.APPROVED,
+      modified_by: user.userId,
+      modified_at: now,
+    });
+    return { success: true, submission_status: TimesheetSubmissionStatus.APPROVED };
+  }
+
+  async rejectEntry(user: LoggedInUser, entryId: string, reason?: string) {
+    const entry = await this.timesheetRepository.findById(entryId, user.organizationId);
+    if (!entry) {
+      throw new NotFoundException(`Timesheet entry "${entryId}" not found`);
+    }
+    if (
+      entry.submission_status !== TimesheetSubmissionStatus.SUBMITTED &&
+      entry.submission_status !== TimesheetSubmissionStatus.PENDING_APPROVAL
+    ) {
+      throw new ConflictException(
+        `Only submitted timesheet entries can be rejected (current: ${entry.submission_status}).`,
+      );
+    }
+    const now = new Date();
+    await this.timesheetRepository.update(entryId, {
+      submission_status: TimesheetSubmissionStatus.REJECTED,
+      note: reason?.trim() ? reason.trim() : entry.note,
+      modified_by: user.userId,
+      modified_at: now,
+    });
+    return { success: true, submission_status: TimesheetSubmissionStatus.REJECTED };
   }
 
   // ─── Calendar ──────────────────────────────────────────────────────────────

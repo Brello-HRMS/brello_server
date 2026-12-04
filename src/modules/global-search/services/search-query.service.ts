@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
-import { SEARCHABLE_MODULES } from '../config/searchable-modules';
+import { SEARCHABLE_MODULES, SearchableModuleConfig } from '../config/searchable-modules';
 import {
   GlobalSearchDocumentRepository,
   SearchResult,
@@ -44,7 +45,68 @@ export class SearchQueryService {
     private readonly searchDocumentRepository: GlobalSearchDocumentRepository,
     private readonly recentSearchRepository: RecentSearchRepository,
     private readonly permissionResolverService: PermissionResolverService,
+    @Optional() private readonly dataSource?: DataSource,
   ) {}
+
+  private resolveConfigRoute(
+    config: SearchableModuleConfig,
+    permissionSet: Set<string>,
+    isPlatformAdmin: boolean,
+  ): string {
+    if (
+      !isPlatformAdmin &&
+      !permissionSet.has(config.permission) &&
+      config.employeePermission &&
+      permissionSet.has(config.employeePermission) &&
+      config.employeeRoute
+    ) {
+      return config.employeeRoute;
+    }
+    return config.route;
+  }
+
+  private async filterResultsForUser(
+    rawResults: SearchResult[],
+    user: LoggedInUser,
+    permissionSet: Set<string>,
+    isPlatformAdmin: boolean,
+  ): Promise<SearchResult[]> {
+    let filtered = rawResults;
+
+    if (!isPlatformAdmin && !permissionSet.has('REIMBURSEMENT')) {
+      filtered = filtered.filter(
+        (r) =>
+          r.module_key !== 'reimbursements' ||
+          r.metadata?.owner_id === user.userId,
+      );
+    }
+
+    if (
+      !isPlatformAdmin &&
+      !permissionSet.has('PROJECT_PROJECTS') &&
+      this.dataSource &&
+      filtered.some((r) => r.module_key === 'projects')
+    ) {
+      const assignedRows = await this.dataSource
+        .createQueryBuilder()
+        .select('ptm.project_id', 'project_id')
+        .from('project_team_mappings', 'ptm')
+        .where('ptm.user_id = :userId', { userId: user.userId })
+        .getRawMany<{ project_id: string }>();
+      const assignedIds = new Set(assignedRows.map((row) => row.project_id));
+      filtered = filtered.filter(
+        (r) => r.module_key !== 'projects' || assignedIds.has(r.entity_id),
+      );
+    }
+
+    return filtered.map((r) => {
+      const config = SEARCHABLE_MODULES.find((m) => m.module_key === r.module_key);
+      if (!config) return r;
+      const targetRoute = this.resolveConfigRoute(config, permissionSet, isPlatformAdmin);
+      if (targetRoute === config.route || !r.route) return r;
+      return { ...r, route: targetRoute };
+    });
+  }
 
   async search(
     query: string,
@@ -62,9 +124,11 @@ export class SearchQueryService {
 
     const resolved = await this.getCachedPermissions(user);
     const userPermissions = resolved.codes;
+    const permissionSet = new Set(userPermissions);
+    const isPlatformAdmin = Boolean(user.isPlatformAdmin);
     const moduleKey = options?.module?.trim() || undefined;
 
-    const results =
+    const rawResults =
       moduleKey || options?.limit || user.isPlatformAdmin
         ? await this.searchDocumentRepository.search(
             user.enterpriseId,
@@ -84,13 +148,20 @@ export class SearchQueryService {
             userPermissions,
           );
 
+    const results = await this.filterResultsForUser(
+      rawResults,
+      user,
+      permissionSet,
+      isPlatformAdmin,
+    );
+
     return {
       modules: this.extractMatchingModules(
         results,
         trimmed,
         resolved.modules,
         userPermissions,
-        Boolean(user.isPlatformAdmin),
+        isPlatformAdmin,
       ),
       results,
     };
@@ -214,6 +285,7 @@ export class SearchQueryService {
     const seenKeys = new Set<string>();
     const seenRoutes = new Set<string>();
     const modules: ModuleInfo[] = [];
+    const permissionSet = new Set(userPermissions);
 
     for (const result of results) {
       if (seenKeys.has(result.module_key)) continue;
@@ -222,9 +294,10 @@ export class SearchQueryService {
         (m) => m.module_key === result.module_key,
       );
       if (config) {
-        modules.push({ label: config.label, route: config.route });
+        const resolvedRoute = this.resolveConfigRoute(config, permissionSet, isPlatformAdmin);
+        modules.push({ label: config.label, route: resolvedRoute });
         seenKeys.add(result.module_key);
-        seenRoutes.add(config.route);
+        seenRoutes.add(resolvedRoute);
       }
 
       if (modules.length >= 5) return modules;
@@ -234,21 +307,42 @@ export class SearchQueryService {
     const lowerQuery = query.toLowerCase();
     if (lowerQuery.length < 2) return modules;
 
-    const permissionSet = new Set(userPermissions);
     for (const config of SEARCHABLE_MODULES) {
-      if (seenKeys.has(config.module_key) || seenRoutes.has(config.route)) continue;
-      if (!isPlatformAdmin && !permissionSet.has(config.permission)) continue;
+      const hasPermission =
+        isPlatformAdmin ||
+        permissionSet.has(config.permission) ||
+        Boolean(config.employeePermission && permissionSet.has(config.employeePermission));
+      if (!hasPermission) continue;
+      const resolvedRoute = this.resolveConfigRoute(config, permissionSet, isPlatformAdmin);
+      if (seenKeys.has(config.module_key) || seenRoutes.has(resolvedRoute)) continue;
       if (config.label.toLowerCase().includes(lowerQuery)) {
-        modules.push({ label: config.label, route: config.route });
+        modules.push({ label: config.label, route: resolvedRoute });
         seenKeys.add(config.module_key);
-        seenRoutes.add(config.route);
+        seenRoutes.add(resolvedRoute);
       }
       if (modules.length >= 5) return modules;
     }
 
+    const EMPLOYEE_MODULE_PATHS: Record<string, string> = {
+      EMP_DASHBOARD: '/',
+      EMP_PROFILE: '/profile',
+      EMP_ATTENDANCE: '/attendance/me',
+      EMP_TIMESHEET: '/timesheet/me',
+      EMP_LEAVE: '/leave/me',
+      EMP_HOLIDAY: '/holiday',
+      EMP_REIMBURSEMENT: '/reimbursement/me',
+      EMP_PAYSLIP: '/payslips/me',
+      EMP_PROJECT: '/project/me',
+      EMP_HR_LETTERS: '/letters/me',
+      EMP_POLICY: '/policy',
+      EMP_ANNOUNCEMENT: '/announcements/me',
+      EMP_COMPANY_STRUCTURE: '/team',
+    };
+
     for (const mod of resolvedModules) {
-      if (!mod.name || !mod.path) continue;
-      const normalizedPath = mod.path.replace(/^\/admin(?=\/)/, '');
+      const fallbackPath = EMPLOYEE_MODULE_PATHS[mod.code] ?? mod.path;
+      if (!mod.name || !fallbackPath) continue;
+      const normalizedPath = fallbackPath.replace(/^\/admin(?=\/)/, '');
       if (seenRoutes.has(normalizedPath)) continue;
       if (mod.name.toLowerCase().includes(lowerQuery)) {
         modules.push({ label: mod.name, route: normalizedPath });

@@ -54,6 +54,33 @@ export class TimesheetRepository {
     });
   }
 
+  async findDraftsByIdsOrRange(
+    organizationId: string,
+    userId: string,
+    options: { ids?: string[]; from_date?: string; to_date?: string },
+  ): Promise<TimesheetEntry[]> {
+    const qb = this.timesheetRepo
+      .createQueryBuilder('t')
+      .where('t.organization_id = :orgId', { orgId: organizationId })
+      .andWhere('t.user_id = :userId', { userId })
+      .andWhere('t.is_deleted = false')
+      .andWhere('t.submission_status IN (:...statuses)', {
+        statuses: ['DRAFT', 'REJECTED'],
+      });
+
+    if (options.ids?.length) {
+      qb.andWhere('t.id IN (:...ids)', { ids: options.ids });
+    }
+    if (options.from_date) {
+      qb.andWhere('t.entry_date >= :fromDate', { fromDate: options.from_date });
+    }
+    if (options.to_date) {
+      qb.andWhere('t.entry_date <= :toDate', { toDate: options.to_date });
+    }
+
+    return qb.getMany();
+  }
+
   // ─── Single Entry Lookups ────────────────────────────────────────────────
 
   async findById(

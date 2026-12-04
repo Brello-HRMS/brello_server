@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { DeepPartial } from 'typeorm';
@@ -164,13 +165,24 @@ export class ProjectService {
     return qb.orderBy('project.name', 'ASC').getMany();
   }
 
-  async findOne(id: string, user: LoggedInUser): Promise<Project> {
+  async findOne(
+    id: string,
+    user: LoggedInUser,
+    requireTeamMembership = false,
+  ): Promise<Project> {
     this.logger.log(`Fetching project: ${id}`);
 
     const project = await this.projectRepository.findById(id);
 
     if (!project || project.organization_id !== user.organizationId) {
       throw new NotFoundException(`Project with ID "${id}" not found`);
+    }
+
+    if (requireTeamMembership) {
+      const isMember = project.team?.some((m) => m.user_id === user.userId);
+      if (!isMember) {
+        throw new ForbiddenException('You can only view projects assigned to you.');
+      }
     }
 
     return project;
@@ -282,15 +294,23 @@ export class ProjectService {
     });
   }
 
-  async getTeam(id: string, user: LoggedInUser) {
+  async getTeam(
+    id: string,
+    user: LoggedInUser,
+    requireTeamMembership = false,
+  ) {
     this.logger.log(`Fetching team for project: ${id}`);
-    await this.findOne(id, user);
+    await this.findOne(id, user, requireTeamMembership);
     return this.projectRepository.getTeam(id);
   }
 
-  async getContracts(id: string, user: LoggedInUser) {
+  async getContracts(
+    id: string,
+    user: LoggedInUser,
+    requireTeamMembership = false,
+  ) {
     this.logger.log(`Fetching contracts for project: ${id}`);
-    await this.findOne(id, user);
+    await this.findOne(id, user, requireTeamMembership);
     return this.projectRepository.getContracts(id);
   }
 

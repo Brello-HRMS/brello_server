@@ -1,7 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import PDFDocument from 'pdfkit';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { StorageService } from '../../document/services/storage.service';
+import { StorageProvider } from '../../document/enums/document.enum';
 import { PayrollRunItemRepository } from '../repositories/payroll-run-item.repository';
 import { PayslipService } from './payslip.service';
 import { PayrollRun } from '../entities/payroll-run.entity';
@@ -26,10 +28,17 @@ export class PayslipPdfService {
     private readonly itemRepo: PayrollRunItemRepository,
     private readonly payslipService: PayslipService,
     private readonly storage: StorageService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
+
+  private usesS3Storage(): boolean {
+    if (!this.configService) return true;
+    return this.configService.get<string>('storage.provider') === StorageProvider.S3;
+  }
 
   /** Generates and stores a PDF for every processed item in a locked run. */
   async generateForRun(user: LoggedInUser, run: PayrollRun): Promise<void> {
+    if (!this.usesS3Storage()) return;
     const items = await this.itemRepo.findAllByRun(run.id);
     for (const item of items) {
       if (item.item_status !== PayrollItemStatus.PROCESSED) continue;
@@ -44,7 +53,7 @@ export class PayslipPdfService {
     }
   }
 
-  /** Returns a presigned download URL, generating the PDF on demand if needed. */
+  /** Returns a presigned download URL, or an authenticated API download path in DB/local mode. */
   async getDownloadUrl(
     user: LoggedInUser,
     runId: string,
@@ -53,6 +62,10 @@ export class PayslipPdfService {
     const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
     if (!item) {
       throw new NotFoundException('Payroll item not found.');
+    }
+
+    if (!this.usesS3Storage()) {
+      return { url: `/api/v1/payroll/runs/${runId}/payslips/${itemId}/pdf/download` };
     }
 
     let key = item.payslip_pdf_key;
@@ -64,7 +77,7 @@ export class PayslipPdfService {
     return { url };
   }
 
-  /** Returns a presigned download URL for the logged-in user's own locked payslip. */
+  /** Returns a download URL for the logged-in user's own locked payslip. */
   async getMyDownloadUrl(
     user: LoggedInUser,
     itemId: string,
@@ -78,6 +91,10 @@ export class PayslipPdfService {
       throw new NotFoundException('Payslip not found.');
     }
 
+    if (!this.usesS3Storage()) {
+      return { url: `/api/v1/payroll/me/payslips/${itemId}/pdf/download` };
+    }
+
     let key = item.payslip_pdf_key;
     if (!key) {
       key = await this.renderAndStore(user, item.payroll_run_id, item.id);
@@ -85,6 +102,29 @@ export class PayslipPdfService {
 
     const url = await this.storage.generatePresignedDownloadUrl(key);
     return { url };
+  }
+
+  async getPdfBuffer(
+    user: LoggedInUser,
+    runId: string,
+    itemId: string,
+  ): Promise<{ buffer: Buffer; fileName: string }> {
+    const payslip = await this.payslipService.getPayslip(user, runId, itemId);
+    const buffer = await this.render(payslip);
+    const month = payslip?.period?.month ?? 'payslip';
+    const year = payslip?.period?.year ?? '';
+    return { buffer, fileName: `payslip-${month}-${year}.pdf` };
+  }
+
+  async getMyPdfBuffer(
+    user: LoggedInUser,
+    itemId: string,
+  ): Promise<{ buffer: Buffer; fileName: string }> {
+    const payslip = await this.payslipService.getMyPayslip(user, itemId);
+    const buffer = await this.render(payslip);
+    const month = payslip?.period?.month ?? 'payslip';
+    const year = payslip?.period?.year ?? '';
+    return { buffer, fileName: `payslip-${month}-${year}.pdf` };
   }
 
   /** Builds the payslip payload, renders a PDF, uploads it, and stores the key. */

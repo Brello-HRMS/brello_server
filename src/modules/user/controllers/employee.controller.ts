@@ -77,6 +77,110 @@ export class EmployeeController {
     return this.employeeService.getEmployeeDashboardStats(user);
   }
 
+  @Get('me')
+  getMyProfile(@LoggedInUser() user: LoggedInUserInterface) {
+    return this.employeeService.getEmployeeAggregate(user.userId, user);
+  }
+
+  @Patch('me/personal')
+  @AuditLog(AuditLogModule.EMPLOYEE, AuditAction.UPDATE, 'employee')
+  updateMyPersonalDetails(
+    @Body() dto: UpdateEmployeeProfileDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.updatePersonalDetails(user.userId, dto, user.userId);
+  }
+
+  @Post('me/photo')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file'))
+  uploadMyPhoto(
+    @UploadedFile()
+    file: {
+      buffer: Buffer;
+      originalname: string;
+      mimetype: string;
+      size: number;
+    },
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.setEmployeePhoto(user, user.userId, file);
+  }
+
+  @Post('me/emergency-contact')
+  updateMyEmergencyContact(
+    @Body() dto: UpdateEmergencyContactDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.updateEmergencyContact(user.userId, dto);
+  }
+
+  @Post('me/documents')
+  uploadMyDocuments(
+    @Body() dto: UploadDocumentsDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.uploadDocuments(user.userId, dto, user.userId);
+  }
+
+  @Delete('me/documents/:docId')
+  removeMyDocument(
+    @Param('docId', ParseUUIDPipe) docId: string,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.removeDocument(user.userId, docId);
+  }
+
+  @Post('me/education')
+  addMyEducation(
+    @Body() dto: AddEducationDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.addEducation(user.userId, dto);
+  }
+
+  @Patch('me/education/:eduId')
+  updateMyEducation(
+    @Param('eduId', ParseUUIDPipe) eduId: string,
+    @Body() dto: AddEducationDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.updateEducation(user.userId, eduId, dto);
+  }
+
+  @Delete('me/education/:eduId')
+  deleteMyEducation(
+    @Param('eduId', ParseUUIDPipe) eduId: string,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.deleteEducation(user.userId, eduId);
+  }
+
+  @Post('me/experience')
+  addMyExperience(
+    @Body() dto: AddExperienceDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.addExperience(user.userId, dto);
+  }
+
+  @Patch('me/experience/:expId')
+  updateMyExperience(
+    @Param('expId', ParseUUIDPipe) expId: string,
+    @Body() dto: AddExperienceDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.updateExperience(user.userId, expId, dto);
+  }
+
+  @Delete('me/experience/:expId')
+  deleteMyExperience(
+    @Param('expId', ParseUUIDPipe) expId: string,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.deleteExperience(user.userId, expId);
+  }
+
   @Get('stats')
   getDashboardStats(@LoggedInUser() user: LoggedInUserInterface) {
     return this.employeeService.getDashboardStats(user.organizationId);
@@ -108,8 +212,11 @@ export class EmployeeController {
   }
 
   @Get(':id')
-  async getEmployeeAggregate(@Param('id', ParseUUIDPipe) id: string) {
-    return this.employeeService.getEmployeeAggregate(id);
+  async getEmployeeAggregate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.getEmployeeAggregate(id, user);
   }
 
   @AuditLog(AuditLogModule.EMPLOYEE, AuditAction.UPDATE, 'employee')

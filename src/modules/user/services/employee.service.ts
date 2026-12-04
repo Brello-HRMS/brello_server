@@ -4,8 +4,10 @@ import {
   ConflictException,
   Logger,
   BadRequestException,
+  ForbiddenException,
+  Optional,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager, IsNull } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 
 import { UserRepository } from '../repositories/user.repository';
@@ -76,6 +78,9 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 
 import { LeaveBalanceService } from '../../leave-balance/services/leave-balance.service';
+import { Role } from '../../role/entities/role.entity';
+import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
+import { PermissionResolverService } from '../../rbac/services/permission-resolver.service';
 
 @Injectable()
 export class EmployeeService {
@@ -102,7 +107,88 @@ export class EmployeeService {
     private readonly auditService: IAuditService,
     private readonly auditContext: AuditContextService,
     private readonly leaveBalanceService: LeaveBalanceService,
+    @Optional()
+    private readonly permissionResolver?: PermissionResolverService,
   ) {}
+
+  private async ensureRoleAssigned(
+    userId: string,
+    organizationId?: string | null,
+    preferredRoleId?: string | null,
+    manager?: EntityManager,
+  ): Promise<string | null> {
+    if (!organizationId) return null;
+    const repoProvider =
+      manager && typeof manager.getRepository === 'function'
+        ? manager
+        : typeof this.dataSource?.getRepository === 'function'
+          ? this.dataSource
+          : null;
+    if (!repoProvider) return null;
+
+    const roleRepo = repoProvider.getRepository(Role);
+    const mapRepo = repoProvider.getRepository(UserRoleMap);
+
+    let targetRole: Role | null = null;
+    if (preferredRoleId) {
+      targetRole = await roleRepo.findOne({
+        where: [
+          { id: preferredRoleId, organization_id: organizationId, status: Status.ACTIVE },
+          { id: preferredRoleId, organization_id: IsNull(), status: Status.ACTIVE },
+        ],
+      });
+      if (!targetRole) {
+        throw new BadRequestException(
+          'Selected role does not belong to this organization.',
+        );
+      }
+    } else {
+      const existingMaps = await mapRepo.count({
+        where: { user_id: userId, organization_id: organizationId },
+      });
+      if (existingMaps > 0) return null;
+
+      targetRole =
+        (await roleRepo
+          .createQueryBuilder('r')
+          .where('r.organization_id = :organizationId', { organizationId })
+          .andWhere('r.status = :status', { status: Status.ACTIVE })
+          .andWhere('(UPPER(r.code) = :code OR UPPER(r.name) = :code)', {
+            code: 'EMPLOYEE',
+          })
+          .getOne()) ??
+        (await roleRepo
+          .createQueryBuilder('r')
+          .where('r.organization_id IS NULL')
+          .andWhere('r.is_default = true')
+          .andWhere('r.status = :status', { status: Status.ACTIVE })
+          .andWhere('(UPPER(r.code) = :code OR UPPER(r.name) = :code)', {
+            code: 'EMPLOYEE',
+          })
+          .getOne());
+    }
+
+    if (!targetRole) return null;
+
+    const alreadyMapped = await mapRepo.count({
+      where: {
+        user_id: userId,
+        role_id: targetRole.id,
+        organization_id: organizationId,
+      },
+    });
+    if (!alreadyMapped) {
+      await mapRepo.save(
+        mapRepo.create({
+          user_id: userId,
+          role_id: targetRole.id,
+          organization_id: organizationId,
+        }),
+      );
+    }
+
+    return targetRole.id;
+  }
 
   // Convert blank strings on a unique-constrained payload to null so empty values
   // don't collide on Postgres unique indexes (which treat '' as a distinct value).
@@ -238,6 +324,14 @@ export class EmployeeService {
         await queryRunner.manager.save(emergencyInstance);
       }
 
+      // 4. Assign default EMPLOYEE role so user can log in immediately once invited/active
+      await this.ensureRoleAssigned(
+        savedUser.id,
+        organizationId || dto.organization_id,
+        undefined,
+        queryRunner.manager,
+      );
+
       await queryRunner.commitTransaction();
 
       this.logger.log(
@@ -295,10 +389,40 @@ export class EmployeeService {
     }
   }
 
-  async getEmployeeAggregate(id: string): Promise<any> {
+  private async canViewEmployeeProfile(requester: LoggedInUser): Promise<boolean> {
+    if (requester.isPlatformAdmin) return true;
+    if (!this.permissionResolver) return false;
+    const checks: [string, string][] = [
+      ['ACCESS_USERS', 'view'],
+      ['EMP_PROFILE', 'view'],
+      ['EMP_PROFILE_ADMIN', 'view'],
+      ['EMP_DIRECTORY', 'view'],
+    ];
+    for (const [mod, act] of checks) {
+      if (await this.permissionResolver.hasPermission(requester, mod, act)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async getEmployeeAggregate(id: string, requester?: LoggedInUser): Promise<any> {
     const user = await this.userRepository.findById(id);
     if (!user) {
       throw new NotFoundException(`Employee with ID '${id}' not found`);
+    }
+
+    if (requester && !requester.isPlatformAdmin) {
+      if (
+        requester.organizationId &&
+        user.organization_id &&
+        user.organization_id !== requester.organizationId
+      ) {
+        throw new ForbiddenException('You do not have access to this employee.');
+      }
+      if (requester.userId !== id && !(await this.canViewEmployeeProfile(requester))) {
+        throw new ForbiddenException('You do not have permission to view this profile.');
+      }
     }
 
     let profileData: UserProfile | null = null;
@@ -310,26 +434,57 @@ export class EmployeeService {
     return {
       id: user.id,
       firstName: user.first_name,
+      middleName: user.middle_name ?? null,
       lastName: user.last_name,
       email: user.email,
       phone: user.phone,
+      status: user.status,
       reportsTo: user.reports_to_id,
+      departmentId: user.department_id ?? null,
+      designationId: user.designation_id ?? null,
+      department: user.department
+        ? { id: user.department.id, name: user.department.name }
+        : null,
+      designation: user.designation
+        ? { id: user.designation.id, title: user.designation.title }
+        : null,
       avatar: this.buildDocumentUrl(profileData?.photo),
       profile: profileData
         ? {
             employeeId: profileData.employee_id,
             type: profileData.type,
+            employeeStatus: profileData.employee_status,
             dob: profileData.dob,
             gender: profileData.gender,
+            maritalStatus: profileData.marital_status,
+            bloodGroup: profileData.blood_group,
+            employmentType: profileData.employment_type,
+            workLocation: profileData.work_location,
+            workModel: profileData.work_location,
+            address: profileData.present_address,
+            presentAddress: profileData.present_address,
+            permanentAddress: profileData.permanent_address,
             joiningDate: profileData.joining_date,
+            probationPeriod: profileData.probation_period,
             noticePeriod: profileData.notice_period,
             currentSalary: profileData.current_salary,
+            annualCtc: profileData.annual_ctc,
+            monthlyGross: profileData.monthly_gross,
+            allowances: profileData.allowances,
+            bonus: profileData.bonus,
+            totalCtc: profileData.total_ctc,
+            taxRegime: profileData.tax_regime,
           }
         : null,
       education: profileData?.educations || [],
       experience: profileData?.experiences || [],
       assets: profileData?.assets || [],
-      documents: profileData?.documents || [],
+      documents: (profileData?.documents || []).map((doc) => ({
+        ...doc,
+        size: doc.document?.size ?? null,
+        mimeType: doc.document?.mime_type ?? null,
+        url: doc.document ? this.buildDocumentUrl(doc.document) : null,
+      })),
       bankInfo: profileData?.bank_info || {},
       govInfo: profileData?.gov_info || {},
       emergencyContact: profileData?.emergency_contacts || [],
@@ -538,9 +693,14 @@ export class EmployeeService {
     if (dto.gender) updateData.gender = dto.gender;
     if (dto.maritalStatus) updateData.marital_status = dto.maritalStatus;
     if (dto.bloodGroup) updateData.blood_group = dto.bloodGroup;
+    if (dto.phone) updateData.phone = dto.phone;
     if (dto.presentAddress) updateData.present_address = dto.presentAddress;
     if (dto.permanentAddress)
       updateData.permanent_address = dto.permanentAddress;
+
+    if (dto.phone) {
+      await this.userRepository.update(id, { phone: dto.phone });
+    }
 
     const updatedProfile = await this.profileRepository.update(
       user.user_profile_id,
@@ -615,14 +775,18 @@ export class EmployeeService {
     if (!user) throw new NotFoundException('Employee not found');
 
     const oldValue = {
-      role_id: user.plan_id, // Assuming role/plan link or similar
       assets: await this.assetsRepository.findByUserProfileId(
         user.user_profile_id,
       ),
     };
 
+    let assignedRoleId: string | null = null;
     if (dto.roleId) {
-      await this.userRepository.update(id, { plan_id: dto.roleId });
+      assignedRoleId = await this.ensureRoleAssigned(
+        id,
+        user.organization_id,
+        dto.roleId,
+      );
     }
 
     if (dto.assignedAssets) {
@@ -639,20 +803,19 @@ export class EmployeeService {
       }
     }
 
-    const updatedUser = await this.userRepository.findById(id);
     await this.createAuditLog(
       actorId,
       'UPDATE_SYSTEM_ACCESS',
       oldValue,
       {
-        role_id: updatedUser?.plan_id,
+        role_id: assignedRoleId ?? dto.roleId ?? null,
         assets: dto.assignedAssets,
       },
       id,
       'user',
     );
 
-    return { success: true };
+    return { success: true, roleId: assignedRoleId ?? dto.roleId ?? null };
   }
 
   async updatePayrollInformation(
@@ -943,8 +1106,15 @@ export class EmployeeService {
   }
 
   async removeDocument(id: string, docId: string): Promise<any> {
-    await this.validateProfileAccess(id);
-    await this.documentRepository.softDelete(docId); // docId from parameter could be the user_document table ID, not S3 doc ID
+    const profile = await this.validateProfileAccess(id);
+    const existing = await this.documentRepository.findById(docId);
+    if (!existing) {
+      throw new NotFoundException('Document record not found.');
+    }
+    if (existing.user_profile_id !== profile.id) {
+      throw new ForbiddenException('You do not have permission to remove this document.');
+    }
+    await this.documentRepository.softDelete(docId);
     return { success: true };
   }
 
@@ -1179,6 +1349,8 @@ export class EmployeeService {
     const profile = await this.validateProfileAccess(id);
 
     const oldValue = { employee_status: profile.employee_status };
+
+    await this.ensureRoleAssigned(id, profile.organization_id);
 
     await this.profileRepository.update(profile.id, {
       employee_status: EmployeeStatus.INVITED,
@@ -1453,6 +1625,13 @@ export class EmployeeService {
       });
 
       await queryRunner.manager.update(User, id, { status: Status.ACTIVE });
+
+      await this.ensureRoleAssigned(
+        id,
+        user.organization_id,
+        undefined,
+        queryRunner.manager,
+      );
 
       await queryRunner.commitTransaction();
     } catch (err) {

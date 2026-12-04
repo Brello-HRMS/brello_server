@@ -16,6 +16,7 @@ import { ReimbursementStatus } from '../enums/reimbursement.enum';
 import { SearchIndexingService } from '../../global-search/services/search-indexing.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { Document } from '../../document/entities/document.entity';
+import { DocumentService } from '../../document/services/document.service';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
@@ -29,6 +30,8 @@ export class ReimbursementService {
     private readonly documentRepo: Repository<Document>,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly documentService?: DocumentService,
   ) {}
 
   /**
@@ -161,8 +164,32 @@ export class ReimbursementService {
       query,
     );
 
+    const docIds = items.flatMap((item) =>
+      (item.attachments ?? []).map((att) => att.document_id).filter(Boolean),
+    );
+    const docMap = new Map<string, Document>();
+    if (docIds.length > 0 && this.documentRepo) {
+      const docs = await this.documentRepo.find({ where: { id: In(docIds) } });
+      for (const doc of docs) {
+        docMap.set(doc.id, doc);
+      }
+    }
+
+    const enrichedItems = items.map((item) => ({
+      ...item,
+      attachments: (item.attachments ?? []).map((att) => {
+        const doc = docMap.get(att.document_id);
+        return {
+          ...att,
+          original_name: doc?.original_name ?? null,
+          mime_type: doc?.mime_type ?? null,
+          url: doc && this.documentService ? this.documentService.buildViewUrl(doc) : null,
+        };
+      }),
+    }));
+
     return {
-      items,
+      items: enrichedItems,
       pagination: {
         page: query.page ?? 1,
         limit: query.limit ?? 20,

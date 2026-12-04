@@ -119,6 +119,18 @@ export class AuthService {
       throw err;
     }
 
+    if (user.status === Status.PENDING) {
+      try {
+        await this.employeeService.activateEmployee(user.id, user.id);
+        const refreshed = await this.userService.findByEmail(loginDto.email);
+        if (refreshed) user = refreshed;
+      } catch (err) {
+        this.logger.warn(
+          `Password login auto-activation failed for ${loginDto.email}: ${(err as Error).message}`,
+        );
+      }
+    }
+
     const isSetupRequired = !user.organization_id && !user.is_platform_admin;
     const result = await this.buildAuthResponse(user, loginDto.device_fingerprint, isSetupRequired);
 

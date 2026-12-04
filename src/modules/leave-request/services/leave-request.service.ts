@@ -522,6 +522,7 @@ export class LeaveRequestService {
   async getById(
     user: LoggedInUser,
     id: string,
+    restrictToEmployee = false,
   ): Promise<{
     id: string;
     status: LeaveRequestStatus;
@@ -548,6 +549,9 @@ export class LeaveRequestService {
     const request = await this.requestRepo.findById(id, user.organizationId);
     if (!request) {
       throw new NotFoundException(`REQUEST_NOT_FOUND: ${id}`);
+    }
+    if (restrictToEmployee && request.employee_id !== user.userId) {
+      throw new ForbiddenException('You can only view your own leave requests.');
     }
     const employee = await this.userRepo.findOne({
       where: { id: request.employee_id },
@@ -592,6 +596,7 @@ export class LeaveRequestService {
   async getHistory(
     user: LoggedInUser,
     id: string,
+    restrictToEmployee = false,
   ): Promise<
     Array<{
       id: string;
@@ -605,6 +610,9 @@ export class LeaveRequestService {
   > {
     const request = await this.requestRepo.findById(id, user.organizationId);
     if (!request) throw new NotFoundException(`REQUEST_NOT_FOUND: ${id}`);
+    if (restrictToEmployee && request.employee_id !== user.userId) {
+      throw new ForbiddenException('You can only view history for your own leave requests.');
+    }
 
     const entries = await this.historyRepo.findByRequest(id);
     const actorIds = [...new Set(entries.map((e) => e.actor_id))];
@@ -1603,6 +1611,7 @@ export class LeaveRequestService {
     to_date: string;
     total_days: number;
     is_half_day: boolean;
+    half_day_slot: HalfDaySlot | null;
     reason: string;
     manager_note: string | null;
     submitted_at: Date | null;
@@ -1617,6 +1626,7 @@ export class LeaveRequestService {
       to_date: r.to_date,
       total_days: Number(r.total_days),
       is_half_day: r.is_half_day,
+      half_day_slot: r.half_day_slot ?? null,
       reason: r.reason,
       manager_note: this.resolveManagerNote(r),
       submitted_at: r.submitted_at,

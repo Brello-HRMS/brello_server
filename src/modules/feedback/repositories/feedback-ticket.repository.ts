@@ -33,6 +33,7 @@ export class FeedbackTicketRepository {
     organizationId: string,
     enterpriseId: string,
     query: OrgQueryFeedbackDto,
+    submittedBy?: string,
   ): Promise<[FeedbackTicket[], number]> {
     const qb = this.repo
       .createQueryBuilder('t')
@@ -40,6 +41,9 @@ export class FeedbackTicketRepository {
       .andWhere('t.enterprise_id = :enterpriseId', { enterpriseId })
       .andWhere('t.deleted_at IS NULL');
 
+    if (submittedBy) {
+      qb.andWhere('t.submitted_by = :submittedBy', { submittedBy });
+    }
     if (query.type) qb.andWhere('t.type = :type', { type: query.type });
     if (query.category) qb.andWhere('t.category = :category', { category: query.category });
     if (query.status) qb.andWhere('t.ticket_status = :status', { status: query.status });

@@ -3,6 +3,8 @@ export interface SearchableModuleConfig {
   label: string;
   route: string;
   permission: string;
+  employeeRoute?: string;
+  employeePermission?: string;
 }
 
 export const SEARCHABLE_MODULES: SearchableModuleConfig[] = [
@@ -35,18 +37,24 @@ export const SEARCHABLE_MODULES: SearchableModuleConfig[] = [
     label: 'Projects',
     route: '/project/projects',
     permission: 'PROJECT_PROJECTS',
+    employeeRoute: '/project/me',
+    employeePermission: 'EMP_PROJECT',
   },
   {
     module_key: 'announcements',
     label: 'Announcements',
     route: '/announcements/list',
     permission: 'ANNOUNCEMENT',
+    employeeRoute: '/announcements/me',
+    employeePermission: 'EMP_ANNOUNCEMENT',
   },
   {
     module_key: 'company_policies',
     label: 'Policies',
     route: '/organisation/policy',
     permission: 'ORG_POLICIES',
+    employeeRoute: '/policy',
+    employeePermission: 'EMP_POLICY',
   },
   {
     module_key: 'roles',
@@ -59,11 +67,15 @@ export const SEARCHABLE_MODULES: SearchableModuleConfig[] = [
     label: 'Holidays',
     route: '/attendance/holidays',
     permission: 'LEAVE_HOLIDAYS',
+    employeeRoute: '/holiday',
+    employeePermission: 'EMP_HOLIDAY',
   },
   {
     module_key: 'reimbursements',
     label: 'Reimbursements',
     route: '/reimbursement/list',
     permission: 'REIMBURSEMENT',
+    employeeRoute: '/reimbursement/me',
+    employeePermission: 'EMP_REIMBURSEMENT',
   },
 ];

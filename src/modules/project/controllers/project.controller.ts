@@ -13,6 +13,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
   Query,
+  Optional,
 } from '@nestjs/common';
 import { ProjectService } from '../services/project.service';
 import { UpdateProjectDto } from '../dto/update-project.dto';
@@ -25,11 +26,23 @@ import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interface
 import { AuditLog } from '../../audit/decorators/audit-log.decorator';
 import { AuditLogModule } from '../../audit/enums/audit-log-module.enum';
 import { AuditAction } from '../../audit/enums/audit-action.enum';
+import { PermissionResolverService } from '../../rbac/services/permission-resolver.service';
 
 @Controller('projects')
 @UseGuards(JwtAuthGuard, AccessGuard)
 export class ProjectController {
-  constructor(private readonly projectService: ProjectService) {}
+  constructor(
+    private readonly projectService: ProjectService,
+    @Optional() private readonly permissionResolver?: PermissionResolverService,
+  ) {}
+
+  private async hasAdminProjectView(
+    user: LoggedInUserInterface,
+  ): Promise<boolean> {
+    if (user?.isPlatformAdmin) return true;
+    if (!this.permissionResolver) return false;
+    return this.permissionResolver.hasPermission(user, 'PROJECT_PROJECTS', 'view');
+  }
 
   @Get()
   @RequirePermission('PROJECT_PROJECTS', 'view')
@@ -51,13 +64,14 @@ export class ProjectController {
   }
 
   @Get(':id')
-  @RequirePermission('PROJECT_PROJECTS', 'view')
+  @RequirePermission(['PROJECT_PROJECTS', 'EMP_PROJECT'], 'view')
   @HttpCode(HttpStatus.OK)
-  findOne(
+  async findOne(
     @Param('id', ParseUUIDPipe) id: string,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.projectService.findOne(id, user);
+    const requireTeamCheck = !(await this.hasAdminProjectView(user));
+    return this.projectService.findOne(id, user, requireTeamCheck);
   }
 
   @AuditLog(AuditLogModule.PROJECT, AuditAction.UPDATE, 'project')
@@ -107,23 +121,25 @@ export class ProjectController {
   }
 
   @Get(':id/team')
-  @RequirePermission('PROJECT_PROJECTS', 'view')
+  @RequirePermission(['PROJECT_PROJECTS', 'EMP_PROJECT'], 'view')
   @HttpCode(HttpStatus.OK)
-  getTeam(
+  async getTeam(
     @Param('id', ParseUUIDPipe) id: string,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.projectService.getTeam(id, user);
+    const requireTeamCheck = !(await this.hasAdminProjectView(user));
+    return this.projectService.getTeam(id, user, requireTeamCheck);
   }
 
   @Get(':id/contracts')
-  @RequirePermission('PROJECT_PROJECTS', 'view')
+  @RequirePermission(['PROJECT_PROJECTS', 'EMP_PROJECT'], 'view')
   @HttpCode(HttpStatus.OK)
-  getContracts(
+  async getContracts(
     @Param('id', ParseUUIDPipe) id: string,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.projectService.getContracts(id, user);
+    const requireTeamCheck = !(await this.hasAdminProjectView(user));
+    return this.projectService.getContracts(id, user, requireTeamCheck);
   }
 
   @AuditLog(AuditLogModule.PROJECT, AuditAction.UNASSIGN, 'project_team_member', { entityIdParam: 'userId' })

@@ -100,6 +100,13 @@ export class UpdateEmployeeProfileDto {
 
   @IsString()
   @IsOptional()
+  @Matches(/^\+?[1-9]\d{1,14}$/, {
+    message: 'Valid E.164 phone number required',
+  })
+  phone?: string;
+
+  @IsString()
+  @IsOptional()
   presentAddress?: string;
 
   @IsString()

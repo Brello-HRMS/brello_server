@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { FeedbackService } from './feedback.service';
 import { FeedbackType } from '../enums/feedback-type.enum';
 import { FeedbackCategory } from '../enums/feedback-category.enum';
@@ -219,6 +223,21 @@ describe('FeedbackService', () => {
         is_internal: false,
       });
       expect(res.id).toBe('cmt-1');
+    });
+
+    it('blocks non-admin employee from viewing or commenting on another user ticket', async () => {
+      ticketRepo.findByIdAndOrg.mockResolvedValue({
+        id: 'tkt-2',
+        submitted_by: 'u-owner',
+      });
+
+      await expect(
+        service.findOne('tkt-2', 'org-1', 'u-attacker'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      await expect(
+        service.addComment('tkt-2', 'u-attacker', 'org-1', { body: 'Sneak' }, true),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 });

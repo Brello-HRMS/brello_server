@@ -43,7 +43,7 @@ export class CompanyPolicyController {
     }
 
     @Get('grouped')
-    @RequirePermission('ORG_POLICIES', 'view')
+    @RequirePermission(['ORG_POLICIES', 'EMP_POLICY'], 'view')
     @HttpCode(HttpStatus.OK)
     async findGrouped(@LoggedInUser() user: LoggedInUserInterface) {
         const canEdit = await this.permissionResolver.hasPermission(user, 'ORG_POLICIES', 'edit');
@@ -51,7 +51,7 @@ export class CompanyPolicyController {
     }
 
     @Get(':id')
-    @RequirePermission('ORG_POLICIES', 'view')
+    @RequirePermission(['ORG_POLICIES', 'EMP_POLICY'], 'view')
     @HttpCode(HttpStatus.OK)
     async findOne(
         @LoggedInUser() user: LoggedInUserInterface,

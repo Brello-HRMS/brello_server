@@ -12,6 +12,7 @@ import {
   Post,
   Query,
   UseGuards,
+  Optional,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../core/guards/access.guard';
@@ -29,11 +30,24 @@ import { ListLeaveRequestQueryDto } from '../dto/list-leave-request-query.dto';
 import { AuditLog } from '../../audit/decorators/audit-log.decorator';
 import { AuditLogModule } from '../../audit/enums/audit-log-module.enum';
 import { AuditAction } from '../../audit/enums/audit-action.enum';
+import { PermissionResolverService } from '../../rbac/services/permission-resolver.service';
 
 @Controller('leave-requests')
 @RestrictedOnExpiry()
 export class LeaveRequestController {
-  constructor(private readonly service: LeaveRequestService) {}
+  constructor(
+    private readonly service: LeaveRequestService,
+    @Optional() private readonly permissionResolver?: PermissionResolverService,
+  ) {}
+
+  private async isLeaveAdmin(user: LoggedInUserInterface): Promise<boolean> {
+    if (user?.isPlatformAdmin) return true;
+    if (!this.permissionResolver) return false;
+    return (
+      (await this.permissionResolver.hasPermission(user, 'LEAVE_REQUESTS', 'view')) ||
+      (await this.permissionResolver.hasPermission(user, 'LEAVE_REQUESTS', 'approve'))
+    );
+  }
 
   @AuditLog(AuditLogModule.LEAVE_REQUEST, AuditAction.CREATE, 'leave_request')
   @Post()
@@ -91,21 +105,23 @@ export class LeaveRequestController {
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  getOne(
+  async getOne(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.getById(user, id);
+    const restrictToEmployee = !(await this.isLeaveAdmin(user));
+    return this.service.getById(user, id, restrictToEmployee);
   }
 
   @Get(':id/history')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  history(
+  async history(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.getHistory(user, id);
+    const restrictToEmployee = !(await this.isLeaveAdmin(user));
+    return this.service.getHistory(user, id, restrictToEmployee);
   }
 
   @AuditLog(AuditLogModule.LEAVE_REQUEST, AuditAction.UPDATE, 'leave_request')

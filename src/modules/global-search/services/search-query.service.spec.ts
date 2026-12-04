@@ -299,4 +299,41 @@ describe('SearchQueryService', () => {
       );
     });
   });
+
+  describe('employee route mapping and ownership scoping', () => {
+    it('maps search result routes to employee routes and restricts reimbursements to owner_id', async () => {
+      permissionResolverService.resolve.mockResolvedValueOnce({
+        modules: [{ code: 'EMP_REIMBURSEMENT' }, { code: 'EMP_POLICY' }],
+      });
+      searchDocumentRepository.search.mockResolvedValueOnce([
+        {
+          entity_id: 'reimb-mine',
+          module_key: 'reimbursements',
+          title: 'Travel Expense',
+          route: '/reimbursement/list',
+          metadata: { owner_id: 'user-1' },
+        },
+        {
+          entity_id: 'reimb-other',
+          module_key: 'reimbursements',
+          title: 'Someone Else Expense',
+          route: '/reimbursement/list',
+          metadata: { owner_id: 'user-2' },
+        },
+        {
+          entity_id: 'pol-1',
+          module_key: 'company_policies',
+          title: 'Leave Policy',
+          route: '/organisation/policy',
+        },
+      ]);
+
+      const res = await service.search('expense', user);
+
+      expect(res.results).toHaveLength(2);
+      expect(res.results.map((r) => r.entity_id)).toEqual(['reimb-mine', 'pol-1']);
+      expect(res.results[0].route).toBe('/reimbursement/me');
+      expect(res.results[1].route).toBe('/policy');
+    });
+  });
 });

@@ -38,7 +38,7 @@ export class ReimbursementController {
 
   @AuditLog(AuditLogModule.REIMBURSEMENT, AuditAction.CREATE, 'reimbursement')
   @Post()
-  @RequirePermission('REIMBURSEMENT', 'create')
+  @RequirePermission(['REIMBURSEMENT', 'EMP_REIMBURSEMENT'], 'create')
   async create(
     @CurrentUser() user: AuthPayload,
     @Body() dto: CreateReimbursementDto,
@@ -52,7 +52,7 @@ export class ReimbursementController {
   }
 
   @Get('me')
-  @RequirePermission('REIMBURSEMENT', 'view')
+  @RequirePermission(['REIMBURSEMENT', 'EMP_REIMBURSEMENT'], 'view')
   async findMine(
     @CurrentUser() user: AuthPayload,
     @Query() query: EmployeeReimbursementQueryDto,
@@ -67,7 +67,7 @@ export class ReimbursementController {
 
   @AuditLog(AuditLogModule.REIMBURSEMENT, AuditAction.UPDATE, 'reimbursement')
   @Put(':id')
-  @RequirePermission('REIMBURSEMENT', 'update')
+  @RequirePermission(['REIMBURSEMENT', 'EMP_REIMBURSEMENT'], 'update')
   async update(
     @CurrentUser() user: AuthPayload,
     @Param('id', ParseUUIDPipe) id: string,
@@ -83,7 +83,7 @@ export class ReimbursementController {
 
   @AuditLog(AuditLogModule.REIMBURSEMENT, AuditAction.DELETE, 'reimbursement')
   @Delete(':id')
-  @RequirePermission('REIMBURSEMENT', 'delete')
+  @RequirePermission(['REIMBURSEMENT', 'EMP_REIMBURSEMENT'], 'delete')
   @HttpCode(200)
   async remove(
     @CurrentUser() user: AuthPayload,

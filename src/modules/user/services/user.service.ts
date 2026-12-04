@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
   Inject,
   Optional,
@@ -12,6 +13,7 @@ import * as bcrypt from 'bcrypt';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationType } from '../../../common/enums/notification-type.enum';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
+import { DocumentService } from '../../document/services/document.service';
 import { UserRepository } from '../repositories/user.repository';
 import { UserDepartmentRepository } from '../repositories/department.repository';
 import { UserDesignationRepository } from '../repositories/designation.repository';
@@ -43,6 +45,8 @@ export class UserService {
     private readonly organizationService: OrganizationService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly documentService?: DocumentService,
   ) { }
 
   // Hash password using bcrypt
@@ -218,8 +222,12 @@ export class UserService {
     const photo = userInstance.user_profile?.photo;
     let avatarUrl: string | null = null;
     if (photo) {
-      const region = 'us-east-1';
-      avatarUrl = `https://${photo.bucket}.s3.${region}.amazonaws.com/${photo.object_key}`;
+      if (this.documentService) {
+        avatarUrl = this.documentService.buildViewUrl(photo);
+      } else if (photo.bucket && photo.object_key) {
+        const region = 'us-east-1';
+        avatarUrl = `https://${photo.bucket}.s3.${region}.amazonaws.com/${photo.object_key}`;
+      }
     }
 
     return {
@@ -320,6 +328,16 @@ export class UserService {
 
     if (!user) {
       throw new NotFoundException(`User with ID '${id}' not found`);
+    }
+
+    if (
+      loggedInUser &&
+      !loggedInUser.isPlatformAdmin &&
+      loggedInUser.organizationId &&
+      user.organization_id &&
+      user.organization_id !== loggedInUser.organizationId
+    ) {
+      throw new ForbiddenException('You do not have access to this user.');
     }
 
     return user;

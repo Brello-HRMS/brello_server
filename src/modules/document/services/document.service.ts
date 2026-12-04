@@ -3,7 +3,9 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,6 +25,7 @@ import {
   signDocumentView,
 } from '../utils/document-signature.util';
 import { AuditContextService } from '../../audit/services/audit-context.service';
+import { PermissionResolverService } from '../../rbac/services/permission-resolver.service';
 
 @Injectable()
 export class DocumentService {
@@ -36,7 +39,70 @@ export class DocumentService {
     @Inject(forwardRef(() => OrganizationService))
     private readonly organizationService: OrganizationService,
     private readonly auditContext: AuditContextService,
+    @Optional()
+    private readonly permissionResolver?: PermissionResolverService,
   ) {}
+
+  private async isDocumentAdmin(user: LoggedInUser): Promise<boolean> {
+    if (user?.isPlatformAdmin) return true;
+    if (!this.permissionResolver || !user?.userId || !user?.organizationId || !user?.appId) {
+      return false;
+    }
+    const adminChecks: [string, string][] = [
+      ['ACCESS_USERS', 'view'],
+      ['REIMBURSEMENT', 'view'],
+      ['ORG_POLICIES', 'view'],
+      ['ANNOUNCEMENT', 'view'],
+      ['LETTER_ISSUED', 'view'],
+    ];
+    for (const [mod, act] of adminChecks) {
+      if (await this.permissionResolver.hasPermission(user, mod, act)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private async assertDocumentAccess(
+    document: Document,
+    user: LoggedInUser,
+    isWrite = false,
+  ): Promise<void> {
+    if (user?.isPlatformAdmin) return;
+
+    if (
+      document.organization_id &&
+      user?.organizationId &&
+      document.organization_id !== user.organizationId
+    ) {
+      throw new ForbiddenException('You do not have access to this document.');
+    }
+
+    const isOwner =
+      document.employee_id === user.userId ||
+      document.modified_by === user.userId;
+    if (isOwner) return;
+
+    // Org-wide shared folders (logos, org docs) are readable within the same org
+    const orgReadableFolders = new Set<FolderType>([
+      FolderType.ENTERPRISE_LOGO,
+      FolderType.ORGANIZATION_LOGO,
+      FolderType.ORGANIZATION_DOCUMENT,
+      FolderType.LETTER_SIGNATURE,
+    ]);
+    if (!isWrite && orgReadableFolders.has(document.folder_type)) {
+      return;
+    }
+
+    const hasOwnershipFields = !!(document.employee_id || document.modified_by);
+    if (!hasOwnershipFields) return;
+
+    if (await this.isDocumentAdmin(user)) {
+      return;
+    }
+
+    throw new ForbiddenException('You do not have access to this document.');
+  }
 
   private getStorageProvider(): StorageProvider {
     const provider =
@@ -197,11 +263,26 @@ export class DocumentService {
       : '';
     const fileName = extension ? `${uuidv4()}.${extension}` : uuidv4();
 
+    const isPersonalFolder =
+      dto.folderType === FolderType.REIMBURSEMENT_DOCUMENT ||
+      dto.folderType === FolderType.EMPLOYEE_DOCUMENT ||
+      dto.folderType === FolderType.EMPLOYEE_IMAGE ||
+      dto.folderType === FolderType.FEEDBACK_ATTACHMENT;
+    const isAdmin = await this.isDocumentAdmin(user);
+    const resolvedEmployeeId =
+      isAdmin && dto.employeeId
+        ? dto.employeeId
+        : dto.employeeId === user.userId
+          ? dto.employeeId
+          : isPersonalFolder
+            ? user.userId
+            : dto.employeeId;
+
     // Generate dynamic folder path (object key)
     const objectKey = await this.generateObjectKey({
       enterpriseCode: enterprise.name, // Using name as code for slugification since base entity code might be optional
       organizationCode: organization?.name,
-      employeeId: dto.employeeId,
+      employeeId: resolvedEmployeeId,
       folderType: dto.folderType,
       fileName: fileName,
     });
@@ -210,7 +291,7 @@ export class DocumentService {
     const document = await this.documentRepository.create({
       enterprise_id: enterpriseId,
       organization_id: organizationId,
-      employee_id: dto.employeeId,
+      employee_id: resolvedEmployeeId,
       original_name: dto.originalName,
       file_name: fileName,
       extension: extension,
@@ -221,6 +302,7 @@ export class DocumentService {
       object_key: objectKey,
       folder_type: dto.folderType,
       status: Status.INACTIVE,
+      modified_by: user.userId,
       created_by: user.userId,
     } as Partial<Document>);
 
@@ -249,6 +331,7 @@ export class DocumentService {
     if (!document) {
       throw new NotFoundException(`Document ${id} not found`);
     }
+    await this.assertDocumentAccess(document, user, true);
 
     // Update document with binary data and mark as ACTIVE
     await this.documentRepository.update(id, {
@@ -273,6 +356,7 @@ export class DocumentService {
     if (!document) {
       throw new NotFoundException(`Document ${id} not found`);
     }
+    await this.assertDocumentAccess(document, user, true);
 
     // Mark as ACTIVE
     const updatedDoc = await this.documentRepository.update(id, {
@@ -294,6 +378,7 @@ export class DocumentService {
     if (!document) {
       throw new NotFoundException(`Document ${id} not found`);
     }
+    await this.assertDocumentAccess(document, user, false);
 
     const url = this.buildViewUrl(document);
 
@@ -314,6 +399,7 @@ export class DocumentService {
     if (!document) {
       throw new NotFoundException(`Document ${id} not found`);
     }
+    await this.assertDocumentAccess(document, user, false);
 
     if (document.status !== Status.ACTIVE) {
       throw new BadRequestException(
@@ -405,10 +491,13 @@ export class DocumentService {
     } as Partial<Document>);
   }
 
-  async getFileData(id: string) {
+  async getFileData(id: string, user?: LoggedInUser) {
     const document = await this.documentRepository.findByIdWithContent(id);
     if (!document) {
       throw new NotFoundException(`Document ${id} not found`);
+    }
+    if (user) {
+      await this.assertDocumentAccess(document, user, false);
     }
 
     if (document.storage_provider !== StorageProvider.DATABASE) {
@@ -429,6 +518,7 @@ export class DocumentService {
     if (!document) {
       throw new NotFoundException(`Document ${id} not found`);
     }
+    await this.assertDocumentAccess(document, user, true);
 
     this.auditContext.setPreValue(document as unknown as Record<string, unknown>);
 

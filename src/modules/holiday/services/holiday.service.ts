@@ -129,21 +129,32 @@ export class HolidayService {
 
   async getEmployeeHolidays(user: LoggedInUser, year: number): Promise<any> {
     const holidays = await this.holidayRepo.findByOrgAndYear(user.organizationId, year);
-    
-    const now = new Date();
-    const upcoming = holidays.filter(h => new Date(h.date) >= now);
 
-    const format = (h: Holiday) => ({
-      id: h.id,
-      name: h.name,
-      date: h.date,
-      day: new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date(h.date)),
-      type: h.type,
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const upcoming = holidays.filter((h) => {
+      const dateStr =
+        typeof h.date === 'string' ? h.date.slice(0, 10) : new Date(h.date).toISOString().slice(0, 10);
+      return dateStr >= todayStr;
     });
+
+    const format = (h: Holiday) => {
+      const dateStr =
+        typeof h.date === 'string' ? h.date.slice(0, 10) : new Date(h.date).toISOString().slice(0, 10);
+      return {
+        id: h.id,
+        name: h.name,
+        date: h.date,
+        day: new Intl.DateTimeFormat('en-US', {
+          weekday: 'long',
+          timeZone: 'UTC',
+        }).format(new Date(`${dateStr}T00:00:00Z`)),
+        type: h.type,
+      };
+    };
 
     return {
       upcoming: upcoming.map(format),
-      all: holidays.map(format)
+      all: holidays.map(format),
     };
   }
 }

@@ -1,8 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { UserRepository } from '../repositories/user.repository';
 import { User } from '../entities/user.entity';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { HierarchyNode, MyHierarchy } from '../interfaces/hierarchy.interface';
+import { DocumentService } from '../../document/services/document.service';
 
 /**
  * HierarchyService
@@ -16,7 +17,10 @@ import { HierarchyNode, MyHierarchy } from '../interfaces/hierarchy.interface';
 export class HierarchyService {
   private readonly logger = new Logger(HierarchyService.name);
 
-  constructor(private readonly userRepository: UserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    @Optional() private readonly documentService?: DocumentService,
+  ) {}
 
   // ── Public API ─────────────────────────────────────────────────────────────
 
@@ -150,7 +154,11 @@ export class HierarchyService {
       status: user.status,
       designation: user.designation?.title ?? null,
       department: user.department?.name ?? null,
-      avatar: buildAvatarUrl(user),
+      avatar: this.documentService
+        ? user.user_profile?.photo
+          ? this.documentService.buildViewUrl(user.user_profile.photo)
+          : null
+        : buildAvatarUrl(user),
       reportsToId: user.reports_to_id ?? null,
       directReportsCount: directs.length,
       totalReportsCount: countSubtree(user.id, childrenOf),

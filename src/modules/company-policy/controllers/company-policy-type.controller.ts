@@ -28,7 +28,7 @@ export class CompanyPolicyTypeController {
     constructor(private readonly typeService: CompanyPolicyTypeService) { }
 
     @Get()
-    @RequirePermission('ORG_POLICIES', 'view')
+    @RequirePermission(['ORG_POLICIES', 'EMP_POLICY'], 'view')
     @HttpCode(HttpStatus.OK)
     findAll(@LoggedInUser() user: LoggedInUserInterface) {
         return this.typeService.findAll(user);

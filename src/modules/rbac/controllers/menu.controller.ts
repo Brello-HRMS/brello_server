@@ -31,6 +31,22 @@ export class MenuController {
     // Build flat lookup (hide deprecated Payment History submenu — merged into Invoice)
     const DEPRECATED_MENU_CODES = new Set(['BILLING_HISTORY', 'BILLING_PAYMENT']);
     const DEPRECATED_MENU_PATHS = new Set(['/billing/payments', '/admin/billing/history']);
+    const isEmployeeApp = resolved.modules.some((m) => m.code === 'EMP_DASHBOARD');
+    const EMPLOYEE_MODULE_PATHS: Record<string, string> = {
+      EMP_DASHBOARD: '/',
+      ...(isEmployeeApp ? { EMP_PROFILE: '/profile' } : {}),
+      EMP_ATTENDANCE: '/attendance/me',
+      EMP_TIMESHEET: '/timesheet/me',
+      EMP_LEAVE: '/leave/me',
+      EMP_HOLIDAY: '/holiday',
+      EMP_REIMBURSEMENT: '/reimbursement/me',
+      EMP_PAYSLIP: '/payslips/me',
+      EMP_PROJECT: '/project/me',
+      EMP_HR_LETTERS: '/letters/me',
+      EMP_POLICY: '/policy',
+      EMP_ANNOUNCEMENT: '/announcements/me',
+      EMP_COMPANY_STRUCTURE: '/team',
+    };
     const visibleModules = resolved.modules.filter(
       (mod) =>
         !DEPRECATED_MENU_CODES.has(mod.code) &&
@@ -46,7 +62,7 @@ export class MenuController {
         id: mod.id,
         label: mod.name,
         icon: mod.icon,
-        path: mod.path,
+        path: EMPLOYEE_MODULE_PATHS[mod.code] ?? mod.path,
         wbs_code: mod.wbs_code,
         parent_id: mod.parent_id,
         actions: [...mod.actions],

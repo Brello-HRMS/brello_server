@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { NotificationModule } from '../notification/notification.module';
+import { DocumentModule } from '../document/document.module';
 
 import { Reimbursement } from './entities/reimbursement.entity';
 import { ReimbursementAttachment } from './entities/reimbursement-attachment.entity';
@@ -27,6 +28,7 @@ import { RbacModule } from '../rbac/rbac.module';
       Document,
     ]),
     NotificationModule,
+    DocumentModule,
     RbacModule,
   ],
   controllers: [ReimbursementController, AdminReimbursementController],

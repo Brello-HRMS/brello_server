@@ -24,6 +24,7 @@ export class UserProfileRepository {
         'experiences',
         'assets',
         'documents',
+        'documents.document',
         'emergency_contacts',
         'gov_info',
         'bank_info',

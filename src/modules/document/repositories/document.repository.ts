@@ -27,6 +27,11 @@ export class DocumentRepository {
       where: { id, status: Not(Status.DELETED) },
       select: [
         'id',
+        'enterprise_id',
+        'organization_id',
+        'employee_id',
+        'modified_by',
+        'folder_type',
         'file_data',
         'mime_type',
         'original_name',

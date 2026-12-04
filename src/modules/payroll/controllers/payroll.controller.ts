@@ -257,6 +257,22 @@ export class PayrollController {
     );
   }
 
+  @Get('me/salary')
+  getMySalaryStructure(@CurrentUser() user: AuthPayload) {
+    return this.employeeSalaryEngine.getEmployeeSalaryStructure(
+      user.userId,
+      user.organizationId,
+    );
+  }
+
+  @Get('me/salary/history')
+  getMySalaryHistory(@CurrentUser() user: AuthPayload) {
+    return this.employeeSalaryEngine.getEmployeeSalaryHistory(
+      user.userId,
+      user.organizationId,
+    );
+  }
+
   @Get('employees/:userId/salary')
   getEmployeeSalaryStructure(
     @CurrentUser() user: AuthPayload,
