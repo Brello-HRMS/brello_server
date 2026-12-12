@@ -19,7 +19,9 @@ export class FeedbackStatusLogRepository {
     note?: string,
     manager?: EntityManager,
   ): Promise<void> {
-    const targetRepo = manager ? manager.getRepository(FeedbackStatusLog) : this.repo;
+    const targetRepo = manager
+      ? manager.getRepository(FeedbackStatusLog)
+      : this.repo;
     const entry = targetRepo.create({
       ticket_id: ticketId,
       changed_by: changedBy,

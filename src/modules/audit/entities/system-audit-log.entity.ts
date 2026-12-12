@@ -12,7 +12,12 @@ import { AuditAction } from '../enums/audit-action.enum';
 @Index('idx_sal_org_time', ['organization_id', 'created_at'])
 @Index('idx_sal_org_module_time', ['organization_id', 'module', 'created_at'])
 @Index('idx_sal_org_actor_time', ['organization_id', 'actor_id', 'created_at'])
-@Index('idx_sal_entity', ['organization_id', 'entity_type', 'entity_id', 'created_at'])
+@Index('idx_sal_entity', [
+  'organization_id',
+  'entity_type',
+  'entity_id',
+  'created_at',
+])
 @Index('idx_sal_org_action', ['organization_id', 'action', 'created_at'])
 @Index('idx_sal_enterprise_time', ['enterprise_id', 'created_at'])
 export class SystemAuditLog {

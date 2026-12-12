@@ -22,7 +22,9 @@ export class NotificationAttachmentDto {
   @IsOptional()
   url?: string;
 
-  @ApiPropertyOptional({ description: 'Base64 encoded content of the attachment' })
+  @ApiPropertyOptional({
+    description: 'Base64 encoded content of the attachment',
+  })
   @IsString()
   @IsOptional()
   content?: string;
@@ -34,23 +36,34 @@ export class NotificationAttachmentDto {
 }
 
 export class SendNotificationDto {
-  @ApiPropertyOptional({ description: 'Target user ID (required for IN_APP and PUSH)', format: 'uuid' })
+  @ApiPropertyOptional({
+    description: 'Target user ID (required for IN_APP and PUSH)',
+    format: 'uuid',
+  })
   @IsUUID()
   @IsOptional()
   user_id?: string;
 
-  @ApiPropertyOptional({ description: 'Recipient email address (required when type is EMAIL)' })
+  @ApiPropertyOptional({
+    description: 'Recipient email address (required when type is EMAIL)',
+  })
   @ValidateIf((o) => o.type === NotificationType.EMAIL)
   @IsString()
   @IsNotEmpty({ message: 'target_email is required when type is EMAIL' })
   target_email?: string;
 
-  @ApiProperty({ description: 'Notification title', example: 'Leave request approved' })
+  @ApiProperty({
+    description: 'Notification title',
+    example: 'Leave request approved',
+  })
   @IsString()
   @IsNotEmpty()
   title: string;
 
-  @ApiProperty({ description: 'Notification body text', example: 'Your leave from Jan 10–12 has been approved.' })
+  @ApiProperty({
+    description: 'Notification body text',
+    example: 'Your leave from Jan 10–12 has been approved.',
+  })
   @IsString()
   @IsNotEmpty()
   message: string;
@@ -60,12 +73,19 @@ export class SendNotificationDto {
   @IsNotEmpty()
   type: NotificationType;
 
-  @ApiPropertyOptional({ description: 'Arbitrary metadata (event_type, requires_action, etc.)', type: Object })
+  @ApiPropertyOptional({
+    description: 'Arbitrary metadata (event_type, requires_action, etc.)',
+    type: Object,
+  })
   @IsObject()
   @IsOptional()
   metadata?: Record<string, any>;
 
-  @ApiPropertyOptional({ description: 'Notification event type for preference gating (e.g. leave.approved)', example: 'leave.approved' })
+  @ApiPropertyOptional({
+    description:
+      'Notification event type for preference gating (e.g. leave.approved)',
+    example: 'leave.approved',
+  })
   @IsString()
   @IsOptional()
   event_type?: string;
@@ -79,7 +99,10 @@ export class SendNotificationDto {
   @IsOptional()
   organization_id?: string;
 
-  @ApiPropertyOptional({ description: 'Optional file attachments for EMAIL notifications', type: [NotificationAttachmentDto] })
+  @ApiPropertyOptional({
+    description: 'Optional file attachments for EMAIL notifications',
+    type: [NotificationAttachmentDto],
+  })
   @IsArray()
   @IsOptional()
   attachments?: NotificationAttachmentDto[];

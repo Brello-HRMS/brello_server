@@ -28,7 +28,10 @@ export class VariableResolverService {
    * the numbering service reserves it inside the generation transaction —
    * callers merge that in afterwards before building the render model.
    */
-  async resolve(user: LoggedInUser, employeeId: string): Promise<ResolvedVariables> {
+  async resolve(
+    user: LoggedInUser,
+    employeeId: string,
+  ): Promise<ResolvedVariables> {
     const employee = await this.userRepository.findById(employeeId);
     if (!employee || employee.organization_id !== user.organizationId) {
       throw new NotFoundException(`Employee "${employeeId}" not found`);
@@ -38,18 +41,24 @@ export class VariableResolverService {
 
     let ctc: number | string | null = null;
     try {
-      const salary = await this.employeeSalaryEngine.getEmployeeSalaryStructure(employeeId);
+      const salary =
+        await this.employeeSalaryEngine.getEmployeeSalaryStructure(employeeId);
       ctc = salary?.ctc ?? null;
     } catch {
       ctc = null;
     }
 
-    const org = await this.organizationProfileService.findByOrganizationId(user.organizationId);
+    const org = await this.organizationProfileService.findByOrganizationId(
+      user.organizationId,
+    );
 
     const values: Record<string, string> = {
       employee_name: employee.fullName,
       employee_code: employee.user_profile?.employee_id ?? '',
-      doj: formatDate(employee.user_profile?.joining_date, settings.date_format),
+      doj: formatDate(
+        employee.user_profile?.joining_date,
+        settings.date_format,
+      ),
       designation: employee.designation?.title ?? '',
       department: employee.department?.name ?? '',
       ctc: formatCurrency(ctc),
@@ -60,23 +69,35 @@ export class VariableResolverService {
       today_date: formatDate(new Date(), settings.date_format),
     };
 
-    const missing = VARIABLE_REGISTRY.filter((v) => !v.nullable && !values[v.key]?.trim())
+    const missing = VARIABLE_REGISTRY.filter(
+      (v) => !v.nullable && !values[v.key]?.trim(),
+    )
       .map((v) => v.key)
       // letter_number/signatory_* are resolved by separate steps, never "missing" here
-      .filter((key) => !['letter_number', 'signatory_name', 'signatory_designation'].includes(key));
+      .filter(
+        (key) =>
+          ![
+            'letter_number',
+            'signatory_name',
+            'signatory_designation',
+          ].includes(key),
+      );
 
     return { values, missing };
   }
 
   async getSalaryTable(employeeId: string): Promise<SalaryTableModel | null> {
     try {
-      const salary = await this.employeeSalaryEngine.getEmployeeSalaryStructure(employeeId);
+      const salary =
+        await this.employeeSalaryEngine.getEmployeeSalaryStructure(employeeId);
       if (!salary || !salary.components?.length) return null;
       return {
-        components: salary.components.map((c: { component_name: string; value: number | string }) => ({
-          component_name: c.component_name,
-          amount: c.value,
-        })),
+        components: salary.components.map(
+          (c: { component_name: string; value: number | string }) => ({
+            component_name: c.component_name,
+            amount: c.value,
+          }),
+        ),
         total: salary.ctc ?? 0,
       };
     } catch {
@@ -93,7 +114,8 @@ export class VariableResolverService {
       : null;
 
     if (!signatory) {
-      signatory = await this.signatoryRepository.findDefaultForOrg(organizationId);
+      signatory =
+        await this.signatoryRepository.findDefaultForOrg(organizationId);
     }
 
     if (!signatory) return null;

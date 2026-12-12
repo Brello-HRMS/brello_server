@@ -63,7 +63,10 @@ export class IssuedLetterService {
       throw new NotFoundException('Template not found or not published');
     }
 
-    const { values, missing } = await this.variableResolver.resolve(user, dto.employee_id);
+    const { values, missing } = await this.variableResolver.resolve(
+      user,
+      dto.employee_id,
+    );
     const salaryTable = template.include_salary_table
       ? await this.variableResolver.getSalaryTable(dto.employee_id)
       : null;
@@ -72,7 +75,12 @@ export class IssuedLetterService {
       template.signatory_id,
     );
 
-    const preview = this.renderModelBuilder.build(template, values, salaryTable, signatory);
+    const preview = this.renderModelBuilder.build(
+      template,
+      values,
+      salaryTable,
+      signatory,
+    );
 
     return { values, missing, preview };
   }
@@ -87,7 +95,10 @@ export class IssuedLetterService {
         user.organizationId,
         idempotencyKey,
       );
-      if (existing && Date.now() - existing.created_at.getTime() < IDEMPOTENCY_WINDOW_MS) {
+      if (
+        existing &&
+        Date.now() - existing.created_at.getTime() < IDEMPOTENCY_WINDOW_MS
+      ) {
         return this.toGenerateResponse(user, existing);
       }
     }
@@ -100,7 +111,10 @@ export class IssuedLetterService {
       throw new NotFoundException('Template not found or not published');
     }
 
-    const { values, missing } = await this.variableResolver.resolve(user, dto.employee_id);
+    const { values, missing } = await this.variableResolver.resolve(
+      user,
+      dto.employee_id,
+    );
     const merged = { ...values, ...(dto.manual_values ?? {}) };
     const stillMissing = missing.filter((key) => !merged[key]?.trim());
     if (stillMissing.length > 0) {
@@ -118,10 +132,18 @@ export class IssuedLetterService {
     );
 
     const issuedLetter = await this.dataSource.transaction(async (manager) => {
-      const letterNumber = await this.numberingService.reserveNumber(user, manager);
+      const letterNumber = await this.numberingService.reserveNumber(
+        user,
+        manager,
+      );
       merged.letter_number = letterNumber;
 
-      const renderModel = this.renderModelBuilder.build(template, merged, salaryTable, signatory);
+      const renderModel = this.renderModelBuilder.build(
+        template,
+        merged,
+        salaryTable,
+        signatory,
+      );
       const pdfBuffer = await this.pdfBuilder.build(renderModel);
 
       // Upload happens inside this transaction for simplicity; if the final
@@ -177,7 +199,12 @@ export class IssuedLetterService {
         title: `${template.name} Issued (${issuedLetter.letter_number})`,
         message: `Your ${template.name} (${issuedLetter.letter_number}) has been issued. Please download, review, and acknowledge receipt in Brello.`,
         attachments: response.downloadUrl
-          ? [{ filename: `${issuedLetter.letter_number}.pdf`, url: response.downloadUrl }]
+          ? [
+              {
+                filename: `${issuedLetter.letter_number}.pdf`,
+                url: response.downloadUrl,
+              },
+            ]
           : undefined,
         metadata: {
           category: 'HR Letter',
@@ -215,16 +242,32 @@ export class IssuedLetterService {
   }
 
   private async toGenerateResponse(user: LoggedInUser, letter: IssuedLetter) {
-    const { url } = await this.documentService.getSignedUrl(letter.pdf_document_id, user);
-    return { letterId: letter.id, letterNumber: letter.letter_number, downloadUrl: url };
+    const { url } = await this.documentService.getSignedUrl(
+      letter.pdf_document_id,
+      user,
+    );
+    return {
+      letterId: letter.id,
+      letterNumber: letter.letter_number,
+      downloadUrl: url,
+    };
   }
 
-  async findAll(user: LoggedInUser, filters?: IssuedLetterFiltersDto): Promise<IssuedLetter[]> {
-    return this.issuedLetterRepository.findByOrgWithFilters(user.organizationId, filters);
+  async findAll(
+    user: LoggedInUser,
+    filters?: IssuedLetterFiltersDto,
+  ): Promise<IssuedLetter[]> {
+    return this.issuedLetterRepository.findByOrgWithFilters(
+      user.organizationId,
+      filters,
+    );
   }
 
   async findOne(user: LoggedInUser, id: string): Promise<IssuedLetter> {
-    const letter = await this.issuedLetterRepository.findById(id, user.organizationId);
+    const letter = await this.issuedLetterRepository.findById(
+      id,
+      user.organizationId,
+    );
     if (!letter) throw new NotFoundException(`Issued letter "${id}" not found`);
     return letter;
   }
@@ -235,7 +278,10 @@ export class IssuedLetterService {
   }
 
   async findMine(user: LoggedInUser): Promise<IssuedLetter[]> {
-    return this.issuedLetterRepository.findByEmployee(user.organizationId, user.userId);
+    return this.issuedLetterRepository.findByEmployee(
+      user.organizationId,
+      user.userId,
+    );
   }
 
   async findMineById(user: LoggedInUser, id: string): Promise<IssuedLetter> {
@@ -248,7 +294,10 @@ export class IssuedLetterService {
 
     if (letter.delivery_status === IssuedLetterDeliveryStatus.ISSUED) {
       const viewedAt = new Date();
-      await this.issuedLetterRepository.markViewed(letter.id, user.organizationId);
+      await this.issuedLetterRepository.markViewed(
+        letter.id,
+        user.organizationId,
+      );
       letter.delivery_status = IssuedLetterDeliveryStatus.VIEWED;
       letter.viewed_at = viewedAt;
       this.fireViewedSideEffects(user, letter);
@@ -257,7 +306,10 @@ export class IssuedLetterService {
     return letter;
   }
 
-  private fireViewedSideEffects(user: LoggedInUser, letter: IssuedLetter): void {
+  private fireViewedSideEffects(
+    user: LoggedInUser,
+    letter: IssuedLetter,
+  ): void {
     this.notificationService
       .send({
         user_id: letter.generated_by,
@@ -278,7 +330,10 @@ export class IssuedLetterService {
       entity_type: 'issued_letter',
       entity_id: letter.id,
       entity_display_name: letter.letter_number,
-      new_value: { delivery_status: IssuedLetterDeliveryStatus.VIEWED, viewed_at: letter.viewed_at },
+      new_value: {
+        delivery_status: IssuedLetterDeliveryStatus.VIEWED,
+        viewed_at: letter.viewed_at,
+      },
     });
   }
 
@@ -304,10 +359,15 @@ export class IssuedLetterService {
     const letter = await this.findMineById(user, id); // ownership check; may promote to VIEWED first
 
     if (letter.delivery_status === IssuedLetterDeliveryStatus.ACKNOWLEDGED) {
-      throw new UnprocessableEntityException('INVALID_STATE: letter is already ACKNOWLEDGED');
+      throw new UnprocessableEntityException(
+        'INVALID_STATE: letter is already ACKNOWLEDGED',
+      );
     }
 
-    await this.issuedLetterRepository.acknowledge(letter.id, user.organizationId);
+    await this.issuedLetterRepository.acknowledge(
+      letter.id,
+      user.organizationId,
+    );
     const acknowledgedAt = new Date();
     letter.delivery_status = IssuedLetterDeliveryStatus.ACKNOWLEDGED;
     letter.acknowledged_at = acknowledgedAt;

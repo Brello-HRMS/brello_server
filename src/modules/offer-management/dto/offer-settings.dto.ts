@@ -68,5 +68,9 @@ export class UpdateOfferSettingsDto {
 
   @IsArray()
   @IsOptional()
-  required_onboarding_documents?: Array<{ name: string; is_required: boolean; description?: string }>;
+  required_onboarding_documents?: Array<{
+    name: string;
+    is_required: boolean;
+    description?: string;
+  }>;
 }

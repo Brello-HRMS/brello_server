@@ -1,9 +1,9 @@
 import {
-    Injectable,
-    NotFoundException,
-    BadRequestException,
-    ConflictException,
-    Logger,
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  Logger,
 } from '@nestjs/common';
 
 import { DepartmentRepository } from '../repositories/department.repository';
@@ -21,162 +21,168 @@ import { AuditContextService } from '../../audit/services/audit-context.service'
 
 @Injectable()
 export class DepartmentService {
+  private readonly logger = new Logger(DepartmentService.name);
 
-    private readonly logger = new Logger(DepartmentService.name);
+  constructor(
+    private readonly departmentRepository: DepartmentRepository,
+    private readonly userService: UserService,
+    private readonly userRepository: UserRepository,
+    private readonly searchIndexingService: SearchIndexingService,
+    private readonly auditContext: AuditContextService,
+  ) {}
 
-    constructor(
-        private readonly departmentRepository: DepartmentRepository,
-        private readonly userService: UserService,
-        private readonly userRepository: UserRepository,
-        private readonly searchIndexingService: SearchIndexingService,
-        private readonly auditContext: AuditContextService,
-    ) { }
+  // Simplified: resolveOrgId is no longer needed as organizationId is in LoggedInUser
 
-    // Simplified: resolveOrgId is no longer needed as organizationId is in LoggedInUser
+  async create(
+    user: LoggedInUser,
+    createDepartmentDto: CreateDepartmentDto,
+  ): Promise<Department> {
+    this.logger.log(
+      `User ${user.userId} is creating department: ${createDepartmentDto.code}`,
+    );
 
-    async create(
-        user: LoggedInUser,
-        createDepartmentDto: CreateDepartmentDto,
-    ): Promise<Department> {
-        this.logger.log(`User ${user.userId} is creating department: ${createDepartmentDto.code}`);
+    const organizationId = user.organizationId;
 
-        const organizationId = user.organizationId;
-
-        const existing = await this.departmentRepository.findByCode(
-            organizationId,
-            createDepartmentDto.code,
-        );
-        if (existing) {
-            throw new ConflictException(
-                `Department with code '${createDepartmentDto.code}' already exists in this organization`,
-            );
-        }
-
-        const status = createDepartmentDto.status ?? Status.ACTIVE;
-
-        const department = await this.departmentRepository.create({
-            ...createDepartmentDto,
-            organization_id: organizationId,
-            enterprise_id: user.enterpriseId,
-            status,
-            is_deleted: false,
-            modified_by: user.userId,
-        });
-
-        this.logger.log(
-            `[AUDIT] Department created | id=${department.id} | code=${department.code} | org=${organizationId} | by=${user.userId}`,
-        );
-
-        this.searchIndexingService.indexDepartment(department, user.enterpriseId, organizationId);
-        return department;
+    const existing = await this.departmentRepository.findByCode(
+      organizationId,
+      createDepartmentDto.code,
+    );
+    if (existing) {
+      throw new ConflictException(
+        `Department with code '${createDepartmentDto.code}' already exists in this organization`,
+      );
     }
 
-    async findAll(
-        user: LoggedInUser,
-        query: ListDepartmentsDto,
-    ) {
-        this.logger.log(`User ${user.userId} is listing departments`);
+    const status = createDepartmentDto.status ?? Status.ACTIVE;
 
-        const qb = this.departmentRepository
-            .getListingQueryBuilder('department')
-            // Always org-scoped: this is the ordinary org-facing endpoint, not
-            // the platform-wide `platform-admin/departments` surface — a
-            // platform-admin-flagged token must not see every org's departments here.
-            .andWhere('department.organization_id = :orgId', {
-                orgId: user.organizationId,
-            });
+    const department = await this.departmentRepository.create({
+      ...createDepartmentDto,
+      organization_id: organizationId,
+      enterprise_id: user.enterpriseId,
+      status,
+      is_deleted: false,
+      modified_by: user.userId,
+    });
 
-        const response = await ListingHelper.apply(
-            qb,
-            query,
-            user,
-            {
-                searchFields: ['name', 'code'],
-                filterFields: ['status'],
-                alias: 'department',
-            },
-        );
+    this.logger.log(
+      `[AUDIT] Department created | id=${department.id} | code=${department.code} | org=${organizationId} | by=${user.userId}`,
+    );
 
-        // Fetch avatars for each department
-        const departmentIds = response.data.map(d => d.id);
-        const avatarMap = await this.userRepository.findAvatarsByDepartmentIds(departmentIds);
+    this.searchIndexingService.indexDepartment(
+      department,
+      user.enterpriseId,
+      organizationId,
+    );
+    return department;
+  }
 
-        // Map avatars back to departments
-        const items = response.data.map(d => ({
-            ...d,
-            memberAvatars: avatarMap[d.id] || [],
-        }));
+  async findAll(user: LoggedInUser, query: ListDepartmentsDto) {
+    this.logger.log(`User ${user.userId} is listing departments`);
 
-        return {
-            ...response,
-            data: items,
-        };
+    const qb = this.departmentRepository
+      .getListingQueryBuilder('department')
+      // Always org-scoped: this is the ordinary org-facing endpoint, not
+      // the platform-wide `platform-admin/departments` surface — a
+      // platform-admin-flagged token must not see every org's departments here.
+      .andWhere('department.organization_id = :orgId', {
+        orgId: user.organizationId,
+      });
+
+    const response = await ListingHelper.apply(qb, query, user, {
+      searchFields: ['name', 'code'],
+      filterFields: ['status'],
+      alias: 'department',
+    });
+
+    // Fetch avatars for each department
+    const departmentIds = response.data.map((d) => d.id);
+    const avatarMap =
+      await this.userRepository.findAvatarsByDepartmentIds(departmentIds);
+
+    // Map avatars back to departments
+    const items = response.data.map((d) => ({
+      ...d,
+      memberAvatars: avatarMap[d.id] || [],
+    }));
+
+    return {
+      ...response,
+      data: items,
+    };
+  }
+
+  async findOne(user: LoggedInUser, id: string): Promise<Department> {
+    this.logger.log(`User ${user.userId} is fetching department: ${id}`);
+
+    const department = await this.departmentRepository.findOneByOrg(
+      id,
+      user.organizationId,
+    );
+
+    if (!department) {
+      throw new NotFoundException(`Department with ID '${id}' not found`);
     }
 
-    async findOne(user: LoggedInUser, id: string): Promise<Department> {
-        this.logger.log(`User ${user.userId} is fetching department: ${id}`);
+    return department;
+  }
 
-        const department = await this.departmentRepository.findOneByOrg(
-            id,
-            user.organizationId,
-        );
+  async update(
+    user: LoggedInUser,
+    id: string,
+    updateDepartmentDto: UpdateDepartmentDto,
+  ): Promise<Department> {
+    this.logger.log(`User ${user.userId} is updating department: ${id}`);
 
-        if (!department) {
-            throw new NotFoundException(`Department with ID '${id}' not found`);
-        }
+    const existing = await this.findOne(user, id);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
-        return department;
+    const { ...safeUpdate } = updateDepartmentDto;
+
+    const updated = await this.departmentRepository.update(id, {
+      ...safeUpdate,
+      modified_by: user.userId,
+    });
+
+    if (!updated) {
+      throw new NotFoundException(
+        `Department with ID '${id}' not found after update`,
+      );
     }
 
-    async update(
-        user: LoggedInUser,
-        id: string,
-        updateDepartmentDto: UpdateDepartmentDto,
-    ): Promise<Department> {
-        this.logger.log(`User ${user.userId} is updating department: ${id}`);
+    this.logger.log(
+      `[AUDIT] Department updated | id=${id} | by=${user.userId} | fields=${Object.keys(safeUpdate).join(', ')}`,
+    );
 
-        const existing = await this.findOne(user, id);
-        this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.searchIndexingService.indexDepartment(
+      updated,
+      user.enterpriseId,
+      user.organizationId,
+    );
+    return updated;
+  }
 
-        const { ...safeUpdate } = updateDepartmentDto;
+  async remove(user: LoggedInUser, id: string): Promise<void> {
+    this.logger.log(`User ${user.userId} is soft-deleting department: ${id}`);
 
-        const updated = await this.departmentRepository.update(id, {
-            ...safeUpdate,
-            modified_by: user.userId,
-        });
+    const existing = await this.findOne(user, id);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
-        if (!updated) {
-            throw new NotFoundException(
-                `Department with ID '${id}' not found after update`,
-            );
-        }
-
-        this.logger.log(
-            `[AUDIT] Department updated | id=${id} | by=${user.userId} | fields=${Object.keys(safeUpdate).join(', ')}`,
-        );
-
-        this.searchIndexingService.indexDepartment(updated, user.enterpriseId, user.organizationId);
-        return updated;
+    const activeEmployeeCount = await this.userRepository.countByDepartment(id);
+    if (activeEmployeeCount > 0) {
+      throw new BadRequestException(
+        'Cannot delete department with active employees. Reassign them first.',
+      );
     }
 
-    async remove(user: LoggedInUser, id: string): Promise<void> {
-        this.logger.log(`User ${user.userId} is soft-deleting department: ${id}`);
+    await this.departmentRepository.softDelete(id);
+    this.searchIndexingService.removeDepartment(id, user.enterpriseId);
 
-        const existing = await this.findOne(user, id);
-        this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
-
-        const activeEmployeeCount = await this.userRepository.countByDepartment(id);
-        if (activeEmployeeCount > 0) {
-          throw new BadRequestException(
-            'Cannot delete department with active employees. Reassign them first.',
-          );
-        }
-
-        await this.departmentRepository.softDelete(id);
-        this.searchIndexingService.removeDepartment(id, user.enterpriseId);
-
-        this.logger.log(
-            `[AUDIT] Department soft-deleted | id=${id} | by=${user.userId}`,
-        );
-    }
+    this.logger.log(
+      `[AUDIT] Department soft-deleted | id=${id} | by=${user.userId}`,
+    );
+  }
 }

@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { EmployeeSalary } from '../entities/employee-salary.entity';
@@ -49,11 +45,10 @@ export class EmployeeSalaryEngine {
     ) {
       return;
     }
-    const targetUser =
-      await this.employeeSalaryRepository.findUserWithProfile(
-        userId,
-        organizationId,
-      );
+    const targetUser = await this.employeeSalaryRepository.findUserWithProfile(
+      userId,
+      organizationId,
+    );
     if (!targetUser || targetUser.organization_id !== organizationId) {
       throw new NotFoundException('Employee not found.');
     }
@@ -161,7 +156,8 @@ export class EmployeeSalaryEngine {
 
   async getEmployeeSalary(userId: string): Promise<EmployeeSalary> {
     const salary = await this.employeeSalaryRepository.findActiveSalary(userId);
-    if (!salary) throw new NotFoundException('Employee salary structure not found.');
+    if (!salary)
+      throw new NotFoundException('Employee salary structure not found.');
     return salary;
   }
 
@@ -170,9 +166,12 @@ export class EmployeeSalaryEngine {
     organizationId?: string,
   ): Promise<EmployeeSalary[]> {
     await this.assertEmployeeInOrg(userId, organizationId);
-    const history = await this.employeeSalaryRepository.findSalaryHistory(userId);
+    const history =
+      await this.employeeSalaryRepository.findSalaryHistory(userId);
     return organizationId
-      ? history.filter((s) => !s.organization_id || s.organization_id === organizationId)
+      ? history.filter(
+          (s) => !s.organization_id || s.organization_id === organizationId,
+        )
       : history;
   }
 
@@ -181,11 +180,12 @@ export class EmployeeSalaryEngine {
     orgId: string,
     query: EmployeeQueryDto,
   ) {
-    const [users, total] = await this.employeeSalaryRepository.queryEmployeesList(
-      enterpriseId,
-      orgId,
-      query,
-    );
+    const [users, total] =
+      await this.employeeSalaryRepository.queryEmployeesList(
+        enterpriseId,
+        orgId,
+        query,
+      );
 
     const data = await Promise.all(
       users.map(async (u: any) => {
@@ -196,7 +196,9 @@ export class EmployeeSalaryEngine {
           department: u.department?.name || null,
         };
 
-        const salary = await this.employeeSalaryRepository.findActiveSalary(u.id);
+        const salary = await this.employeeSalaryRepository.findActiveSalary(
+          u.id,
+        );
         if (!salary) {
           return {
             ...base,
@@ -209,7 +211,9 @@ export class EmployeeSalaryEngine {
         }
 
         const withComponents =
-          await this.employeeSalaryRepository.findSalaryWithComponents(salary.id);
+          await this.employeeSalaryRepository.findSalaryWithComponents(
+            salary.id,
+          );
 
         const components = withComponents?.components ?? [];
         const monthlyEarnings = components
@@ -233,10 +237,7 @@ export class EmployeeSalaryEngine {
     return { data, total, page: query.page || 1, limit: query.limit || 10 };
   }
 
-  async getEmployeeSalaryStructure(
-    userId: string,
-    organizationId?: string,
-  ) {
+  async getEmployeeSalaryStructure(userId: string, organizationId?: string) {
     const user = await this.employeeSalaryRepository.findUserWithProfile(
       userId,
       organizationId,
@@ -263,7 +264,8 @@ export class EmployeeSalaryEngine {
     const salaryWithComponents =
       await this.employeeSalaryRepository.findSalaryWithComponents(salary.id);
 
-    if (!salaryWithComponents) throw new NotFoundException('Salary record not found.');
+    if (!salaryWithComponents)
+      throw new NotFoundException('Salary record not found.');
 
     return {
       employee: {
@@ -306,7 +308,9 @@ export class EmployeeSalaryEngine {
       await this.employeeSalaryRepository.findSalaryWithComponents(salary.id);
     if (!existing) throw new NotFoundException('Salary record not found.');
 
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updatesMap = new Map(
       dto.components.map((u) => [u.component_name, u.value]),

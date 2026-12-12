@@ -114,7 +114,14 @@ export class AuthService {
     } catch (err) {
       // Log failed login attempt when we have enough user context
       if (user) {
-        this.logAuthEvent(user.id, user.enterprise_id, user.organization_id, AuditAction.LOGIN_FAILED, context, !!user.is_platform_admin);
+        this.logAuthEvent(
+          user.id,
+          user.enterprise_id,
+          user.organization_id,
+          AuditAction.LOGIN_FAILED,
+          context,
+          !!user.is_platform_admin,
+        );
       }
       throw err;
     }
@@ -132,9 +139,20 @@ export class AuthService {
     }
 
     const isSetupRequired = !user.organization_id && !user.is_platform_admin;
-    const result = await this.buildAuthResponse(user, loginDto.device_fingerprint, isSetupRequired);
+    const result = await this.buildAuthResponse(
+      user,
+      loginDto.device_fingerprint,
+      isSetupRequired,
+    );
 
-    this.logAuthEvent(user.id, user.enterprise_id, user.organization_id, AuditAction.LOGIN, context, !!user.is_platform_admin);
+    this.logAuthEvent(
+      user.id,
+      user.enterprise_id,
+      user.organization_id,
+      AuditAction.LOGIN,
+      context,
+      !!user.is_platform_admin,
+    );
 
     return result;
   }
@@ -164,7 +182,9 @@ export class AuthService {
 
     if (dto.login_source === LoginSource.MOBILE) {
       if (!user.organization_id && !user.is_platform_admin) {
-        throw new ForbiddenException('Account setup required. Please use the web portal first.');
+        throw new ForbiddenException(
+          'Account setup required. Please use the web portal first.',
+        );
       }
       if (user.organization_id) {
         const availableApps = await getUserAvailableApps(
@@ -173,9 +193,13 @@ export class AuthService {
           user.is_platform_admin,
           this.userRoleMapRepository,
         );
-        const hasEmployeeApp = availableApps.some(app => app.name === 'EMPLOYEE');
+        const hasEmployeeApp = availableApps.some(
+          (app) => app.name === 'EMPLOYEE',
+        );
         if (!hasEmployeeApp && !user.is_platform_admin) {
-          throw new ForbiddenException('You do not have access to the Brello mobile app.');
+          throw new ForbiddenException(
+            'You do not have access to the Brello mobile app.',
+          );
         }
       }
     }
@@ -197,7 +221,10 @@ export class AuthService {
       attempts_count: 0,
     });
 
-    const expiration = this.configService.get<number>('otp.expirationMinutes', 10);
+    const expiration = this.configService.get<number>(
+      'otp.expirationMinutes',
+      10,
+    );
     this.notificationService.send({
       user_id: user.id,
       target_email: dto.email,
@@ -206,23 +233,39 @@ export class AuthService {
       title: 'Your Login OTP',
       message: `Your one-time password is: ${otp}. It will expire in ${expiration} minutes.`,
       type: NotificationType.EMAIL,
-      metadata: { template: 'otp', otp, purpose: 'login', expiresInMinutes: expiration },
+      metadata: {
+        template: 'otp',
+        otp,
+        purpose: 'login',
+        expiresInMinutes: expiration,
+      },
     });
 
     this.logger.log(`Login OTP sent to ${dto.email}`);
   }
 
-  async loginWithOtp(dto: VerifyLoginOtpDto, context?: { ip?: string; userAgent?: string }): Promise<AuthResponseDto> {
+  async loginWithOtp(
+    dto: VerifyLoginOtpDto,
+    context?: { ip?: string; userAgent?: string },
+  ): Promise<AuthResponseDto> {
     this.logger.log(`OTP verification for login: ${dto.email}`);
 
     let user = await this.findActiveUserByEmail(dto.email);
 
-    const allowBypass = this.configService.get<boolean>('otp.allowBypass', false);
-    const bypassCode = this.configService.get<string>('otp.bypassCode', '123456');
+    const allowBypass = this.configService.get<boolean>(
+      'otp.allowBypass',
+      false,
+    );
+    const bypassCode = this.configService.get<string>(
+      'otp.bypassCode',
+      '123456',
+    );
 
     const isBypass = allowBypass && dto.otp === bypassCode;
     if (isBypass) {
-      this.logger.log(`Bypassing OTP verification for ${dto.email} using configured bypass OTP (${bypassCode})`);
+      this.logger.log(
+        `Bypassing OTP verification for ${dto.email} using configured bypass OTP (${bypassCode})`,
+      );
       const otpRecord = await this.otpRepository.findByIdentifierAndPurpose(
         dto.email,
         OtpPurpose.LOGIN,
@@ -237,7 +280,9 @@ export class AuthService {
       );
 
       if (!otpRecord) {
-        throw new BadRequestException('No OTP found. Please request a new one.');
+        throw new BadRequestException(
+          'No OTP found. Please request a new one.',
+        );
       }
 
       if (new Date() > otpRecord.expires_at) {
@@ -280,9 +325,20 @@ export class AuthService {
     }
 
     const isSetupRequired = !user.organization_id && !user.is_platform_admin;
-    const result = await this.buildAuthResponse(user, dto.device_fingerprint, isSetupRequired);
+    const result = await this.buildAuthResponse(
+      user,
+      dto.device_fingerprint,
+      isSetupRequired,
+    );
 
-    this.logAuthEvent(user.id, user.enterprise_id, user.organization_id, AuditAction.LOGIN, context, !!user.is_platform_admin);
+    this.logAuthEvent(
+      user.id,
+      user.enterprise_id,
+      user.organization_id,
+      AuditAction.LOGIN,
+      context,
+      !!user.is_platform_admin,
+    );
 
     return result;
   }
@@ -368,7 +424,9 @@ export class AuthService {
       appId: defaultAppId,
     });
 
-    this.logger.log(`User ${user.id} logged in. Default app: ${defaultAppId}. EntID: ${user.enterprise_id}, OrgID: ${user.organization_id}`);
+    this.logger.log(
+      `User ${user.id} logged in. Default app: ${defaultAppId}. EntID: ${user.enterprise_id}, OrgID: ${user.organization_id}`,
+    );
 
     return {
       access_token: tokens.access_token,
@@ -475,7 +533,13 @@ export class AuthService {
     this.logger.log(`User logged out successfully: ${sessionId}`);
 
     if (actorId) {
-      this.logAuthEvent(actorId, enterpriseId ?? '', organizationId ?? null, AuditAction.LOGOUT, context);
+      this.logAuthEvent(
+        actorId,
+        enterpriseId ?? '',
+        organizationId ?? null,
+        AuditAction.LOGOUT,
+        context,
+      );
     }
   }
 
@@ -520,10 +584,14 @@ export class AuthService {
           user.user_profile_id &&
           typeof this.employeeService.findProfileByUserId === 'function'
         ) {
-          const profile = await this.employeeService.findProfileByUserId(user.id);
+          const profile = await this.employeeService.findProfileByUserId(
+            user.id,
+          );
           if (profile?.employee_status === EmployeeStatus.INACTIVE) {
             await this.sessionRepository.logout(payload.sessionId);
-            throw new UnauthorizedException('Account is inactive or deactivated');
+            throw new UnauthorizedException(
+              'Account is inactive or deactivated',
+            );
           }
         }
       } catch (err) {
@@ -651,7 +719,12 @@ export class AuthService {
       title: 'Reset your Brello password',
       message: `Your password reset OTP is: ${otp}`,
       type: NotificationType.EMAIL,
-      metadata: { template: 'otp', otp, purpose: 'password-reset', expiresInMinutes: 10 },
+      metadata: {
+        template: 'otp',
+        otp,
+        purpose: 'password-reset',
+        expiresInMinutes: 10,
+      },
     });
 
     this.logger.log(`OTP generated for password reset: ${user.id}`);
@@ -699,10 +772,9 @@ export class AuthService {
 
     const newPasswordHash = await hashValue(verifyOtpDto.new_password);
 
-    await this.userService.update(
-      user.id,
-      { password_hash: newPasswordHash } as Record<string, unknown>,
-    );
+    await this.userService.update(user.id, {
+      password_hash: newPasswordHash,
+    } as Record<string, unknown>);
 
     await this.otpRepository.delete(otpRecord.id);
 
@@ -737,7 +809,10 @@ export class AuthService {
     }
 
     // 3. Clear old OTP (if any)
-    await this.otpRepository.deleteByIdentifierAndPurpose(dto.email, dto.purpose);
+    await this.otpRepository.deleteByIdentifierAndPurpose(
+      dto.email,
+      dto.purpose,
+    );
 
     // 4. Generate new OTP
     const otp = generateOtp();
@@ -754,9 +829,16 @@ export class AuthService {
     });
 
     // 6. Build dynamic notification based on purpose
-    const notification = this.getNotificationDetails(dto.purpose, dto.email, otp);
+    const notification = this.getNotificationDetails(
+      dto.purpose,
+      dto.email,
+      otp,
+    );
 
-    const expiration = this.configService.get<number>('otp.expirationMinutes', 10);
+    const expiration = this.configService.get<number>(
+      'otp.expirationMinutes',
+      10,
+    );
     const otpTemplatePurpose =
       dto.purpose === OtpPurpose.RESET_PASSWORD
         ? 'password-reset'

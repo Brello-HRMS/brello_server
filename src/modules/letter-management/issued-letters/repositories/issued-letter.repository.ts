@@ -25,8 +25,13 @@ export class IssuedLetterRepository {
     return manager.save(manager.create(IssuedLetter, data));
   }
 
-  async findById(id: string, organizationId: string): Promise<IssuedLetter | null> {
-    return this.repo.findOne({ where: { id, organization_id: organizationId } });
+  async findById(
+    id: string,
+    organizationId: string,
+  ): Promise<IssuedLetter | null> {
+    return this.repo.findOne({
+      where: { id, organization_id: organizationId },
+    });
   }
 
   async findByIdempotencyKey(
@@ -34,7 +39,10 @@ export class IssuedLetterRepository {
     idempotencyKey: string,
   ): Promise<IssuedLetter | null> {
     return this.repo.findOne({
-      where: { organization_id: organizationId, idempotency_key: idempotencyKey },
+      where: {
+        organization_id: organizationId,
+        idempotency_key: idempotencyKey,
+      },
     });
   }
 
@@ -56,24 +64,34 @@ export class IssuedLetterRepository {
       .createQueryBuilder('letter')
       .where('letter.organization_id = :organizationId', { organizationId });
 
-    if (employee_id) qb.andWhere('letter.employee_id = :employee_id', { employee_id });
-    if (category_id) qb.andWhere('letter.category_id = :category_id', { category_id });
-    if (template_id) qb.andWhere('letter.template_id = :template_id', { template_id });
+    if (employee_id)
+      qb.andWhere('letter.employee_id = :employee_id', { employee_id });
+    if (category_id)
+      qb.andWhere('letter.category_id = :category_id', { category_id });
+    if (template_id)
+      qb.andWhere('letter.template_id = :template_id', { template_id });
     if (letter_number) {
       qb.andWhere('letter.letter_number ILIKE :letter_number', {
         letter_number: `%${letter_number}%`,
       });
     }
-    if (date_from) qb.andWhere('letter.generated_at >= :date_from', { date_from });
+    if (date_from)
+      qb.andWhere('letter.generated_at >= :date_from', { date_from });
     if (date_to) qb.andWhere('letter.generated_at <= :date_to', { date_to });
-    if (delivery_status) qb.andWhere('letter.delivery_status = :delivery_status', { delivery_status });
+    if (delivery_status)
+      qb.andWhere('letter.delivery_status = :delivery_status', {
+        delivery_status,
+      });
 
     qb.orderBy('letter.generated_at', 'DESC');
 
     return qb.getMany();
   }
 
-  async findByEmployee(organizationId: string, employeeId: string): Promise<IssuedLetter[]> {
+  async findByEmployee(
+    organizationId: string,
+    employeeId: string,
+  ): Promise<IssuedLetter[]> {
     return this.repo.find({
       where: { organization_id: organizationId, employee_id: employeeId },
       order: { generated_at: 'DESC' },
@@ -98,7 +116,10 @@ export class IssuedLetterRepository {
         organization_id: organizationId,
         delivery_status: IssuedLetterDeliveryStatus.ISSUED,
       },
-      { delivery_status: IssuedLetterDeliveryStatus.VIEWED, viewed_at: new Date() },
+      {
+        delivery_status: IssuedLetterDeliveryStatus.VIEWED,
+        viewed_at: new Date(),
+      },
     );
   }
 
@@ -114,7 +135,10 @@ export class IssuedLetterRepository {
         viewed_at: () => 'COALESCE(viewed_at, :now)',
       })
       .setParameter('now', now)
-      .where('id = :id AND organization_id = :organizationId', { id, organizationId })
+      .where('id = :id AND organization_id = :organizationId', {
+        id,
+        organizationId,
+      })
       .execute();
   }
 }

@@ -1,9 +1,4 @@
-import {
-  IsBoolean,
-  IsOptional,
-  IsNumber,
-  Min,
-} from 'class-validator';
+import { IsBoolean, IsOptional, IsNumber, Min } from 'class-validator';
 
 export class LeaveRulesDto {
   @IsBoolean()

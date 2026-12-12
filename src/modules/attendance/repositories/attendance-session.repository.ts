@@ -26,10 +26,7 @@ export class AttendanceSessionRepository {
     id: string,
     data: Partial<AttendanceSession>,
   ): Promise<boolean> {
-    const result = await this.repo.update(
-      { id, check_out_at: IsNull() },
-      data,
-    );
+    const result = await this.repo.update({ id, check_out_at: IsNull() }, data);
     return (result.affected ?? 0) > 0;
   }
 

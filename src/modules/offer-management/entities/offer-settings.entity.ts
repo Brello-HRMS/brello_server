@@ -61,5 +61,9 @@ export class OfferSettings extends BaseEntity {
 
   /** Dynamic list of onboarding documents required from the candidate. */
   @Column({ type: 'jsonb', default: [] })
-  required_onboarding_documents: Array<{ name: string; is_required: boolean; description?: string }>;
+  required_onboarding_documents: Array<{
+    name: string;
+    is_required: boolean;
+    description?: string;
+  }>;
 }

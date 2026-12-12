@@ -1,4 +1,10 @@
-import { IsUUID, IsNumber, IsOptional, IsObject, IsArray } from 'class-validator';
+import {
+  IsUUID,
+  IsNumber,
+  IsOptional,
+  IsObject,
+  IsArray,
+} from 'class-validator';
 
 export class DryRunDto {
   @IsUUID()

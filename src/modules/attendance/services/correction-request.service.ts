@@ -56,7 +56,9 @@ export class CorrectionRequestService {
     });
     if (!session) throw new NotFoundException('Attendance session not found.');
     if (session.employee_id !== user.userId) {
-      throw new BadRequestException('You can only correct your own attendance.');
+      throw new BadRequestException(
+        'You can only correct your own attendance.',
+      );
     }
     if (!session.is_auto_checkout) {
       throw new BadRequestException(
@@ -110,7 +112,11 @@ export class CorrectionRequestService {
         'The correction window for this attendance record has closed.',
       );
     }
-    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+    await assertPayrollUnlocked(
+      this.dataSource,
+      user.organizationId,
+      record.date,
+    );
 
     const request = await this.correctionRepo.create({
       enterprise_id: user.enterpriseId,
@@ -135,7 +141,9 @@ export class CorrectionRequestService {
       const dateStr = String(record.date);
       const reqTime = formatTime12(requested);
       void (async () => {
-        const emp = await this.notificationService!.resolveUserInfo(user.userId);
+        const emp = await this.notificationService!.resolveUserInfo(
+          user.userId,
+        );
         const empName = emp?.name ?? 'An employee';
         await this.notificationService!.notifyManagerAndOrgAdmins({
           employeeId: user.userId,
@@ -150,7 +158,9 @@ export class CorrectionRequestService {
               { label: 'Date', value: dateStr },
               { label: 'Requested Checkout', value: reqTime },
             ],
-            highlightText: dto.employee_reason ? `Reason: ${dto.employee_reason}` : undefined,
+            highlightText: dto.employee_reason
+              ? `Reason: ${dto.employee_reason}`
+              : undefined,
             highlightTone: 'info',
             ctaLabel: 'Review Corrections',
             ctaUrl: `${this.notificationService!.getFrontendUrl()}/attendance`,
@@ -178,7 +188,11 @@ export class CorrectionRequestService {
     if (!session || !record) {
       throw new NotFoundException('Attendance session or record not found.');
     }
-    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+    await assertPayrollUnlocked(
+      this.dataSource,
+      user.organizationId,
+      record.date,
+    );
     if (!record.shift_id || !record.rule_id) {
       throw new BadRequestException(
         'Attendance record is missing shift/rule; cannot recompute.',
@@ -243,7 +257,11 @@ export class CorrectionRequestService {
         .catch(() => undefined);
     }
 
-    return { id: request.id, approval_status: CorrectionStatus.APPROVED, computed };
+    return {
+      id: request.id,
+      approval_status: CorrectionStatus.APPROVED,
+      computed,
+    };
   }
 
   async reject(user: LoggedInUser, id: string, dto: RejectCorrectionDto) {
@@ -253,7 +271,11 @@ export class CorrectionRequestService {
       user.organizationId,
     );
     if (record) {
-      await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+      await assertPayrollUnlocked(
+        this.dataSource,
+        user.organizationId,
+        record.date,
+      );
     }
 
     await this.correctionRepo.update(request.id, {
@@ -280,7 +302,9 @@ export class CorrectionRequestService {
           metadata: {
             category: 'Attendance Correction',
             details: [{ label: 'Date', value: dateStr }],
-            highlightText: dto.reviewer_notes ? `Reviewer note: ${dto.reviewer_notes}` : undefined,
+            highlightText: dto.reviewer_notes
+              ? `Reviewer note: ${dto.reviewer_notes}`
+              : undefined,
             highlightTone: 'danger',
             ctaLabel: 'View Attendance',
             ctaUrl: `${this.notificationService.getFrontendUrl()}/attendance/me`,
@@ -304,7 +328,9 @@ export class CorrectionRequestService {
     const request = await this.correctionRepo.findById(id, user.organizationId);
     if (!request) throw new NotFoundException('Correction request not found.');
     if (request.employee_id !== user.userId && !user.isPlatformAdmin) {
-      throw new ForbiddenException('You can only view your own correction requests.');
+      throw new ForbiddenException(
+        'You can only view your own correction requests.',
+      );
     }
     return request;
   }

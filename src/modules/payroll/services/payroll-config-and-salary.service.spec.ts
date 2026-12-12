@@ -36,7 +36,9 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         merge: jest.fn((s, p) => ({ ...s, ...p })),
         save: jest.fn(async (s) => s),
       };
-      const service = new PayrollService(repo, { setPreValue: jest.fn() } as any);
+      const service = new PayrollService(repo, {
+        setPreValue: jest.fn(),
+      } as any);
 
       const created = await service.createOrUpdateSetting('ent-1', 'org-1', {
         financial_start_month: FinancialMonth.APR,
@@ -82,7 +84,9 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
 
       expect(auditContext.setPreValue).toHaveBeenCalledWith(current);
       expect(current.effective_to).toBeInstanceOf(Date);
-      expect(saved.effective_from.toISOString().slice(0, 10)).toBe('2026-05-01');
+      expect(saved.effective_from.toISOString().slice(0, 10)).toBe(
+        '2026-05-01',
+      );
     });
   });
 
@@ -92,7 +96,10 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         findOne: jest.fn(),
         find: jest.fn().mockResolvedValue([]),
         create: jest.fn((d) => d),
-        save: jest.fn(async (d) => ({ id: d.code === 'CTC' ? 'ctc-id' : 'comp-1', ...d })),
+        save: jest.fn(async (d) => ({
+          id: d.code === 'CTC' ? 'ctc-id' : 'comp-1',
+          ...d,
+        })),
         update: jest.fn(),
         remove: jest.fn(),
       };
@@ -101,7 +108,10 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         setPreValue: jest.fn(),
       } as any);
 
-      compRepo.findOne.mockResolvedValueOnce({ id: 'res-1', is_residual: true });
+      compRepo.findOne.mockResolvedValueOnce({
+        id: 'res-1',
+        is_residual: true,
+      });
       await expect(
         service.createComponent('ent-1', 'org-1', {
           name: 'Another Residual',
@@ -117,7 +127,10 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         BadRequestException,
       );
 
-      compRepo.findOne.mockResolvedValueOnce({ id: 'custom-1', is_default: false });
+      compRepo.findOne.mockResolvedValueOnce({
+        id: 'custom-1',
+        is_default: false,
+      });
       tplCompRepo.findOne.mockResolvedValueOnce({ id: 'tc-1' });
       await expect(service.deleteComponent('custom-1')).rejects.toBeInstanceOf(
         BadRequestException,
@@ -162,8 +175,12 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
       };
 
       const built = SalaryStructureBuilder.build(template, 100000);
-      expect(built.find((c) => c.component_name === 'Basic Salary')?.value).toBe(50000);
-      expect(built.find((c) => c.component_name === 'Special Allowance')?.value).toBe(50000);
+      expect(
+        built.find((c) => c.component_name === 'Basic Salary')?.value,
+      ).toBe(50000);
+      expect(
+        built.find((c) => c.component_name === 'Special Allowance')?.value,
+      ).toBe(50000);
 
       expect(() =>
         SalaryStructureBuilder.build(
@@ -203,7 +220,9 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         { create: jest.fn(), save: jest.fn() } as any,
         {} as any,
         {
-          find: jest.fn().mockResolvedValue([ctcComp, badBasic, specialComp, badHra]),
+          find: jest
+            .fn()
+            .mockResolvedValue([ctcComp, badBasic, specialComp, badHra]),
         } as any,
         { ensureDefaultComponents: jest.fn() } as any,
         { setPreValue: jest.fn() } as any,
@@ -228,7 +247,9 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
           .fn()
           .mockResolvedValueOnce({ id: 's-1', user_id: 'u-1' })
           .mockRejectedValueOnce(new Error('DB constraint')),
-        findActiveSalary: jest.fn().mockResolvedValue({ id: 's-1', ctc: 60000 }),
+        findActiveSalary: jest
+          .fn()
+          .mockResolvedValue({ id: 's-1', ctc: 60000 }),
         findSalaryWithComponents: jest.fn().mockResolvedValue({
           id: 's-1',
           ctc: 60000,
@@ -280,15 +301,19 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
       });
       expect(bulk).toEqual({ assigned: 1, failed: ['u-2'] });
 
-      repo.createNewVersion.mockResolvedValueOnce({ id: 's-2', version_number: 2 });
+      repo.createNewVersion.mockResolvedValueOnce({
+        id: 's-2',
+        version_number: 2,
+      });
       await engine.updateEmployeeSalaryStructure('ent-1', 'org-1', 'u-1', {
         effective_from: '2026-07-01',
         components: [{ component_name: 'Basic Salary', value: 35000 }],
       });
       const updatedCall = repo.createNewVersion.mock.calls[2][0];
       expect(
-        updatedCall.components.find((c: any) => c.component_name === 'Special Allowance')
-          .value,
+        updatedCall.components.find(
+          (c: any) => c.component_name === 'Special Allowance',
+        ).value,
       ).toBe(25000);
     });
 
@@ -304,9 +329,11 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         find: jest.fn().mockResolvedValue([{ id: 'tc-1' }, { id: 'tc-2' }]),
       };
       const salRepo: any = {
-        findComponentsByOrgForPropagation: jest.fn().mockResolvedValue([
-          { employee_salary: { id: 'sal-1', user_id: 'u-1' } },
-        ]),
+        findComponentsByOrgForPropagation: jest
+          .fn()
+          .mockResolvedValue([
+            { employee_salary: { id: 'sal-1', user_id: 'u-1' } },
+          ]),
         findSalaryWithComponents: jest.fn().mockResolvedValue({
           id: 'sal-1',
           ctc: 50000,
@@ -331,7 +358,11 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         }),
         createNewVersion: jest.fn().mockResolvedValue({ id: 'sal-2' }),
       };
-      const propagation = new ChangePropagationService(compRepo, tplCompRepo, salRepo);
+      const propagation = new ChangePropagationService(
+        compRepo,
+        tplCompRepo,
+        salRepo,
+      );
 
       const impact = await propagation.previewImpact('ent-1', 'org-1', 'c-1');
       expect(impact).toEqual({ affected_templates: 2, affected_employees: 1 });
@@ -366,7 +397,9 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
           deductions_total: 1800,
           net: 48200,
           employer_contribution: 1800,
-          earnings: [{ name: 'Basic Salary', value: 50000, calculated_value: 50000 }],
+          earnings: [
+            { name: 'Basic Salary', value: 50000, calculated_value: 50000 },
+          ],
           deductions: [{ name: 'PF', value: 1800, calculated_value: 1800 }],
           warnings: [],
         }),
@@ -469,11 +502,19 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         }),
         remove: jest.fn(),
       };
-      const compService = new ComponentMasterService(compRepo, {} as any, {
-        setPreValue: jest.fn(),
-      } as any);
+      const compService = new ComponentMasterService(
+        compRepo,
+        {} as any,
+        {
+          setPreValue: jest.fn(),
+        } as any,
+      );
       await expect(
-        compService.updateComponent('comp-other', { name: 'Hijack' } as any, 'org-1'),
+        compService.updateComponent(
+          'comp-other',
+          { name: 'Hijack' } as any,
+          'org-1',
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
       await expect(
         compService.deleteComponent('comp-other', 'org-1'),
@@ -506,11 +547,9 @@ describe('Payroll Config, Salary Setup, Propagation, DryRun & Payslip Services',
         findActiveSalary: jest.fn(),
         findSalaryHistory: jest.fn(),
       };
-      const salaryEngine = new EmployeeSalaryEngine(
-        salaryRepo,
-        tplEngine,
-        { setPreValue: jest.fn() } as any,
-      );
+      const salaryEngine = new EmployeeSalaryEngine(salaryRepo, tplEngine, {
+        setPreValue: jest.fn(),
+      } as any);
       await expect(
         salaryEngine.getEmployeeSalaryStructure('u-other', 'org-1'),
       ).rejects.toBeInstanceOf(NotFoundException);

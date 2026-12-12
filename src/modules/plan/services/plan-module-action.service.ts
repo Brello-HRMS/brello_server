@@ -13,7 +13,10 @@ export class PlanModuleActionService {
     private readonly planModuleActionRepository: PlanModuleActionRepository,
   ) {}
 
-  async create(dto: CreatePlanModuleActionDto, user?: LoggedInUser): Promise<PlanModuleAction> {
+  async create(
+    dto: CreatePlanModuleActionDto,
+    user?: LoggedInUser,
+  ): Promise<PlanModuleAction> {
     const planModuleAction = this.planModuleActionRepository.create(dto);
     try {
       return await this.planModuleActionRepository.save(planModuleAction);
@@ -32,7 +35,10 @@ export class PlanModuleActionService {
     return this.planModuleActionRepository.findOneById(id);
   }
 
-  async findByPlan(planId: string, user?: LoggedInUser): Promise<PlanModuleAction[]> {
+  async findByPlan(
+    planId: string,
+    user?: LoggedInUser,
+  ): Promise<PlanModuleAction[]> {
     return this.planModuleActionRepository.findByPlanId(planId);
   }
 

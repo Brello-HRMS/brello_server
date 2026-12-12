@@ -150,7 +150,10 @@ describe('DepartmentService', () => {
       departmentRepository.findByCode.mockResolvedValueOnce({ id: 'existing' });
 
       await expect(
-        service.create(user, { name: 'Eng', code: 'ENG' } as CreateDepartmentDto),
+        service.create(user, {
+          name: 'Eng',
+          code: 'ENG',
+        } as CreateDepartmentDto),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(departmentRepository.create).not.toHaveBeenCalled();
     });

@@ -78,7 +78,9 @@ export class ShiftService {
     dto: UpdateShiftDto,
   ): Promise<Shift> {
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     if (
       dto.start_time ||

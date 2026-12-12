@@ -40,9 +40,7 @@ export class PayrollAdjustmentRepository {
     return this.repo.create(data);
   }
 
-  async save(
-    adjustment: PayrollRunAdjustment,
-  ): Promise<PayrollRunAdjustment> {
+  async save(adjustment: PayrollRunAdjustment): Promise<PayrollRunAdjustment> {
     return this.repo.save(adjustment);
   }
 

@@ -4,7 +4,9 @@ import { ModuleAccessService } from './module-access.service';
 describe('ModuleAccessService', () => {
   it('verifies role tenant scope via roleService.findOne on create and findByRole', async () => {
     const roleService = {
-      findOne: jest.fn().mockRejectedValue(new ForbiddenException('Cross-org denied')),
+      findOne: jest
+        .fn()
+        .mockRejectedValue(new ForbiddenException('Cross-org denied')),
     };
     const actionRepo = { syncActionsCodeAndName: jest.fn() };
     const service = new ModuleAccessService(
@@ -31,9 +33,9 @@ describe('ModuleAccessService', () => {
     await expect(
       service.create({ role_id: 'role-other' } as any, caller),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.findByRole('role-other', caller)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      service.findByRole('role-other', caller),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(roleService.findOne).toHaveBeenCalledTimes(2);
   });
 });

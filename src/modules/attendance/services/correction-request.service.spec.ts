@@ -168,7 +168,9 @@ describe('CorrectionRequestService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
 
     // Duplicate pending
-    correctionRepo.findPendingBySession.mockResolvedValueOnce({ id: 'cor-old' });
+    correctionRepo.findPendingBySession.mockResolvedValueOnce({
+      id: 'cor-old',
+    });
     await expect(
       service.submit(empUser, {
         attendance_session_id: 'ses-1',

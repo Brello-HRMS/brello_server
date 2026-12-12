@@ -8,18 +8,18 @@ import { Status } from '../../../common/enums/status.enum';
  * Supports server-side search, status filtering, and department filtering.
  */
 export class FindDesignationsDto {
-    // Full-text search across designation title and code
-    @IsString()
-    @IsOptional()
-    search?: string;
+  // Full-text search across designation title and code
+  @IsString()
+  @IsOptional()
+  search?: string;
 
-    // Filter by lifecycle status (Active / Inactive)
-    @IsEnum(Status, { message: 'status must be a valid Status value' })
-    @IsOptional()
-    status?: Status;
+  // Filter by lifecycle status (Active / Inactive)
+  @IsEnum(Status, { message: 'status must be a valid Status value' })
+  @IsOptional()
+  status?: Status;
 
-    // Filter designations by a specific department within the org
-    @IsUUID('4', { message: 'department_id must be a valid UUID' })
-    @IsOptional()
-    department_id?: string;
+  // Filter designations by a specific department within the org
+  @IsUUID('4', { message: 'department_id must be a valid UUID' })
+  @IsOptional()
+  department_id?: string;
 }

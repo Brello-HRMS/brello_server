@@ -31,14 +31,25 @@ export class FeedbackController {
   private async canManageAllTickets(user: LoggedInUser): Promise<boolean> {
     if (user?.isPlatformAdmin) return true;
     return (
-      (await this.permissionResolver.hasPermission(user, 'SUPPORT_FEEDBACK', 'view')) ||
-      (await this.permissionResolver.hasPermission(user, 'ACCESS_USERS', 'view'))
+      (await this.permissionResolver.hasPermission(
+        user,
+        'SUPPORT_FEEDBACK',
+        'view',
+      )) ||
+      (await this.permissionResolver.hasPermission(
+        user,
+        'ACCESS_USERS',
+        'view',
+      ))
     );
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@CurrentUser() user: LoggedInUser, @Body() dto: CreateFeedbackTicketDto) {
+  create(
+    @CurrentUser() user: LoggedInUser,
+    @Body() dto: CreateFeedbackTicketDto,
+  ) {
     return this.feedbackService.create(
       user.userId,
       user.enterpriseId,

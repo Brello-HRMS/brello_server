@@ -86,7 +86,8 @@ export class PayrollReminderCron {
             await this.notificationService.notifyOrgAdmins({
               organizationId: setting.organization_id,
               event_type: NotificationEventType.PAYROLL_REMINDER,
-              title: 'Action Required: Pending items before upcoming payroll run',
+              title:
+                'Action Required: Pending items before upcoming payroll run',
               message:
                 `Your payroll payout date (${setting.payout_date ?? 28}th) is approaching, ` +
                 `and there are unresolved items that could affect salary calculations.`,

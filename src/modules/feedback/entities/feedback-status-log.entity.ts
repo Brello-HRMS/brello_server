@@ -1,4 +1,10 @@
-import { Entity, Column, Index, PrimaryGeneratedColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  Index,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+} from 'typeorm';
 import { FeedbackStatus } from '../enums/feedback-status.enum';
 
 @Entity('feedback_status_logs')

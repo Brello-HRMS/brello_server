@@ -68,9 +68,7 @@ const client = new Client({
   user: pg.DB_USER,
   password: pg.DB_PASSWORD,
   database: pg.DB_NAME,
-  ssl: pg.DB_SSL_CA
-    ? { ca: fs.readFileSync(pg.DB_SSL_CA).toString() }
-    : false,
+  ssl: pg.DB_SSL_CA ? { ca: fs.readFileSync(pg.DB_SSL_CA).toString() } : false,
 });
 
 async function query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
@@ -312,7 +310,9 @@ async function run() {
   await enableOnAllPlans(emailId, emailActionIds);
   await enableOnAllPlans(integrationId, [viewActionId]);
 
-  console.log('\n✅ Seed complete. Reload the webapp to see Integration → Email.');
+  console.log(
+    '\n✅ Seed complete. Reload the webapp to see Integration → Email.',
+  );
 }
 
 run()

@@ -1,4 +1,10 @@
-import { IsString, IsNotEmpty, IsOptional, Length, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  Length,
+  IsBoolean,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 
 /**
@@ -20,7 +26,9 @@ export class CreateSignatoryDto {
 
   @IsString()
   @IsNotEmpty({ message: 'Designation is required' })
-  @Length(2, 120, { message: 'Designation must be between 2 and 120 characters' })
+  @Length(2, 120, {
+    message: 'Designation must be between 2 and 120 characters',
+  })
   designation: string;
 
   @IsOptional()
@@ -37,7 +45,9 @@ export class UpdateSignatoryDto {
 
   @IsString()
   @IsOptional()
-  @Length(2, 120, { message: 'Designation must be between 2 and 120 characters' })
+  @Length(2, 120, {
+    message: 'Designation must be between 2 and 120 characters',
+  })
   designation?: string;
 
   @IsOptional()

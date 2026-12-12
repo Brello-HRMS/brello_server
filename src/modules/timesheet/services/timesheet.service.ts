@@ -70,7 +70,9 @@ export class TimesheetService {
     entryId: string,
     dto: UpdateTimesheetDto,
   ) {
-    this.logger.log(`Updating timesheet entry ${entryId} for user ${user.userId}`);
+    this.logger.log(
+      `Updating timesheet entry ${entryId} for user ${user.userId}`,
+    );
 
     const entry = await this.findOwnedEntryOrFail(entryId, user);
     if (
@@ -129,7 +131,9 @@ export class TimesheetService {
   // ─── Delete ────────────────────────────────────────────────────────────────
 
   async deleteEntry(user: LoggedInUser, entryId: string) {
-    this.logger.log(`Soft-deleting timesheet entry ${entryId} for user ${user.userId}`);
+    this.logger.log(
+      `Soft-deleting timesheet entry ${entryId} for user ${user.userId}`,
+    );
 
     const entry = await this.findOwnedEntryOrFail(entryId, user);
     if (
@@ -156,7 +160,9 @@ export class TimesheetService {
       dto,
     );
     if (entries.length === 0) {
-      throw new BadRequestException('No draft or rejected timesheet entries found to submit.');
+      throw new BadRequestException(
+        'No draft or rejected timesheet entries found to submit.',
+      );
     }
 
     const now = new Date();
@@ -176,7 +182,10 @@ export class TimesheetService {
   }
 
   async approveEntry(user: LoggedInUser, entryId: string) {
-    const entry = await this.timesheetRepository.findById(entryId, user.organizationId);
+    const entry = await this.timesheetRepository.findById(
+      entryId,
+      user.organizationId,
+    );
     if (!entry) {
       throw new NotFoundException(`Timesheet entry "${entryId}" not found`);
     }
@@ -194,11 +203,17 @@ export class TimesheetService {
       modified_by: user.userId,
       modified_at: now,
     });
-    return { success: true, submission_status: TimesheetSubmissionStatus.APPROVED };
+    return {
+      success: true,
+      submission_status: TimesheetSubmissionStatus.APPROVED,
+    };
   }
 
   async rejectEntry(user: LoggedInUser, entryId: string, reason?: string) {
-    const entry = await this.timesheetRepository.findById(entryId, user.organizationId);
+    const entry = await this.timesheetRepository.findById(
+      entryId,
+      user.organizationId,
+    );
     if (!entry) {
       throw new NotFoundException(`Timesheet entry "${entryId}" not found`);
     }
@@ -217,7 +232,10 @@ export class TimesheetService {
       modified_by: user.userId,
       modified_at: now,
     });
-    return { success: true, submission_status: TimesheetSubmissionStatus.REJECTED };
+    return {
+      success: true,
+      submission_status: TimesheetSubmissionStatus.REJECTED,
+    };
   }
 
   async listAdminEntries(
@@ -323,36 +341,36 @@ export class TimesheetService {
   async getDashboard(user: LoggedInUser) {
     const now = new Date();
     const { weekStart, weekEnd } = getWeekBoundaries(now);
-    const monthStart = toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
-    const monthEnd = toIsoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    const monthStart = toIsoDate(
+      new Date(now.getFullYear(), now.getMonth(), 1),
+    );
+    const monthEnd = toIsoDate(
+      new Date(now.getFullYear(), now.getMonth() + 1, 0),
+    );
 
-    const [
-      projectCount,
-      weeklyMinutes,
-      monthlyMinutes,
-      assignedProjects,
-    ] = await Promise.all([
-      this.timesheetRepository.countAssignedProjects(
-        user.organizationId,
-        user.userId,
-      ),
-      this.timesheetRepository.sumWorkedMinutesInRange(
-        user.organizationId,
-        user.userId,
-        weekStart,
-        weekEnd,
-      ),
-      this.timesheetRepository.sumWorkedMinutesInRange(
-        user.organizationId,
-        user.userId,
-        monthStart,
-        monthEnd,
-      ),
-      this.timesheetRepository.findAssignedProjects(
-        user.organizationId,
-        user.userId,
-      ),
-    ]);
+    const [projectCount, weeklyMinutes, monthlyMinutes, assignedProjects] =
+      await Promise.all([
+        this.timesheetRepository.countAssignedProjects(
+          user.organizationId,
+          user.userId,
+        ),
+        this.timesheetRepository.sumWorkedMinutesInRange(
+          user.organizationId,
+          user.userId,
+          weekStart,
+          weekEnd,
+        ),
+        this.timesheetRepository.sumWorkedMinutesInRange(
+          user.organizationId,
+          user.userId,
+          monthStart,
+          monthEnd,
+        ),
+        this.timesheetRepository.findAssignedProjects(
+          user.organizationId,
+          user.userId,
+        ),
+      ]);
 
     return {
       project_count: projectCount,

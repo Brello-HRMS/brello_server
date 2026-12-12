@@ -1,9 +1,20 @@
-import { Entity, Column, Index, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  Index,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 
 @Entity('feedback_comments')
-@Index('idx_feedback_comment_ticket', ['ticket_id', 'is_internal', 'created_at'], {
-  where: 'deleted_at IS NULL',
-})
+@Index(
+  'idx_feedback_comment_ticket',
+  ['ticket_id', 'is_internal', 'created_at'],
+  {
+    where: 'deleted_at IS NULL',
+  },
+)
 export class FeedbackComment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

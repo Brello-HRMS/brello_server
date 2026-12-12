@@ -33,7 +33,11 @@ import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interface
 export class OfferCandidateController {
   constructor(private readonly candidateService: OfferCandidateService) {}
 
-  @AuditLog(AuditLogModule.OFFER_MANAGEMENT, AuditAction.CREATE, 'offer_candidate')
+  @AuditLog(
+    AuditLogModule.OFFER_MANAGEMENT,
+    AuditAction.CREATE,
+    'offer_candidate',
+  )
   @Post()
   @RequirePermission('OFFER_CANDIDATES', 'create')
   @HttpCode(HttpStatus.CREATED)
@@ -62,7 +66,11 @@ export class OfferCandidateController {
     return this.candidateService.findOne(user, id);
   }
 
-  @AuditLog(AuditLogModule.OFFER_MANAGEMENT, AuditAction.UPDATE, 'offer_candidate')
+  @AuditLog(
+    AuditLogModule.OFFER_MANAGEMENT,
+    AuditAction.UPDATE,
+    'offer_candidate',
+  )
   @Patch(':id')
   @RequirePermission('OFFER_CANDIDATES', 'edit')
   update(

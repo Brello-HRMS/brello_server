@@ -30,7 +30,10 @@ export class AppService {
     return this.appRepository.findAll();
   }
 
-  async findAllForEnterprise(enterpriseId: string, user: LoggedInUser): Promise<App[]> {
+  async findAllForEnterprise(
+    enterpriseId: string,
+    user: LoggedInUser,
+  ): Promise<App[]> {
     const enterpriseApps =
       await this.enterpriseAppRepository.getAppsForEnterprise(enterpriseId);
 
@@ -50,7 +53,11 @@ export class AppService {
     return app;
   }
 
-  async findOneForEnterprise(id: string, enterpriseId: string, user: LoggedInUser): Promise<App> {
+  async findOneForEnterprise(
+    id: string,
+    enterpriseId: string,
+    user: LoggedInUser,
+  ): Promise<App> {
     const apps = await this.findAllForEnterprise(enterpriseId, user);
     const app = apps.find((a) => a.id === id);
     if (!app) {
@@ -75,7 +82,11 @@ export class AppService {
     return this.findOneForEnterprise(id, user.enterpriseId, user);
   }
 
-  async update(id: string, user: LoggedInUser, dto: UpdateAppDto): Promise<App> {
+  async update(
+    id: string,
+    user: LoggedInUser,
+    dto: UpdateAppDto,
+  ): Promise<App> {
     const app = await this.findOne(id, user);
     Object.assign(app, dto);
     return this.appRepository.save(app);

@@ -14,15 +14,20 @@ export class UserDesignationRepository {
   ) {}
 
   // Returns a QueryBuilder for fully mapped users filtered by designation context
-  getEmployeeListingQueryBuilder(query: ListEmployeesDto): SelectQueryBuilder<User> {
-    const qb = this.repository.createQueryBuilder('user')
+  getEmployeeListingQueryBuilder(
+    query: ListEmployeesDto,
+  ): SelectQueryBuilder<User> {
+    const qb = this.repository
+      .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
       .leftJoinAndSelect('profile.photo', 'photo')
       .andWhere('user.department_id IS NOT NULL')
       .andWhere('user.designation_id IS NOT NULL');
 
     if (query.designationId) {
-      qb.andWhere('user.designation_id = :desigId', { desigId: query.designationId });
+      qb.andWhere('user.designation_id = :desigId', {
+        desigId: query.designationId,
+      });
     }
 
     if (query.status) {
@@ -35,8 +40,11 @@ export class UserDesignationRepository {
   }
 
   // Returns a QueryBuilder for users who have no designation assigned
-  getGeneralListingQueryBuilder(query: ListEmployeesDto): SelectQueryBuilder<User> {
-    const qb = this.repository.createQueryBuilder('user')
+  getGeneralListingQueryBuilder(
+    query: ListEmployeesDto,
+  ): SelectQueryBuilder<User> {
+    const qb = this.repository
+      .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
       .leftJoinAndSelect('profile.photo', 'photo')
       .andWhere('user.designation_id IS NULL');

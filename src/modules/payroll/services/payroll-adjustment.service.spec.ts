@@ -83,7 +83,9 @@ describe('PayrollAdjustmentService', () => {
 
   it('lists adjustments for an existing item owner', async () => {
     itemRepo.findById.mockResolvedValue({ id: 'item1', user_id: 'emp1' });
-    adjustmentRepo.listForUser.mockResolvedValue([{ id: 'adj1', amount: 5000 }]);
+    adjustmentRepo.listForUser.mockResolvedValue([
+      { id: 'adj1', amount: 5000 },
+    ]);
 
     const list = await service.listAdjustments(user, 'run1', 'item1');
     expect(adjustmentRepo.listForUser).toHaveBeenCalledWith('run1', 'emp1');

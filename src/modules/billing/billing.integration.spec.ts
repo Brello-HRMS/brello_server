@@ -29,7 +29,10 @@ import { BillingProfileRepository } from './repositories/billing-profile.reposit
 import { OrganizationSubscriptionRepository } from '../plan/repositories/organization-subscription.repository';
 import { PlanRepository } from '../plan/repositories/plan.repository';
 
-import { OrganizationSubscription, SubscriptionStatus } from '../plan/entities/organization-subscription.entity';
+import {
+  OrganizationSubscription,
+  SubscriptionStatus,
+} from '../plan/entities/organization-subscription.entity';
 import { Plan, BillingCycle } from '../plan/entities/plan.entity';
 import { Invoice, InvoiceStatus } from './entities/invoice.entity';
 import { InvoiceLineItem } from './entities/invoice-line-item.entity';
@@ -125,7 +128,9 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
     const mockSubRepo = {
       findLatestByOrganization: jest.fn(async (orgId: string) => {
         const list = subscriptions
-          .filter((s) => s.organization_id === orgId && s.status === Status.ACTIVE)
+          .filter(
+            (s) => s.organization_id === orgId && s.status === Status.ACTIVE,
+          )
           .sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
         const sub = list[0] ?? null;
         if (sub) sub.plan = plans.find((p) => p.id === sub.plan_id)!;
@@ -156,17 +161,27 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
     };
 
     const mockSubOrm = {
-      create: jest.fn((d: any) => ({ id: nextUuid(), created_at: new Date(), ...d })),
+      create: jest.fn((d: any) => ({
+        id: nextUuid(),
+        created_at: new Date(),
+        ...d,
+      })),
       save: mockSubRepo.save,
     };
 
     const mockPlanRepo = {
       findAll: jest.fn(async () => plans),
-      findOneById: jest.fn(async (id: string) => plans.find((p) => p.id === id)!),
+      findOneById: jest.fn(
+        async (id: string) => plans.find((p) => p.id === id)!,
+      ),
     };
 
     const mockInvoiceRepo = {
-      create: jest.fn((d: any) => ({ id: nextUuid(), invoice_date: new Date(), ...d })),
+      create: jest.fn((d: any) => ({
+        id: nextUuid(),
+        invoice_date: new Date(),
+        ...d,
+      })),
       save: jest.fn(async (inv: Invoice) => {
         const idx = invoices.findIndex((i) => i.id === inv.id);
         if (idx >= 0) invoices[idx] = inv;
@@ -175,15 +190,18 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
       }),
       findOneById: jest.fn(
         async (id: string, orgId: string) =>
-          invoices.find((i) => i.id === id && i.organization_id === orgId) ?? null,
+          invoices.find((i) => i.id === id && i.organization_id === orgId) ??
+          null,
       ),
       findCurrentForOrg: jest.fn(async (orgId: string) => {
         const open = invoices.filter(
           (i) =>
             i.organization_id === orgId &&
-            [InvoiceStatus.PENDING, InvoiceStatus.FAILED, InvoiceStatus.OVERDUE].includes(
-              i.invoice_status,
-            ),
+            [
+              InvoiceStatus.PENDING,
+              InvoiceStatus.FAILED,
+              InvoiceStatus.OVERDUE,
+            ].includes(i.invoice_status),
         );
         return open[open.length - 1] ?? null;
       }),
@@ -191,9 +209,11 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
         invoices.filter(
           (i) =>
             i.organization_id === orgId &&
-            [InvoiceStatus.PENDING, InvoiceStatus.FAILED, InvoiceStatus.OVERDUE].includes(
-              i.invoice_status,
-            ),
+            [
+              InvoiceStatus.PENDING,
+              InvoiceStatus.FAILED,
+              InvoiceStatus.OVERDUE,
+            ].includes(i.invoice_status),
         ),
       ),
       cancelOpenForOrg: jest.fn(async (orgId: string, excludeId?: string) => {
@@ -202,9 +222,11 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
           if (
             inv.organization_id === orgId &&
             inv.id !== excludeId &&
-            [InvoiceStatus.PENDING, InvoiceStatus.FAILED, InvoiceStatus.OVERDUE].includes(
-              inv.invoice_status,
-            )
+            [
+              InvoiceStatus.PENDING,
+              InvoiceStatus.FAILED,
+              InvoiceStatus.OVERDUE,
+            ].includes(inv.invoice_status)
           ) {
             inv.invoice_status = InvoiceStatus.CANCELLED;
             cancelled.push(inv);
@@ -233,16 +255,20 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
       }),
       findById: jest.fn(
         async (id: string, orgId: string) =>
-          payments.find((p) => p.id === id && p.organization_id === orgId) ?? null,
+          payments.find((p) => p.id === id && p.organization_id === orgId) ??
+          null,
       ),
       findByRazorpayOrderId: jest.fn(
-        async (oid: string) => payments.find((p) => p.razorpay_order_id === oid) ?? null,
+        async (oid: string) =>
+          payments.find((p) => p.razorpay_order_id === oid) ?? null,
       ),
       findByRazorpayPaymentId: jest.fn(
-        async (pid: string) => payments.find((p) => p.razorpay_payment_id === pid) ?? null,
+        async (pid: string) =>
+          payments.find((p) => p.razorpay_payment_id === pid) ?? null,
       ),
       findByRazorpayPaymentLinkId: jest.fn(
-        async (lid: string) => payments.find((p) => p.razorpay_payment_link_id === lid) ?? null,
+        async (lid: string) =>
+          payments.find((p) => p.razorpay_payment_link_id === lid) ?? null,
       ),
       findInitiatedLinksForInvoices: jest.fn(async () => []),
     };
@@ -279,7 +305,10 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
         RazorpayService,
         { provide: ConfigService, useValue: configMock },
         { provide: OrganizationSubscriptionRepository, useValue: mockSubRepo },
-        { provide: getRepositoryToken(OrganizationSubscription), useValue: mockSubOrm },
+        {
+          provide: getRepositoryToken(OrganizationSubscription),
+          useValue: mockSubOrm,
+        },
         { provide: PlanRepository, useValue: mockPlanRepo },
         { provide: InvoiceRepository, useValue: mockInvoiceRepo },
         { provide: PaymentRepository, useValue: mockPaymentRepo },
@@ -323,7 +352,9 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
         { provide: getRepositoryToken(OrganizationProfile), useValue: {} },
         {
           provide: getRepositoryToken(Organization),
-          useValue: { findOne: jest.fn(async () => ({ id: ORG_ID, name: 'Acme Corp' })) },
+          useValue: {
+            findOne: jest.fn(async () => ({ id: ORG_ID, name: 'Acme Corp' })),
+          },
         },
         {
           provide: getRepositoryToken(UserRoleMap),
@@ -340,7 +371,10 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
             })),
           },
         },
-        { provide: getRepositoryToken(User), useValue: { find: jest.fn(async () => []) } },
+        {
+          provide: getRepositoryToken(User),
+          useValue: { find: jest.fn(async () => []) },
+        },
         {
           provide: NotificationService,
           useValue: {
@@ -353,7 +387,9 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
           provide: StorageService,
           useValue: {
             uploadFile: jest.fn(async () => undefined),
-            generatePresignedDownloadUrl: jest.fn(async () => 'https://s3.local/inv.pdf'),
+            generatePresignedDownloadUrl: jest.fn(
+              async () => 'https://s3.local/inv.pdf',
+            ),
           },
         },
         { provide: AuditContextService, useValue: { setPreValue: jest.fn() } },
@@ -380,7 +416,11 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
 
     app = moduleRef.createNestApplication({ rawBody: true });
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+      }),
     );
     app.useGlobalFilters(new HttpExceptionFilter());
     app.useGlobalInterceptors(new TransformInterceptor());
@@ -402,7 +442,9 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
 
   it('supports upgrade -> pending invoice email -> manual resend -> Razorpay verify -> 1-cycle activation', async () => {
     // 1. Overview shows expiring soon (<= 3 days) without auto_renew
-    const ov1 = await request(app.getHttpServer()).get('/billing/overview').expect(200);
+    const ov1 = await request(app.getHttpServer())
+      .get('/billing/overview')
+      .expect(200);
     expect(ov1.body.data.expiry.is_expiring_soon).toBe(true);
     expect(ov1.body.data.expiry).not.toHaveProperty('auto_renew');
 
@@ -414,11 +456,15 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
 
     expect(changeRes.body.data.applied).toBe('immediate');
     const pendingInvoiceId = changeRes.body.data.invoice.id;
-    expect(changeRes.body.data.invoice.invoice_status).toBe(InvoiceStatus.PENDING);
+    expect(changeRes.body.data.invoice.invoice_status).toBe(
+      InvoiceStatus.PENDING,
+    );
     // Current sub remains Standard until paid
     expect(subscriptions[0].plan_id).toBe(STD_PLAN_ID);
     // Pending invoice email was sent automatically
-    expect(sentNotifications.some((n) => n.metadata?.template === 'billing-invoice')).toBe(true);
+    expect(
+      sentNotifications.some((n) => n.metadata?.template === 'billing-invoice'),
+    ).toBe(true);
 
     // 3. Manual Send Invoice endpoint works with optional email
     const sendRes = await request(app.getHttpServer())
@@ -469,7 +515,9 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
     const plansRes = await request(app.getHttpServer())
       .get('/billing/plans?cycle=Monthly')
       .expect(200);
-    const stdCard = plansRes.body.data.plans.find((p: any) => p.id === STD_PLAN_ID);
+    const stdCard = plansRes.body.data.plans.find(
+      (p: any) => p.id === STD_PLAN_ID,
+    );
     expect(stdCard.cta).toBe('Scheduled');
     expect(stdCard.is_pending).toBe(true);
 
@@ -537,11 +585,13 @@ describe('Billing & Plan Lifecycle (Integration)', () => {
 
   it('creates hosted payment link with callback URL and activates subscription on POST /billing/payments/verify-link', async () => {
     const rzpService = app.get(RazorpayService);
-    const createLinkSpy = jest.spyOn(rzpService, 'createPaymentLink').mockResolvedValue({
-      id: 'plink_cb_1',
-      short_url: 'https://rzp.io/i/cb1',
-      status: 'created',
-    });
+    const createLinkSpy = jest
+      .spyOn(rzpService, 'createPaymentLink')
+      .mockResolvedValue({
+        id: 'plink_cb_1',
+        short_url: 'https://rzp.io/i/cb1',
+        status: 'created',
+      });
 
     const changeRes = await request(app.getHttpServer())
       .post('/billing/subscriptions/change-plan')

@@ -32,7 +32,8 @@ import {
   PayoutStatus,
 } from '../enums/payroll.enum';
 
-const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+const round2 = (n: number): number =>
+  Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**
  * Runs the calculation engine across a prepared run. For each employee it
@@ -114,7 +115,11 @@ export class PayrollProcessingService {
       );
     }
 
-    const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
+    const item = await this.itemRepo.findById(
+      user.organizationId,
+      runId,
+      itemId,
+    );
     if (!item) {
       throw new BadRequestException('Payroll item not found.');
     }
@@ -171,7 +176,7 @@ export class PayrollProcessingService {
     await this.payslipPdf.generateForRun(user, run);
 
     this.logger.log(`Payroll run ${runId} locked by ${user.userId}`);
-    
+
     // Notify employees with payslip PDF attachment & portal link
     const allItems = await this.itemRepo.findAllByRun(runId);
     const periodLabel = `${String(run.month).toUpperCase()} ${run.year}`;
@@ -181,7 +186,11 @@ export class PayrollProcessingService {
       if (item.item_status === PayrollItemStatus.PROCESSED) {
         let attachments: { filename: string; url: string }[] | undefined;
         try {
-          const pdf = await this.payslipPdf.getDownloadUrl(user, run.id, item.id);
+          const pdf = await this.payslipPdf.getDownloadUrl(
+            user,
+            run.id,
+            item.id,
+          );
           if (pdf?.url) {
             attachments = [
               {
@@ -281,7 +290,8 @@ export class PayrollProcessingService {
       (i) => i.payout_status !== PayoutStatus.PAID,
     );
     const invalidNetItem = unpaidTargets.find(
-      (i) => i.net != null && (!Number.isFinite(Number(i.net)) || Number(i.net) < 0),
+      (i) =>
+        i.net != null && (!Number.isFinite(Number(i.net)) || Number(i.net) < 0),
     );
     if (invalidNetItem) {
       throw new BadRequestException(
@@ -323,7 +333,9 @@ export class PayrollProcessingService {
 
   private assertMutable(run: PayrollRun): void {
     if (run.run_status === PayrollRunStatus.LOCKED) {
-      throw new ConflictException('Payroll run is locked and cannot be changed.');
+      throw new ConflictException(
+        'Payroll run is locked and cannot be changed.',
+      );
     }
   }
 
@@ -368,7 +380,10 @@ export class PayrollProcessingService {
         value: Number(c.value),
       }));
 
-    const adjustments = await this.adjustmentRepo.sumForUser(run.id, item.user_id);
+    const adjustments = await this.adjustmentRepo.sumForUser(
+      run.id,
+      item.user_id,
+    );
 
     // Per-employee statutory override (PF applicability / override base), as of
     // the pay-period end.
@@ -483,9 +498,13 @@ export class PayrollProcessingService {
         present_days: Number(item.present_days ?? 0),
         paid_leave_days: Number(item.paid_leave_days ?? 0),
         lop_days: Number(item.lop_days ?? 0),
-        lop_deduction: round2((result as { lop_deduction?: number }).lop_deduction ?? 0),
+        lop_deduction: round2(
+          (result as { lop_deduction?: number }).lop_deduction ?? 0,
+        ),
         overtime_minutes: overtimeMinutes,
-        overtime_pay: round2((result as { overtime_pay?: number }).overtime_pay ?? 0),
+        overtime_pay: round2(
+          (result as { overtime_pay?: number }).overtime_pay ?? 0,
+        ),
       },
     };
     item.item_status = PayrollItemStatus.PROCESSED;
@@ -518,7 +537,9 @@ export class PayrollProcessingService {
     );
     run.total_employees = items.length;
     run.total_gross = round2(sum(processed, (i) => Number(i.gross)));
-    run.total_deductions = round2(sum(processed, (i) => Number(i.deductions_total)));
+    run.total_deductions = round2(
+      sum(processed, (i) => Number(i.deductions_total)),
+    );
     run.total_net = round2(sum(processed, (i) => Number(i.net)));
     run.total_employer_contribution = round2(
       sum(processed, (i) => Number(i.employer_contribution)),

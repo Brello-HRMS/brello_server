@@ -83,7 +83,11 @@ describe('PaymentService', () => {
       total: 100,
     });
     await expect(
-      service.initiate({ invoiceId: 'inv-1', organizationId: 'org-1', enterpriseId: null }),
+      service.initiate({
+        invoiceId: 'inv-1',
+        organizationId: 'org-1',
+        enterpriseId: null,
+      }),
     ).rejects.toBeInstanceOf(ConflictException);
 
     invoiceRepo.findOneById.mockResolvedValue({
@@ -92,7 +96,11 @@ describe('PaymentService', () => {
       total: 100,
     });
     await expect(
-      service.initiate({ invoiceId: 'inv-1', organizationId: 'org-1', enterpriseId: null }),
+      service.initiate({
+        invoiceId: 'inv-1',
+        organizationId: 'org-1',
+        enterpriseId: null,
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
     invoiceRepo.findOneById.mockResolvedValue({
@@ -101,7 +109,11 @@ describe('PaymentService', () => {
       total: 0,
     });
     await expect(
-      service.initiate({ invoiceId: 'inv-1', organizationId: 'org-1', enterpriseId: null }),
+      service.initiate({
+        invoiceId: 'inv-1',
+        organizationId: 'org-1',
+        enterpriseId: null,
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -201,7 +213,9 @@ describe('PaymentService', () => {
 
     expect(sub.plan_id).toBe('plan-std');
     expect(sub.pending_plan_id).toBeNull();
-    expect(sub.end_date.getTime()).toBeGreaterThan(futureEnd.getTime() + 25 * 86400_000);
+    expect(sub.end_date.getTime()).toBeGreaterThan(
+      futureEnd.getTime() + 25 * 86400_000,
+    );
   });
 
   it('handles payment_link.paid webhook idempotently', async () => {
@@ -314,7 +328,9 @@ describe('PaymentService', () => {
     expect(invoice.invoice_status).toBe(InvoiceStatus.PAID);
     expect(sub.plan_id).toBe('plan-prem');
     expect(sub.billing_cycle).toBe(BillingCycle.ANNUAL);
-    expect(billingNotification.sendPaymentSuccessReceipt).toHaveBeenCalledTimes(1);
+    expect(billingNotification.sendPaymentSuccessReceipt).toHaveBeenCalledTimes(
+      1,
+    );
 
     // Calling verifyPaymentLink again (e.g. after webhook) is idempotent
     const verifiedAgain = await service.verifyPaymentLink({
@@ -326,7 +342,9 @@ describe('PaymentService', () => {
       razorpay_signature: 'sig_link_ok',
     });
     expect(verifiedAgain.status).toBe(PaymentStatus.SUCCESS);
-    expect(billingNotification.sendPaymentSuccessReceipt).toHaveBeenCalledTimes(1);
+    expect(billingNotification.sendPaymentSuccessReceipt).toHaveBeenCalledTimes(
+      1,
+    );
 
     razorpay.verifyPaymentLinkSignature.mockReturnValueOnce(false);
     await expect(

@@ -60,33 +60,36 @@ async function bootstrap() {
   // gated behind HTTP Basic Auth in every environment.
   const bullBoardUser = config.get<string>('bullBoard.username');
   const bullBoardPassword = config.get<string>('bullBoard.password');
-  app.use('/admin/queues', (req: Request, res: Response, next: NextFunction) => {
-    const header = req.headers.authorization;
-    const [scheme, encoded] = header?.split(' ') ?? [];
-    const [user, password] =
-      scheme === 'Basic' && encoded
-        ? Buffer.from(encoded, 'base64').toString('utf8').split(':')
-        : [];
+  app.use(
+    '/admin/queues',
+    (req: Request, res: Response, next: NextFunction) => {
+      const header = req.headers.authorization;
+      const [scheme, encoded] = header?.split(' ') ?? [];
+      const [user, password] =
+        scheme === 'Basic' && encoded
+          ? Buffer.from(encoded, 'base64').toString('utf8').split(':')
+          : [];
 
-    const safeEq = (a?: string, b?: string) => {
-      if (!a || !b) return false;
-      const bufA = Buffer.from(a);
-      const bufB = Buffer.from(b);
-      return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
-    };
+      const safeEq = (a?: string, b?: string) => {
+        if (!a || !b) return false;
+        const bufA = Buffer.from(a);
+        const bufB = Buffer.from(b);
+        return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+      };
 
-    if (
-      bullBoardUser &&
-      bullBoardPassword &&
-      safeEq(user, bullBoardUser) &&
-      safeEq(password, bullBoardPassword)
-    ) {
-      return next();
-    }
+      if (
+        bullBoardUser &&
+        bullBoardPassword &&
+        safeEq(user, bullBoardUser) &&
+        safeEq(password, bullBoardPassword)
+      ) {
+        return next();
+      }
 
-    res.set('WWW-Authenticate', 'Basic realm="BullBoard"');
-    res.status(401).send('Authentication required');
-  });
+      res.set('WWW-Authenticate', 'Basic realm="BullBoard"');
+      res.status(401).send('Authentication required');
+    },
+  );
 
   const serverAdapter = new ExpressAdapter();
   serverAdapter.setBasePath('/admin/queues');

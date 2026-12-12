@@ -10,7 +10,9 @@ import { CorrectionStatus } from '../enums/correction-status.enum';
  * (keep the auto-checkout values). One open request per session.
  */
 @Entity('attendance_correction_requests')
-@Index(['organization_id', 'approval_status'], { where: '"is_deleted" = false' })
+@Index(['organization_id', 'approval_status'], {
+  where: '"is_deleted" = false',
+})
 @Index(['attendance_session_id'], {
   unique: true,
   where: '"is_deleted" = false',

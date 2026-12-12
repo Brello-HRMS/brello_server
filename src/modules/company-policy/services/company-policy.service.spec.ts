@@ -94,7 +94,8 @@ describe('CompanyPolicyService', () => {
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith({
         user_id: 'emp-1',
         title: 'New Company Policy Published',
-        message: 'A new company policy "Remote Work Policy" has been published.',
+        message:
+          'A new company policy "Remote Work Policy" has been published.',
         event_type: 'POLICY_PUBLISHED',
       });
     });
@@ -111,7 +112,9 @@ describe('CompanyPolicyService', () => {
     });
 
     it('propagates NotFoundException when type_id is invalid', async () => {
-      typeService.findOne.mockRejectedValueOnce(new NotFoundException('Type not found'));
+      typeService.findOne.mockRejectedValueOnce(
+        new NotFoundException('Type not found'),
+      );
 
       await expect(service.create(user, baseDto)).rejects.toBeInstanceOf(
         NotFoundException,
@@ -123,10 +126,16 @@ describe('CompanyPolicyService', () => {
   describe('findAll, findGrouped, findByIdsForOrg', () => {
     it('passes ACTIVE status when onlyActive is true and undefined when false', async () => {
       await service.findAll(user);
-      expect(policyRepository.findByOrg).toHaveBeenCalledWith('org-1', Status.ACTIVE);
+      expect(policyRepository.findByOrg).toHaveBeenCalledWith(
+        'org-1',
+        Status.ACTIVE,
+      );
 
       await service.findAll(user, false);
-      expect(policyRepository.findByOrg).toHaveBeenCalledWith('org-1', undefined);
+      expect(policyRepository.findByOrg).toHaveBeenCalledWith(
+        'org-1',
+        undefined,
+      );
     });
 
     it('maps grouped policies and parses policy_count as integer', async () => {
@@ -142,7 +151,10 @@ describe('CompanyPolicyService', () => {
 
       const res = await service.findGrouped(user, true);
 
-      expect(policyRepository.findGroupedByOrg).toHaveBeenCalledWith('org-1', true);
+      expect(policyRepository.findGroupedByOrg).toHaveBeenCalledWith(
+        'org-1',
+        true,
+      );
       expect(res).toEqual([
         {
           type_id: 'type-1',
@@ -160,7 +172,10 @@ describe('CompanyPolicyService', () => {
 
       const res = await service.findByIdsForOrg(['pol-1'], 'org-1');
 
-      expect(policyRepository.findByIds).toHaveBeenCalledWith(['pol-1'], 'org-1');
+      expect(policyRepository.findByIds).toHaveBeenCalledWith(
+        ['pol-1'],
+        'org-1',
+      );
       expect(res).toEqual(expected);
     });
   });
@@ -172,7 +187,10 @@ describe('CompanyPolicyService', () => {
       await expect(service.findOne(user, 'pol-1')).rejects.toBeInstanceOf(
         NotFoundException,
       );
-      expect(policyRepository.findOneById).toHaveBeenCalledWith('pol-1', 'org-1');
+      expect(policyRepository.findOneById).toHaveBeenCalledWith(
+        'pol-1',
+        'org-1',
+      );
     });
 
     it('throws NotFoundException for inactive policy when checkActive is true', async () => {
@@ -241,7 +259,10 @@ describe('CompanyPolicyService', () => {
         status: Status.ACTIVE,
       };
       policyRepository.findOneById.mockResolvedValueOnce(existing);
-      policyRepository.update.mockResolvedValueOnce({ ...existing, title: 'Updated' });
+      policyRepository.update.mockResolvedValueOnce({
+        ...existing,
+        title: 'Updated',
+      });
 
       await service.update(user, 'pol-1', { title: 'Updated' });
 
@@ -271,7 +292,10 @@ describe('CompanyPolicyService', () => {
 
       expect(auditContext.setPreValue).toHaveBeenCalledWith(existing);
       expect(policyRepository.softDelete).toHaveBeenCalledWith('pol-1', 'u-1');
-      expect(searchIndexingService.removePolicy).toHaveBeenCalledWith('pol-1', 'ent-1');
+      expect(searchIndexingService.removePolicy).toHaveBeenCalledWith(
+        'pol-1',
+        'ent-1',
+      );
     });
 
     it('throws NotFoundException if policy does not exist in org', async () => {

@@ -27,7 +27,8 @@ export class HolidayCalendarRepository {
         'calendar.holiday_count',
         'calendar.holidays',
         'holiday',
-        (qb) => qb.andWhere('holiday.is_deleted = :hDeleted', { hDeleted: false }),
+        (qb) =>
+          qb.andWhere('holiday.is_deleted = :hDeleted', { hDeleted: false }),
       )
       .where('calendar.organization_id = :organizationId', { organizationId })
       .andWhere('calendar.is_deleted = :isDeleted', { isDeleted: false });

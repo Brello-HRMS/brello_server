@@ -79,7 +79,10 @@ export class PayrollController {
 
   @Get('configurations')
   getSettings(@CurrentUser() user: AuthPayload) {
-    return this.payrollService.getSetting(user.enterpriseId, user.organizationId);
+    return this.payrollService.getSetting(
+      user.enterpriseId,
+      user.organizationId,
+    );
   }
 
   // ─── Component Master ────────────────────────────────────────────────────────
@@ -145,12 +148,18 @@ export class PayrollController {
 
   @Get('statutory-pf-config')
   getPfConfig(@CurrentUser() user: AuthPayload) {
-    return this.pfConfigService.getConfig(user.enterpriseId, user.organizationId);
+    return this.pfConfigService.getConfig(
+      user.enterpriseId,
+      user.organizationId,
+    );
   }
 
   @Get('statutory-pf-config/history')
   getPfConfigHistory(@CurrentUser() user: AuthPayload) {
-    return this.pfConfigService.getHistory(user.enterpriseId, user.organizationId);
+    return this.pfConfigService.getHistory(
+      user.enterpriseId,
+      user.organizationId,
+    );
   }
 
   // ─── Salary Templates ────────────────────────────────────────────────────────
@@ -214,7 +223,11 @@ export class PayrollController {
   @Post('simulations/dry-run')
   @HttpCode(200)
   dryRun(@CurrentUser() user: AuthPayload, @Body() dto: DryRunDto) {
-    return this.dryRunEngine.simulate(user.enterpriseId, user.organizationId, dto);
+    return this.dryRunEngine.simulate(
+      user.enterpriseId,
+      user.organizationId,
+      dto,
+    );
   }
 
   // ─── Employee Salary ─────────────────────────────────────────────────────────
@@ -284,7 +297,9 @@ export class PayrollController {
     );
   }
 
-  @AuditLog(AuditLogModule.SALARY, AuditAction.UPDATE, 'employee_salary', { entityIdParam: 'userId' })
+  @AuditLog(AuditLogModule.SALARY, AuditAction.UPDATE, 'employee_salary', {
+    entityIdParam: 'userId',
+  })
   @Put('employees/:userId/salary')
   updateEmployeeSalaryStructure(
     @CurrentUser() user: AuthPayload,

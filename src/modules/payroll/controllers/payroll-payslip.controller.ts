@@ -65,7 +65,11 @@ export class PayrollPayslipController {
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Res() res: Response,
   ) {
-    const { buffer, fileName } = await this.payslipPdfService.getPdfBuffer(user, id, itemId);
+    const { buffer, fileName } = await this.payslipPdfService.getPdfBuffer(
+      user,
+      id,
+      itemId,
+    );
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.send(buffer);
@@ -104,7 +108,10 @@ export class PayrollPayslipController {
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Res() res: Response,
   ) {
-    const { buffer, fileName } = await this.payslipPdfService.getMyPdfBuffer(user, itemId);
+    const { buffer, fileName } = await this.payslipPdfService.getMyPdfBuffer(
+      user,
+      itemId,
+    );
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.send(buffer);

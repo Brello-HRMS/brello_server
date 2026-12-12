@@ -44,8 +44,16 @@ export class LeaveRequestController {
     if (user?.isPlatformAdmin) return true;
     if (!this.permissionResolver) return false;
     return (
-      (await this.permissionResolver.hasPermission(user, 'LEAVE_REQUESTS', 'view')) ||
-      (await this.permissionResolver.hasPermission(user, 'LEAVE_REQUESTS', 'approve'))
+      (await this.permissionResolver.hasPermission(
+        user,
+        'LEAVE_REQUESTS',
+        'view',
+      )) ||
+      (await this.permissionResolver.hasPermission(
+        user,
+        'LEAVE_REQUESTS',
+        'approve',
+      ))
     );
   }
 

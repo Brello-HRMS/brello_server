@@ -17,7 +17,9 @@ describe('OfferSyncService', () => {
     const employeeService = {
       assertSameOrgEmployee: jest
         .fn()
-        .mockRejectedValueOnce(new ForbiddenException('Employee belongs to another org')),
+        .mockRejectedValueOnce(
+          new ForbiddenException('Employee belongs to another org'),
+        ),
     };
 
     const service = new OfferSyncService(
@@ -33,7 +35,10 @@ describe('OfferSyncService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(employeeService.assertSameOrgEmployee).toHaveBeenCalledWith(
       'emp-other',
-      expect.objectContaining({ organizationId: 'org-1', enterpriseId: 'ent-1' }),
+      expect.objectContaining({
+        organizationId: 'org-1',
+        enterpriseId: 'ent-1',
+      }),
     );
     expect(offerRepo.update).not.toHaveBeenCalled();
   });

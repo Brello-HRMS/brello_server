@@ -17,7 +17,8 @@ import { createClient, getSchema } from './_db';
 
 const SCHEMA = getSchema();
 const EMAIL = process.env.PAYROLL_ADMIN_EMAIL ?? 'mohd.samir@brello.co.in';
-const ORG = process.env.PAYROLL_ORG_ID ?? '09f21c2a-c73b-4ce1-a4ef-03cd0294ffd5';
+const ORG =
+  process.env.PAYROLL_ORG_ID ?? '09f21c2a-c73b-4ce1-a4ef-03cd0294ffd5';
 
 const MODULES = [
   { code: 'PAY_LISTING', name: 'Payroll Listing' },
@@ -49,16 +50,20 @@ async function main(): Promise<void> {
       );
       appId = a.rows[0]?.app_id ?? null;
     }
-    if (!appId) throw new Error('Could not resolve app_id (user has no active roles)');
+    if (!appId)
+      throw new Error('Could not resolve app_id (user has no active roles)');
 
     const roles = await c.query(
       `SELECT urm.role_id FROM user_role_map urm JOIN role r ON r.id=urm.role_id
         WHERE urm.user_id=$1 AND urm.organization_id=$2 AND r.app_id=$3 AND r.status='ACTIVE'`,
       [userId, ORG, appId],
     );
-    if (!roles.rowCount) throw new Error('User has no active roles in this app');
+    if (!roles.rowCount)
+      throw new Error('User has no active roles in this app');
 
-    const actions = await c.query(`SELECT id FROM actions WHERE status='ACTIVE'`);
+    const actions = await c.query(
+      `SELECT id FROM actions WHERE status='ACTIVE'`,
+    );
     const actionIds = actions.rows.map((r: { id: string }) => r.id);
 
     const plan = await c.query(
@@ -137,7 +142,9 @@ async function main(): Promise<void> {
       `\n✅ Done. module_access: ${grantRows}, plan_module_action: ${planRows}, ` +
         `plan=${planId ?? 'none (resolver passes through plan gate)'}`,
     );
-    console.log('Re-login (or refresh token) so the new permissions load, then retry.');
+    console.log(
+      'Re-login (or refresh token) so the new permissions load, then retry.',
+    );
   } catch (err) {
     await c.query('ROLLBACK');
     throw err;

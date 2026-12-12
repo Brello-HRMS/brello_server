@@ -1,17 +1,11 @@
-import {
-  Injectable,
-  NotFoundException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InvoiceRepository } from '../repositories/invoice.repository';
 import { Invoice, InvoiceStatus } from '../entities/invoice.entity';
 import { InvoiceLineItem } from '../entities/invoice-line-item.entity';
-import {
-  OrganizationSubscription,
-} from '../../plan/entities/organization-subscription.entity';
+import { OrganizationSubscription } from '../../plan/entities/organization-subscription.entity';
 import { Plan, BillingCycle } from '../../plan/entities/plan.entity';
 import { EmployeeCountService } from './employee-count.service';
 import { GstCalculatorService } from './gst-calculator.service';

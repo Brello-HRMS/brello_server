@@ -54,14 +54,21 @@ export class OrgSetupService {
     // The unique (org, code) constraint means a user-created record can't reuse a
     // seeded code, so excluding the default codes cleanly isolates user-created ones.
     const [defaultDepartments, defaultDesignations] = await Promise.all([
-      this.departmentRepo.find({ where: { is_default: true, is_deleted: false }, select: ['code'] }),
+      this.departmentRepo.find({
+        where: { is_default: true, is_deleted: false },
+        select: ['code'],
+      }),
       this.designationRepo.find({
         where: { is_default: true, is_deleted: false },
         select: ['code'],
       }),
     ]);
-    const seededDeptCodes = defaultDepartments.map((d) => d.code).filter(Boolean);
-    const seededDesigCodes = defaultDesignations.map((d) => d.code).filter(Boolean);
+    const seededDeptCodes = defaultDepartments
+      .map((d) => d.code)
+      .filter(Boolean);
+    const seededDesigCodes = defaultDesignations
+      .map((d) => d.code)
+      .filter(Boolean);
 
     const [
       departmentsCount,
@@ -84,12 +91,20 @@ export class OrgSetupService {
         where: {
           org_id: orgId,
           is_deleted: false,
-          ...(seededDesigCodes.length ? { code: Not(In(seededDesigCodes)) } : {}),
+          ...(seededDesigCodes.length
+            ? { code: Not(In(seededDesigCodes)) }
+            : {}),
         },
       }),
-      this.companyPolicyRepo.count({ where: { organization_id: orgId, is_deleted: false } }),
-      this.payrollComponentRepo.count({ where: { organization_id: orgId, is_active: true } }),
-      this.salaryTemplateRepo.count({ where: { organization_id: orgId, is_active: true } }),
+      this.companyPolicyRepo.count({
+        where: { organization_id: orgId, is_deleted: false },
+      }),
+      this.payrollComponentRepo.count({
+        where: { organization_id: orgId, is_active: true },
+      }),
+      this.salaryTemplateRepo.count({
+        where: { organization_id: orgId, is_active: true },
+      }),
       this.leaveConfigRepo.count({ where: { organization_id: orgId } }),
       this.attendanceRuleRepo.count({ where: { organization_id: orgId } }),
       this.userRepo.count({ where: { organization_id: orgId } }),

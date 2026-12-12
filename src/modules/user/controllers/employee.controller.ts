@@ -88,7 +88,11 @@ export class EmployeeController {
     @Body() dto: UpdateEmployeeProfileDto,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.employeeService.updatePersonalDetails(user.userId, dto, user.userId);
+    return this.employeeService.updatePersonalDetails(
+      user.userId,
+      dto,
+      user.userId,
+    );
   }
 
   @Post('me/photo')

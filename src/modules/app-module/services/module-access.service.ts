@@ -3,7 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   Injectable,
-  OnModuleInit
+  OnModuleInit,
 } from '@nestjs/common';
 import { ModuleAccess } from '../entities/module-access.entity';
 import { ModuleAccessRepository } from '../repositories/module-access.repository';
@@ -46,7 +46,10 @@ export class ModuleAccessService implements OnModuleInit {
     await this.actionRepository.syncActionsCodeAndName();
   }
 
-  async create(dto: CreateModuleAccessDto, user?: LoggedInUser): Promise<ModuleAccess> {
+  async create(
+    dto: CreateModuleAccessDto,
+    user?: LoggedInUser,
+  ): Promise<ModuleAccess> {
     this.logger.log(`Creating module access configuration`);
     if (user && !user.isPlatformAdmin && dto.role_id) {
       await this.roleService.findOne(dto.role_id, user);
@@ -65,44 +68,72 @@ export class ModuleAccessService implements OnModuleInit {
     const all = await this.moduleAccessRepository.findAll();
     if (user && !user.isPlatformAdmin) {
       return all.filter(
-        (m: any) => !m.role?.organization_id || m.role.organization_id === user.organizationId,
+        (m: any) =>
+          !m.role?.organization_id ||
+          m.role.organization_id === user.organizationId,
       );
     }
     return all;
   }
 
-  async assignByCode(dto: AssignModuleAccessByCodeDto, user: LoggedInUser): Promise<ModuleAccess> {
-    const appModule = await this.appModuleRepository.findByCodeAndApp(dto.module_code, user.appId);
+  async assignByCode(
+    dto: AssignModuleAccessByCodeDto,
+    user: LoggedInUser,
+  ): Promise<ModuleAccess> {
+    const appModule = await this.appModuleRepository.findByCodeAndApp(
+      dto.module_code,
+      user.appId,
+    );
     if (!appModule) {
-      throw new NotFoundException(`Module with code ${dto.module_code} not found or active in this app.`);
+      throw new NotFoundException(
+        `Module with code ${dto.module_code} not found or active in this app.`,
+      );
     }
 
     const action = await this.actionRepository.findByCode(dto.action_code);
     if (!action) {
-      throw new NotFoundException(`Action with code ${dto.action_code} not found or active.`);
+      throw new NotFoundException(
+        `Action with code ${dto.action_code} not found or active.`,
+      );
     }
 
-    this.logger.log(`Resolving role for User: ${user.userId} in App: ${user.appId}, Org: ${user.organizationId}`);
-    const userRoles = await this.userRoleMapRepository.findByUserId(user.userId, user.organizationId);
-    
+    this.logger.log(
+      `Resolving role for User: ${user.userId} in App: ${user.appId}, Org: ${user.organizationId}`,
+    );
+    const userRoles = await this.userRoleMapRepository.findByUserId(
+      user.userId,
+      user.organizationId,
+    );
+
     // Filter roles matching the current app and organization
     const activeRoles = userRoles.filter(
-      (urm) => urm.role && urm.role.app_id === user.appId && urm.organization_id === user.organizationId,
+      (urm) =>
+        urm.role &&
+        urm.role.app_id === user.appId &&
+        urm.organization_id === user.organizationId,
     );
 
     if (activeRoles.length === 0) {
-      this.logger.warn(`User ${user.userId} has no roles mapped to App ${user.appId} and Org ${user.organizationId}. Available roles: ${userRoles.map(r => `${r.role?.name} (App: ${r.role?.app_id}, Org: ${r.organization_id})`).join(', ')}`);
-      throw new NotFoundException(`No active role found for user in app ${user.appId} and organization ${user.organizationId}.`);
+      this.logger.warn(
+        `User ${user.userId} has no roles mapped to App ${user.appId} and Org ${user.organizationId}. Available roles: ${userRoles.map((r) => `${r.role?.name} (App: ${r.role?.app_id}, Org: ${r.organization_id})`).join(', ')}`,
+      );
+      throw new NotFoundException(
+        `No active role found for user in app ${user.appId} and organization ${user.organizationId}.`,
+      );
     }
 
     // Heuristic: If multiple roles exist, prefer one that looks like an Admin/System role, otherwise take the first
-    const selectedRoleMap = activeRoles.find(urm => 
-      urm.role.name.toLowerCase().includes('admin') || 
-      urm.role.name.toLowerCase().includes('owner') ||
-      urm.role.is_system_role
-    ) || activeRoles[0];
+    const selectedRoleMap =
+      activeRoles.find(
+        (urm) =>
+          urm.role.name.toLowerCase().includes('admin') ||
+          urm.role.name.toLowerCase().includes('owner') ||
+          urm.role.is_system_role,
+      ) || activeRoles[0];
 
-    this.logger.log(`Selected Role: ${selectedRoleMap.role.name} (ID: ${selectedRoleMap.role_id})`);
+    this.logger.log(
+      `Selected Role: ${selectedRoleMap.role.name} (ID: ${selectedRoleMap.role_id})`,
+    );
 
     // Check if configuration already exists
     let moduleAccess = await this.moduleAccessRepository.findOne({
@@ -114,10 +145,14 @@ export class ModuleAccessService implements OnModuleInit {
     });
 
     if (moduleAccess) {
-      this.logger.log(`Updating existing module access configuration for Action: ${action.name}`);
+      this.logger.log(
+        `Updating existing module access configuration for Action: ${action.name}`,
+      );
       moduleAccess.access_flag = dto.access_flag ?? true;
     } else {
-      this.logger.log(`Creating new module access configuration for Action: ${action.name}`);
+      this.logger.log(
+        `Creating new module access configuration for Action: ${action.name}`,
+      );
       moduleAccess = this.moduleAccessRepository.create({
         role_id: selectedRoleMap.role_id,
         module_id: appModule.id,
@@ -127,19 +162,30 @@ export class ModuleAccessService implements OnModuleInit {
     }
 
     try {
-      const savedModuleAccess = await this.moduleAccessRepository.save(moduleAccess);
+      const savedModuleAccess =
+        await this.moduleAccessRepository.save(moduleAccess);
 
       // Ensure it's active in the organization's plan
-      const activeSubscription = await this.organizationSubscriptionRepository.findActiveByOrganization(user.organizationId);
+      const activeSubscription =
+        await this.organizationSubscriptionRepository.findActiveByOrganization(
+          user.organizationId,
+        );
       if (activeSubscription) {
         const planId = activeSubscription.plan_id;
-        this.logger.log(`Ensuring Module and Action are available in Plan: ${planId}`);
+        this.logger.log(
+          `Ensuring Module and Action are available in Plan: ${planId}`,
+        );
 
         // Ensure PlanModule exists
-        const planModules = await this.planModuleRepository.findByPlanId(planId);
-        let planModule = planModules.find(pm => pm.module_id === appModule.id);
+        const planModules =
+          await this.planModuleRepository.findByPlanId(planId);
+        let planModule = planModules.find(
+          (pm) => pm.module_id === appModule.id,
+        );
         if (!planModule) {
-          this.logger.log(`Creating PlanModule entry for Plan: ${planId}, Module: ${appModule.id}`);
+          this.logger.log(
+            `Creating PlanModule entry for Plan: ${planId}, Module: ${appModule.id}`,
+          );
           planModule = this.planModuleRepository.create({
             plan_id: planId,
             module_id: appModule.id,
@@ -147,17 +193,22 @@ export class ModuleAccessService implements OnModuleInit {
           });
           await this.planModuleRepository.save(planModule);
         } else if (!planModule.enabled) {
-          this.logger.log(`Enabling PlanModule entry for Plan: ${planId}, Module: ${appModule.id}`);
+          this.logger.log(
+            `Enabling PlanModule entry for Plan: ${planId}, Module: ${appModule.id}`,
+          );
           planModule.enabled = true;
           await this.planModuleRepository.save(planModule);
         }
 
         // Ensure PlanModuleAction exists
-        const planModuleActions = await this.planModuleActionRepository.findByPlanAndModule(
-          planId,
-          appModule.id,
+        const planModuleActions =
+          await this.planModuleActionRepository.findByPlanAndModule(
+            planId,
+            appModule.id,
+          );
+        let planModuleAction = planModuleActions.find(
+          (pma) => pma.action_id === action.id,
         );
-        let planModuleAction = planModuleActions.find((pma) => pma.action_id === action.id);
         if (!planModuleAction) {
           this.logger.log(
             `Creating PlanModuleAction entry for Plan: ${planId}, Module: ${appModule.id}, Action: ${action.id}`,
@@ -180,8 +231,12 @@ export class ModuleAccessService implements OnModuleInit {
 
       return savedModuleAccess;
     } catch (error) {
-      this.logger.error(`Failed to save module access or update plan: ${error.message}`);
-      throw new ConflictException('Failed to process module access assignment.');
+      this.logger.error(
+        `Failed to save module access or update plan: ${error.message}`,
+      );
+      throw new ConflictException(
+        'Failed to process module access assignment.',
+      );
     }
   }
 
@@ -196,14 +251,21 @@ export class ModuleAccessService implements OnModuleInit {
     return access;
   }
 
-  async findByRole(roleId: string, user?: LoggedInUser): Promise<ModuleAccess[]> {
+  async findByRole(
+    roleId: string,
+    user?: LoggedInUser,
+  ): Promise<ModuleAccess[]> {
     if (user && !user.isPlatformAdmin) {
       await this.roleService.findOne(roleId, user);
     }
     return this.moduleAccessRepository.findByRole(roleId);
   }
 
-  async update(id: string, dto: UpdateModuleAccessDto, user?: LoggedInUser): Promise<ModuleAccess> {
+  async update(
+    id: string,
+    dto: UpdateModuleAccessDto,
+    user?: LoggedInUser,
+  ): Promise<ModuleAccess> {
     const moduleAccess = await this.findOne(id, user);
     Object.assign(moduleAccess, dto);
     return this.moduleAccessRepository.save(moduleAccess);
@@ -223,13 +285,17 @@ export class ModuleAccessService implements OnModuleInit {
 
     // Platform template roles (no org) must see all modules — never filter by plan.
     const activeSubscription = role.organization_id
-      ? await this.organizationSubscriptionRepository.findActiveByOrganization(role.organization_id)
+      ? await this.organizationSubscriptionRepository.findActiveByOrganization(
+          role.organization_id,
+        )
       : null;
     const planId = activeSubscription?.plan_id;
 
     // Fetch modules for all apps the role covers (role_apps wins over primary app_id)
     const roleApps = await this.roleAppRepository.findByRoleId(role.id);
-    const appIds = roleApps.length ? roleApps.map((ra) => ra.app_id) : [role.app_id];
+    const appIds = roleApps.length
+      ? roleApps.map((ra) => ra.app_id)
+      : [role.app_id];
     const allModules = await this.appModuleRepository.findByAppIds(appIds);
     const moduleIds = allModules.map((m) => m.id);
 
@@ -242,10 +308,11 @@ export class ModuleAccessService implements OnModuleInit {
     if (planId) {
       const planModules = await this.planModuleRepository.findByPlanId(planId);
       enabledModuleIds = new Set(
-        planModules.filter((pm) => pm.enabled).map((pm) => pm.module_id)
+        planModules.filter((pm) => pm.enabled).map((pm) => pm.module_id),
       );
 
-      const planModuleActions = await this.planModuleActionRepository.findByPlanId(planId);
+      const planModuleActions =
+        await this.planModuleActionRepository.findByPlanId(planId);
       for (const pma of planModuleActions) {
         if (!pma.enabled) continue;
         if (!planActionMap.has(pma.module_id)) {
@@ -259,10 +326,15 @@ export class ModuleAccessService implements OnModuleInit {
       (role.code ?? '').toUpperCase() === 'OWNER' ||
       role.name.toUpperCase() === 'OWNER';
 
-    const existingAccessList = await this.moduleAccessRepository.findByRole(role.id);
+    const existingAccessList = await this.moduleAccessRepository.findByRole(
+      role.id,
+    );
     const accessMap = new Map<string, boolean>();
     for (const access of existingAccessList) {
-      accessMap.set(`${access.module_id}_${access.action_id}`, access.access_flag);
+      accessMap.set(
+        `${access.module_id}_${access.action_id}`,
+        access.access_flag,
+      );
     }
 
     const result: any[] = [];
@@ -305,7 +377,9 @@ export class ModuleAccessService implements OnModuleInit {
       throw new NotFoundException(`Role with ID ${roleId} not found`);
     }
 
-    const existingAccessList = await this.moduleAccessRepository.findByRole(role.id);
+    const existingAccessList = await this.moduleAccessRepository.findByRole(
+      role.id,
+    );
     const accessMap = new Map<string, ModuleAccess>();
     for (const access of existingAccessList) {
       accessMap.set(`${access.module_id}_${access.action_id}`, access);
@@ -340,15 +414,21 @@ export class ModuleAccessService implements OnModuleInit {
     for (const existing of existingAccessList) {
       const key = `${existing.module_id}_${existing.action_id}`;
       // If it's not in the request payload or explicitly checked=false in the request
-      const payloadItem = dto.permissions.find(p => `${p.module_id}_${p.action_id}` === key);
+      const payloadItem = dto.permissions.find(
+        (p) => `${p.module_id}_${p.action_id}` === key,
+      );
       if (!payloadItem || !payloadItem.checked) {
-         toDeleteIds.push(existing.id);
+        toDeleteIds.push(existing.id);
       }
     }
 
     if (toDeleteIds.length > 0) {
-      this.logger.log(`Deleting ${toDeleteIds.length} unchecked module access records.`);
-      await Promise.all(toDeleteIds.map(id => this.moduleAccessRepository.delete(id)));
+      this.logger.log(
+        `Deleting ${toDeleteIds.length} unchecked module access records.`,
+      );
+      await Promise.all(
+        toDeleteIds.map((id) => this.moduleAccessRepository.delete(id)),
+      );
     }
 
     if (updates.length > 0) {
@@ -369,8 +449,11 @@ export class ModuleAccessService implements OnModuleInit {
     // When a platform role's permissions change, propagate new grants to all cloned org roles.
     // We only ADD new entries — we never remove from org roles, preserving any custom config.
     if (!role.organization_id && role.is_system_role) {
-      this.propagateToOrgRoles(role.id, role.app_id, dto.permissions).catch((err) =>
-        this.logger.error(`Failed to propagate platform role permissions: ${err.message}`),
+      this.propagateToOrgRoles(role.id, role.app_id, dto.permissions).catch(
+        (err) =>
+          this.logger.error(
+            `Failed to propagate platform role permissions: ${err.message}`,
+          ),
       );
     }
 
@@ -380,7 +463,11 @@ export class ModuleAccessService implements OnModuleInit {
   private async propagateToOrgRoles(
     platformRoleId: string,
     appId: string,
-    permissions: Array<{ module_id: string; action_id: string; checked: boolean }>,
+    permissions: Array<{
+      module_id: string;
+      action_id: string;
+      checked: boolean;
+    }>,
   ): Promise<void> {
     const checkedPerms = permissions.filter((p) => p.checked);
     if (!checkedPerms.length) return;
@@ -394,7 +481,9 @@ export class ModuleAccessService implements OnModuleInit {
 
     for (const orgRole of orgRoles) {
       const existing = await this.moduleAccessRepository.findByRole(orgRole.id);
-      const existingKeys = new Set(existing.map((e) => `${e.module_id}_${e.action_id}`));
+      const existingKeys = new Set(
+        existing.map((e) => `${e.module_id}_${e.action_id}`),
+      );
 
       const toInsert = checkedPerms.filter(
         (p) => !existingKeys.has(`${p.module_id}_${p.action_id}`),
@@ -411,7 +500,9 @@ export class ModuleAccessService implements OnModuleInit {
       }
 
       if (toInsert.length) {
-        this.logger.log(`Added ${toInsert.length} new permissions to org role ${orgRole.id}`);
+        this.logger.log(
+          `Added ${toInsert.length} new permissions to org role ${orgRole.id}`,
+        );
       }
     }
   }

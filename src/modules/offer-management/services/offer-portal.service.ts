@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OfferVersionRepository } from '../repositories/offer-version.repository';
 import { OfferRepository } from '../repositories/offer.repository';
@@ -62,7 +68,9 @@ export class OfferPortalService {
     return { offer, version, candidate, policies, settings };
   }
 
-  async accept(dto: CandidateAcceptDto): Promise<{ accepted_pdf_url: string | null }> {
+  async accept(
+    dto: CandidateAcceptDto,
+  ): Promise<{ accepted_pdf_url: string | null }> {
     const { version, offer } = await this.resolveToken(dto.access_token);
     this.assertOpenForResponse(offer);
 
@@ -88,15 +96,26 @@ export class OfferPortalService {
       enterprise_id: offer.enterprise_id,
     });
 
-    const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, offer.organization_id);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      offer.organization_id,
+    );
     const acceptedPdfUrl = candidate
-      ? await this.generateAcceptanceProof(offer, version, candidate, acceptedAt)
+      ? await this.generateAcceptanceProof(
+          offer,
+          version,
+          candidate,
+          acceptedAt,
+        )
       : null;
 
     await this.notifyHr(offer, 'accepted');
 
     if (candidate) {
-      const baseUrl = this.configService.get<string>('FRONTEND_URL', 'https://brello.co.in');
+      const baseUrl = this.configService.get<string>(
+        'FRONTEND_URL',
+        'https://brello.co.in',
+      );
       const portalLink = `${baseUrl}/offer/portal/${dto.access_token}`;
 
       await this.notificationService.sendAcceptanceConfirmationEmail({
@@ -134,7 +153,10 @@ export class OfferPortalService {
     if (!offer.modified_by) return null;
 
     try {
-      const settings = await this.settingsRepo.findOrCreateByOrg(offer.organization_id, offer.enterprise_id);
+      const settings = await this.settingsRepo.findOrCreateByOrg(
+        offer.organization_id,
+        offer.enterprise_id,
+      );
 
       const systemUser: LoggedInUser = {
         userId: offer.modified_by,
@@ -196,9 +218,16 @@ export class OfferPortalService {
 
     await this.notifyHr(offer, 'rejected');
 
-    const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, offer.organization_id);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      offer.organization_id,
+    );
     if (candidate) {
-      await this.notificationService.sendRejectionConfirmationEmail({ candidate, offer, portalLink: '' });
+      await this.notificationService.sendRejectionConfirmationEmail({
+        candidate,
+        offer,
+        portalLink: '',
+      });
     }
   }
 
@@ -211,10 +240,14 @@ export class OfferPortalService {
       offer.enterprise_id,
     );
     if (settings && settings.enable_request_changes === false) {
-      throw new ForbiddenException('Change requests are disabled for this offer.');
+      throw new ForbiddenException(
+        'Change requests are disabled for this offer.',
+      );
     }
 
-    await this.offerRepo.update(offer.id, { offer_status: OfferStatus.NEGOTIATING });
+    await this.offerRepo.update(offer.id, {
+      offer_status: OfferStatus.NEGOTIATING,
+    });
 
     await this.versionRepo.update(version.id, {
       candidate_response: 'changes_requested',
@@ -232,22 +265,34 @@ export class OfferPortalService {
       offer_version_id: version.id,
       event: OfferTimelineEvent.CHANGE_REQUESTED,
       label: 'Candidate requested changes',
-      metadata: { expected_salary: dto.expected_salary, preferred_joining_date: dto.preferred_joining_date },
+      metadata: {
+        expected_salary: dto.expected_salary,
+        preferred_joining_date: dto.preferred_joining_date,
+      },
       organization_id: offer.organization_id,
       enterprise_id: offer.enterprise_id,
     });
 
     await this.notifyHr(offer, 'change_requested');
 
-    const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, offer.organization_id);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      offer.organization_id,
+    );
     if (candidate) {
-      await this.notificationService.sendChangeRequestConfirmationEmail({ candidate, offer, portalLink: '' });
+      await this.notificationService.sendChangeRequestConfirmationEmail({
+        candidate,
+        offer,
+        portalLink: '',
+      });
     }
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
-  private async resolveToken(token: string): Promise<{ version: OfferVersion; offer: Offer }> {
+  private async resolveToken(
+    token: string,
+  ): Promise<{ version: OfferVersion; offer: Offer }> {
     const cleanToken = token?.trim();
     if (!cleanToken) {
       throw new ForbiddenException('Invalid or expired offer link');
@@ -258,7 +303,10 @@ export class OfferPortalService {
       throw new ForbiddenException('Invalid or expired offer link');
     }
 
-    const offer = await this.offerRepo.findOneByOrg(version.offer_id, version.organization_id);
+    const offer = await this.offerRepo.findOneByOrg(
+      version.offer_id,
+      version.organization_id,
+    );
     if (!offer) throw new NotFoundException('Offer not found');
 
     if (offer.offer_status === OfferStatus.WITHDRAWN) {
@@ -266,7 +314,11 @@ export class OfferPortalService {
     }
 
     // If the offer is already accepted, we keep the link open indefinitely so they can access their documents.
-    if (offer.offer_status !== OfferStatus.ACCEPTED && version.token_expires_at && version.token_expires_at < new Date()) {
+    if (
+      offer.offer_status !== OfferStatus.ACCEPTED &&
+      version.token_expires_at &&
+      version.token_expires_at < new Date()
+    ) {
       throw new ForbiddenException('This offer link has expired');
     }
 
@@ -282,7 +334,9 @@ export class OfferPortalService {
       OfferStatus.SYNCED,
     ];
     if (closedStatuses.includes(offer.offer_status)) {
-      throw new BadRequestException(`Offer is already ${offer.offer_status.toLowerCase()}`);
+      throw new BadRequestException(
+        `Offer is already ${offer.offer_status.toLowerCase()}`,
+      );
     }
   }
 
@@ -321,22 +375,34 @@ export class OfferPortalService {
     await this.notifyHr(offer, 'viewed');
   }
 
-  private async notifyHr(offer: Offer, event: 'viewed' | 'accepted' | 'rejected' | 'change_requested'): Promise<void> {
+  private async notifyHr(
+    offer: Offer,
+    event: 'viewed' | 'accepted' | 'rejected' | 'change_requested',
+  ): Promise<void> {
     if (!offer.modified_by) return;
-    const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, offer.organization_id);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      offer.organization_id,
+    );
     if (!candidate) return;
 
     const payload = { hrUserId: offer.modified_by, offer, candidate };
-    if (event === 'viewed') await this.notificationService.notifyHrOfferViewed(payload);
-    if (event === 'accepted') await this.notificationService.notifyHrOfferAccepted(payload);
-    if (event === 'rejected') await this.notificationService.notifyHrOfferRejected(payload);
-    if (event === 'change_requested') await this.notificationService.notifyHrChangeRequested(payload);
+    if (event === 'viewed')
+      await this.notificationService.notifyHrOfferViewed(payload);
+    if (event === 'accepted')
+      await this.notificationService.notifyHrOfferAccepted(payload);
+    if (event === 'rejected')
+      await this.notificationService.notifyHrOfferRejected(payload);
+    if (event === 'change_requested')
+      await this.notificationService.notifyHrChangeRequested(payload);
   }
 
   async uploadOnboardingDocument(token: string, name: string, file: any) {
     const { offer } = await this.resolveToken(token);
     if (offer.offer_status !== OfferStatus.ACCEPTED) {
-      throw new BadRequestException('Documents can only be uploaded after the offer is accepted.');
+      throw new BadRequestException(
+        'Documents can only be uploaded after the offer is accepted.',
+      );
     }
 
     const candidate = await this.candidateRepo.findOneByOrg(
@@ -353,7 +419,11 @@ export class OfferPortalService {
       isPlatformAdmin: false,
     };
 
-    const doc = await this.documentService.uploadDocument(systemUser, file, FolderType.OFFER_DOCUMENT);
+    const doc = await this.documentService.uploadDocument(
+      systemUser,
+      file,
+      FolderType.OFFER_DOCUMENT,
+    );
     const viewUrl = this.documentService.buildViewUrl(doc);
 
     const docs = candidate.onboarding_documents || [];
@@ -363,7 +433,9 @@ export class OfferPortalService {
       uploaded_at: new Date().toISOString(),
     });
 
-    await this.candidateRepo.update(candidate.id, { onboarding_documents: docs });
+    await this.candidateRepo.update(candidate.id, {
+      onboarding_documents: docs,
+    });
 
     return { success: true, documents: docs };
   }

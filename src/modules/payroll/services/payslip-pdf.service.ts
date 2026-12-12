@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import PDFDocument from 'pdfkit';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -10,9 +15,18 @@ import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollItemStatus } from '../enums/payroll.enum';
 
 const MONTH_LABELS: Record<string, string> = {
-  jan: 'January', feb: 'February', mar: 'March', apr: 'April',
-  may: 'May', jun: 'June', jul: 'July', aug: 'August',
-  sep: 'September', oct: 'October', nov: 'November', dec: 'December',
+  jan: 'January',
+  feb: 'February',
+  mar: 'March',
+  apr: 'April',
+  may: 'May',
+  jun: 'June',
+  jul: 'July',
+  aug: 'August',
+  sep: 'September',
+  oct: 'October',
+  nov: 'November',
+  dec: 'December',
 };
 
 /**
@@ -33,7 +47,9 @@ export class PayslipPdfService {
 
   private usesS3Storage(): boolean {
     if (!this.configService) return true;
-    return this.configService.get<string>('storage.provider') === StorageProvider.S3;
+    return (
+      this.configService.get<string>('storage.provider') === StorageProvider.S3
+    );
   }
 
   /** Generates and stores a PDF for every processed item in a locked run. */
@@ -59,13 +75,19 @@ export class PayslipPdfService {
     runId: string,
     itemId: string,
   ): Promise<{ url: string }> {
-    const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
+    const item = await this.itemRepo.findById(
+      user.organizationId,
+      runId,
+      itemId,
+    );
     if (!item) {
       throw new NotFoundException('Payroll item not found.');
     }
 
     if (!this.usesS3Storage()) {
-      return { url: `/api/v1/payroll/runs/${runId}/payslips/${itemId}/pdf/download` };
+      return {
+        url: `/api/v1/payroll/runs/${runId}/payslips/${itemId}/pdf/download`,
+      };
     }
 
     let key = item.payslip_pdf_key;
@@ -138,7 +160,11 @@ export class PayslipPdfService {
     const key = `payslips/${user.organizationId}/${runId}/${itemId}.pdf`;
     await this.storage.uploadFile(buffer, key, 'application/pdf');
 
-    const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
+    const item = await this.itemRepo.findById(
+      user.organizationId,
+      runId,
+      itemId,
+    );
     if (item) {
       item.payslip_pdf_key = key;
       await this.itemRepo.save(item);
@@ -165,15 +191,19 @@ export class PayslipPdfService {
       doc.fontSize(11).fillColor('#555').text(period, { align: 'center' });
       doc.fillColor('#000').moveDown(1);
 
-      doc.fontSize(12).text(`Employee: ${payslip.employee.name || payslip.employee.user_id}`);
+      doc
+        .fontSize(12)
+        .text(`Employee: ${payslip.employee.name || payslip.employee.user_id}`);
       doc.moveDown(0.8);
 
       // Attendance
       const att = payslip.attendance;
-      doc.fontSize(11).text(
-        `Working days: ${att.total_working_days}   Present: ${att.present_days}   ` +
-          `Paid leave: ${att.paid_leave_days}   LOP: ${att.lop_days}`,
-      );
+      doc
+        .fontSize(11)
+        .text(
+          `Working days: ${att.total_working_days}   Present: ${att.present_days}   ` +
+            `Paid leave: ${att.paid_leave_days}   LOP: ${att.lop_days}`,
+        );
       doc.moveDown(0.8);
 
       this.section(doc, 'Earnings', payslip.earnings, money);
@@ -182,7 +212,11 @@ export class PayslipPdfService {
       if (payslip.adjustments?.length) {
         doc.moveDown(0.4).fontSize(12).text('Adjustments', { underline: true });
         for (const a of payslip.adjustments) {
-          doc.fontSize(10).text(`${a.type}: ${money(a.amount)}${a.reason ? ` (${a.reason})` : ''}`);
+          doc
+            .fontSize(10)
+            .text(
+              `${a.type}: ${money(a.amount)}${a.reason ? ` (${a.reason})` : ''}`,
+            );
         }
       }
 
@@ -193,7 +227,10 @@ export class PayslipPdfService {
       doc.text(`Gross: ${money(s.gross)}`);
       doc.text(`Deductions: ${money(s.deductions_total)}`);
       doc.text(`Reimbursements: ${money(s.reimbursement_total)}`);
-      doc.moveDown(0.3).fontSize(13).text(`Net Pay: ${money(s.net)}`, { underline: true });
+      doc
+        .moveDown(0.3)
+        .fontSize(13)
+        .text(`Net Pay: ${money(s.net)}`, { underline: true });
 
       doc.end();
     });

@@ -65,10 +65,7 @@ export class EmailIntegrationRepository {
     });
   }
 
-  async update(
-    id: string,
-    data: Partial<EmailIntegration>,
-  ): Promise<void> {
+  async update(id: string, data: Partial<EmailIntegration>): Promise<void> {
     await this.repository.update(id, data);
   }
 

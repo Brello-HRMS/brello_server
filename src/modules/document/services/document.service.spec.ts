@@ -96,7 +96,9 @@ describe('DocumentService', () => {
       } as Document;
 
       const url = service.buildViewUrl(doc);
-      expect(url).toMatch(/^\/api\/v1\/documents\/doc-1\/view\?sig=.+&exp=\d+$/);
+      expect(url).toMatch(
+        /^\/api\/v1\/documents\/doc-1\/view\?sig=.+&exp=\d+$/,
+      );
 
       const parsed = new URL(url, 'http://localhost');
       const sig = parsed.searchParams.get('sig')!;
@@ -295,7 +297,9 @@ describe('DocumentService', () => {
       expect(result).toEqual({
         documentId: 'doc-1',
         uploadUrl: '/api/v1/documents/doc-1/upload',
-        objectKey: expect.stringMatching(/^acme-corp\/acme-india-pvt\/logo\/.+\.png$/),
+        objectKey: expect.stringMatching(
+          /^acme-corp\/acme-india-pvt\/logo\/.+\.png$/,
+        ),
         expiresIn: 300,
       });
     });
@@ -359,9 +363,9 @@ describe('DocumentService', () => {
     it('throws NotFoundException when document is not found', async () => {
       documentRepository.findById.mockResolvedValue(null);
 
-      await expect(service.confirmUpload('missing', user)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.confirmUpload('missing', user),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('marks document ACTIVE and returns built view URL', async () => {
@@ -434,9 +438,9 @@ describe('DocumentService', () => {
     it('throws NotFoundException when document is missing', async () => {
       documentRepository.findById.mockResolvedValue(null);
 
-      await expect(service.getSignedUrl('doc-404', user)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.getSignedUrl('doc-404', user),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('throws BadRequestException when document is not ACTIVE', async () => {
@@ -460,7 +464,9 @@ describe('DocumentService', () => {
       const result = await service.getSignedUrl('doc-1', user);
 
       expect(result.url).toMatch(/^\/api\/v1\/documents\/doc-1\/view\?sig=/);
-      expect(storageService.generatePresignedDownloadUrl).not.toHaveBeenCalled();
+      expect(
+        storageService.generatePresignedDownloadUrl,
+      ).not.toHaveBeenCalled();
     });
 
     it('returns presigned S3 download URL for S3 storage', async () => {

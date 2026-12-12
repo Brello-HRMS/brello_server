@@ -64,9 +64,7 @@ export class OrganizationSubscriptionController {
 
   @Get('organization/:orgId')
   @HttpCode(HttpStatus.OK)
-  findByOrganization(
-    @Param('orgId', ParseUUIDPipe) orgId: string,
-  ) {
+  findByOrganization(@Param('orgId', ParseUUIDPipe) orgId: string) {
     return this.subscriptionService.findByOrganizationId(orgId);
   }
 

@@ -10,33 +10,33 @@ import { Status } from '../../../common/enums/status.enum';
  */
 @Exclude()
 export class DesignationResponseDto {
-    @Expose()
-    id: string;
+  @Expose()
+  id: string;
 
-    @Expose()
-    org_id: string;
+  @Expose()
+  org_id: string;
 
-    @Expose()
-    department_id: string | null;
+  @Expose()
+  department_id: string | null;
 
-    @Expose()
-    code: string;
+  @Expose()
+  code: string;
 
-    @Expose()
-    title: string;
+  @Expose()
+  title: string;
 
-    @Expose()
-    level: string | null;
+  @Expose()
+  level: string | null;
 
-    @Expose()
-    status: Status;
+  @Expose()
+  status: Status;
 
-    @Expose()
-    description: string | null;
+  @Expose()
+  description: string | null;
 
-    @Expose()
-    created_at: Date;
+  @Expose()
+  created_at: Date;
 
-    @Expose()
-    updated_at: Date;
+  @Expose()
+  updated_at: Date;
 }

@@ -13,7 +13,10 @@ import {
   CreateLetterTemplateDto,
   UpdateLetterTemplateDto,
 } from '../dto/letter-template.dto';
-import { extractVariableKeys, isKnownVariable } from '../../shared/registry/variable-registry';
+import {
+  extractVariableKeys,
+  isKnownVariable,
+} from '../../shared/registry/variable-registry';
 import { AuditContextService } from '../../../audit/services/audit-context.service';
 import type { LoggedInUser } from '../../../auth/interfaces/logged-in-user.interface';
 
@@ -46,7 +49,11 @@ export class LetterTemplateService {
     paragraphs?: string[];
     bullet_list?: string[];
   }): string[] {
-    return [dto.heading ?? '', ...(dto.paragraphs ?? []), ...(dto.bullet_list ?? [])];
+    return [
+      dto.heading ?? '',
+      ...(dto.paragraphs ?? []),
+      ...(dto.bullet_list ?? []),
+    ];
   }
 
   /** Validates every {{placeholder}} used resolves against the Variable Registry. */
@@ -59,8 +66,14 @@ export class LetterTemplateService {
     }
   }
 
-  private async assertCategoryAccessible(categoryId: string, organizationId: string) {
-    const category = await this.categoryRepository.findOneByOrg(categoryId, organizationId);
+  private async assertCategoryAccessible(
+    categoryId: string,
+    organizationId: string,
+  ) {
+    const category = await this.categoryRepository.findOneByOrg(
+      categoryId,
+      organizationId,
+    );
     if (!category) {
       throw new NotFoundException(`Letter category "${categoryId}" not found`);
     }
@@ -72,14 +85,20 @@ export class LetterTemplateService {
     organizationId: string,
   ) {
     if (!signatoryId) return null;
-    const signatory = await this.signatoryRepository.findOneByOrg(signatoryId, organizationId);
+    const signatory = await this.signatoryRepository.findOneByOrg(
+      signatoryId,
+      organizationId,
+    );
     if (!signatory) {
       throw new NotFoundException(`Signatory "${signatoryId}" not found`);
     }
     return signatory;
   }
 
-  async create(user: LoggedInUser, dto: CreateLetterTemplateDto): Promise<LetterTemplate> {
+  async create(
+    user: LoggedInUser,
+    dto: CreateLetterTemplateDto,
+  ): Promise<LetterTemplate> {
     await this.assertCategoryAccessible(dto.category_id, user.organizationId);
     await this.assertSignatoryAccessible(dto.signatory_id, user.organizationId);
 
@@ -106,13 +125,20 @@ export class LetterTemplateService {
 
   async findAll(
     user: LoggedInUser,
-    filters?: { category_id?: string; template_status?: TemplateStatus; search?: string },
+    filters?: {
+      category_id?: string;
+      template_status?: TemplateStatus;
+      search?: string;
+    },
   ): Promise<LetterTemplate[]> {
     return this.templateRepository.findAllByOrg(user.organizationId, filters);
   }
 
   async findOne(user: LoggedInUser, id: string): Promise<LetterTemplate> {
-    const template = await this.templateRepository.findOneByOrg(id, user.organizationId);
+    const template = await this.templateRepository.findOneByOrg(
+      id,
+      user.organizationId,
+    );
     if (!template) {
       throw new NotFoundException(`Letter template "${id}" not found`);
     }
@@ -133,10 +159,15 @@ export class LetterTemplateService {
       await this.assertCategoryAccessible(dto.category_id, user.organizationId);
     }
     if (dto.signatory_id) {
-      await this.assertSignatoryAccessible(dto.signatory_id, user.organizationId);
+      await this.assertSignatoryAccessible(
+        dto.signatory_id,
+        user.organizationId,
+      );
     }
 
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const merged = {
       heading: dto.heading ?? existing.heading,
@@ -149,7 +180,8 @@ export class LetterTemplateService {
     // Editing an already-published template bumps its version in place —
     // the immutability guarantee for issued letters comes entirely from
     // their own snapshot fields, not from freezing the template itself.
-    const versionBump = existing.template_status === TemplateStatus.PUBLISHED ? 1 : 0;
+    const versionBump =
+      existing.template_status === TemplateStatus.PUBLISHED ? 1 : 0;
 
     const updated = await this.templateRepository.update(id, {
       ...dto,
@@ -158,7 +190,9 @@ export class LetterTemplateService {
       modified_by: user.userId,
     });
     if (!updated) {
-      throw new NotFoundException(`Letter template "${id}" not found after update`);
+      throw new NotFoundException(
+        `Letter template "${id}" not found after update`,
+      );
     }
     return updated;
   }
@@ -169,16 +203,23 @@ export class LetterTemplateService {
       throw new ConflictException('Only draft templates can be published');
     }
     if (!existing.heading && existing.paragraphs.length === 0) {
-      throw new BadRequestException('Template must have a heading or at least one paragraph');
+      throw new BadRequestException(
+        'Template must have a heading or at least one paragraph',
+      );
     }
     if (existing.signatory_id) {
-      await this.assertSignatoryAccessible(existing.signatory_id, user.organizationId);
+      await this.assertSignatoryAccessible(
+        existing.signatory_id,
+        user.organizationId,
+      );
     }
 
     const variables = extractVariableKeys(this.fragments(existing));
     this.assertKnownVariables(variables);
 
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updated = await this.templateRepository.update(id, {
       template_status: TemplateStatus.PUBLISHED,
@@ -186,7 +227,9 @@ export class LetterTemplateService {
       modified_by: user.userId,
     });
     if (!updated) {
-      throw new NotFoundException(`Letter template "${id}" not found after publish`);
+      throw new NotFoundException(
+        `Letter template "${id}" not found after publish`,
+      );
     }
     return updated;
   }
@@ -213,13 +256,17 @@ export class LetterTemplateService {
 
   async archive(user: LoggedInUser, id: string): Promise<LetterTemplate> {
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
     const updated = await this.templateRepository.update(id, {
       template_status: TemplateStatus.ARCHIVED,
       modified_by: user.userId,
     });
     if (!updated) {
-      throw new NotFoundException(`Letter template "${id}" not found after archive`);
+      throw new NotFoundException(
+        `Letter template "${id}" not found after archive`,
+      );
     }
     return updated;
   }
@@ -229,13 +276,17 @@ export class LetterTemplateService {
     if (existing.template_status !== TemplateStatus.ARCHIVED) {
       throw new ConflictException('Only archived templates can be restored');
     }
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
     const updated = await this.templateRepository.update(id, {
       template_status: TemplateStatus.DRAFT,
       modified_by: user.userId,
     });
     if (!updated) {
-      throw new NotFoundException(`Letter template "${id}" not found after restore`);
+      throw new NotFoundException(
+        `Letter template "${id}" not found after restore`,
+      );
     }
     return updated;
   }
@@ -252,7 +303,10 @@ export class LetterTemplateService {
   async preview(user: LoggedInUser, id: string) {
     const template = await this.findOne(user, id);
     const substitute = (text: string) =>
-      text.replace(/\{\{(\w+)\}\}/g, (_match, key) => SAMPLE_VALUES[key] ?? `{{${key}}}`);
+      text.replace(
+        /\{\{(\w+)\}\}/g,
+        (_match, key) => SAMPLE_VALUES[key] ?? `{{${key}}}`,
+      );
 
     return {
       heading: template.heading ? substitute(template.heading) : null,
@@ -268,7 +322,10 @@ export class LetterTemplateService {
           }
         : null,
       signatory: template.signatory_id
-        ? { name: SAMPLE_VALUES.signatory_name, designation: SAMPLE_VALUES.signatory_designation }
+        ? {
+            name: SAMPLE_VALUES.signatory_name,
+            designation: SAMPLE_VALUES.signatory_designation,
+          }
         : null,
     };
   }

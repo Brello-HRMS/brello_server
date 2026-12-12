@@ -1,4 +1,14 @@
-import { IsOptional, IsEnum, IsUUID, IsDateString, IsInt, Min, Max, IsString, MaxLength } from 'class-validator';
+import {
+  IsOptional,
+  IsEnum,
+  IsUUID,
+  IsDateString,
+  IsInt,
+  Min,
+  Max,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { FeedbackType } from '../enums/feedback-type.enum';
 import { FeedbackCategory } from '../enums/feedback-category.enum';

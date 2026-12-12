@@ -109,9 +109,7 @@ export class BillingOverviewService {
     const breakdown = this.gst.compute(subtotal);
 
     const endDaysRemaining =
-      sub &&
-      sub.sub_status !== SubscriptionStatus.CANCELLED &&
-      sub.end_date
+      sub && sub.sub_status !== SubscriptionStatus.CANCELLED && sub.end_date
         ? daysUntil(sub.end_date)
         : null;
 
@@ -160,8 +158,7 @@ export class BillingOverviewService {
       },
       expiry: {
         days_remaining: endDaysRemaining,
-        is_expiring_soon:
-          endDaysRemaining !== null && endDaysRemaining <= 3,
+        is_expiring_soon: endDaysRemaining !== null && endDaysRemaining <= 3,
       },
       employee_billing: {
         active_employees: headcount,

@@ -39,10 +39,16 @@ export class ReimbursementRepository {
       .andWhere('r.organization_id = :orgId', { orgId })
       .andWhere('r.deleted_at IS NULL');
 
-    if (query.status) qb.andWhere('r.reimb_status = :status', { status: query.status });
-    if (query.is_paid !== undefined) qb.andWhere('r.is_paid = :is_paid', { is_paid: query.is_paid });
-    if (query.from_date) qb.andWhere('r.expense_date >= :from_date', { from_date: query.from_date });
-    if (query.to_date) qb.andWhere('r.expense_date <= :to_date', { to_date: query.to_date });
+    if (query.status)
+      qb.andWhere('r.reimb_status = :status', { status: query.status });
+    if (query.is_paid !== undefined)
+      qb.andWhere('r.is_paid = :is_paid', { is_paid: query.is_paid });
+    if (query.from_date)
+      qb.andWhere('r.expense_date >= :from_date', {
+        from_date: query.from_date,
+      });
+    if (query.to_date)
+      qb.andWhere('r.expense_date <= :to_date', { to_date: query.to_date });
 
     const sort = query.sort === 'asc' ? 'ASC' : 'DESC';
     qb.orderBy('r.created_at', sort);
@@ -66,11 +72,20 @@ export class ReimbursementRepository {
       .andWhere('r.organization_id = :orgId', { orgId })
       .andWhere('r.deleted_at IS NULL');
 
-    if (query.employee_id) qb.andWhere('r.employee_id = :employee_id', { employee_id: query.employee_id });
-    if (query.status) qb.andWhere('r.reimb_status = :status', { status: query.status });
-    if (query.is_paid !== undefined) qb.andWhere('r.is_paid = :is_paid', { is_paid: query.is_paid });
-    if (query.from_date) qb.andWhere('r.expense_date >= :from_date', { from_date: query.from_date });
-    if (query.to_date) qb.andWhere('r.expense_date <= :to_date', { to_date: query.to_date });
+    if (query.employee_id)
+      qb.andWhere('r.employee_id = :employee_id', {
+        employee_id: query.employee_id,
+      });
+    if (query.status)
+      qb.andWhere('r.reimb_status = :status', { status: query.status });
+    if (query.is_paid !== undefined)
+      qb.andWhere('r.is_paid = :is_paid', { is_paid: query.is_paid });
+    if (query.from_date)
+      qb.andWhere('r.expense_date >= :from_date', {
+        from_date: query.from_date,
+      });
+    if (query.to_date)
+      qb.andWhere('r.expense_date <= :to_date', { to_date: query.to_date });
 
     const sort = query.sort === 'asc' ? 'ASC' : 'DESC';
     qb.orderBy('r.created_at', sort);
@@ -82,7 +97,10 @@ export class ReimbursementRepository {
     return qb.getManyAndCount();
   }
 
-  async createWithAttachments(data: Partial<Reimbursement>, documentIds: string[]): Promise<Reimbursement> {
+  async createWithAttachments(
+    data: Partial<Reimbursement>,
+    documentIds: string[],
+  ): Promise<Reimbursement> {
     return this.dataSource.transaction(async (manager) => {
       const reimbursement = manager.create(Reimbursement, {
         ...data,
@@ -101,7 +119,6 @@ export class ReimbursementRepository {
         );
         await manager.save(ReimbursementAttachment, attachments);
       }
-
 
       return saved;
     });
@@ -141,18 +158,18 @@ export class ReimbursementRepository {
         await manager.save(ReimbursementAttachment, newAttachments);
       }
 
-
       return saved;
     });
   }
 
-  async softDelete(reimbursement: Reimbursement, actorId: string): Promise<void> {
+  async softDelete(
+    reimbursement: Reimbursement,
+    actorId: string,
+  ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       reimbursement.deleted_at = new Date();
       reimbursement.deleted_by = actorId;
       await manager.save(Reimbursement, reimbursement);
-
-
     });
   }
 
@@ -174,24 +191,31 @@ export class ReimbursementRepository {
       }
       const saved = await manager.save(Reimbursement, reimbursement);
 
-      const action = status === ReimbursementStatus.APPROVED ? AuditAction.APPROVED : AuditAction.REJECTED;
+      const action =
+        status === ReimbursementStatus.APPROVED
+          ? AuditAction.APPROVED
+          : AuditAction.REJECTED;
 
       return saved;
     });
   }
 
-  async markPaid(reimbursement: Reimbursement, adminId: string): Promise<Reimbursement> {
+  async markPaid(
+    reimbursement: Reimbursement,
+    adminId: string,
+  ): Promise<Reimbursement> {
     return this.dataSource.transaction(async (manager) => {
       reimbursement.is_paid = true;
       reimbursement.paid_at = new Date();
       const saved = await manager.save(Reimbursement, reimbursement);
 
-
       return saved;
     });
   }
 
-  async getDocumentSignedUrls(documentIds: string[]): Promise<Record<string, string>> {
+  async getDocumentSignedUrls(
+    documentIds: string[],
+  ): Promise<Record<string, string>> {
     if (documentIds.length === 0) return {};
     const docs = await this.documentRepo.findBy({ id: In(documentIds) });
     const result: Record<string, string> = {};

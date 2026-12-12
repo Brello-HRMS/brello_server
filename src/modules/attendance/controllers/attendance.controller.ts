@@ -46,9 +46,16 @@ export class AttendanceController {
     @Query('longitude') longitude?: string,
   ) {
     const parsedLat = latitude !== undefined ? parseFloat(latitude) : undefined;
-    const parsedLng = longitude !== undefined ? parseFloat(longitude) : undefined;
-    const lat = parsedLat !== undefined && Number.isFinite(parsedLat) ? parsedLat : undefined;
-    const lng = parsedLng !== undefined && Number.isFinite(parsedLng) ? parsedLng : undefined;
+    const parsedLng =
+      longitude !== undefined ? parseFloat(longitude) : undefined;
+    const lat =
+      parsedLat !== undefined && Number.isFinite(parsedLat)
+        ? parsedLat
+        : undefined;
+    const lng =
+      parsedLng !== undefined && Number.isFinite(parsedLng)
+        ? parsedLng
+        : undefined;
     return this.attendanceService.preCheckCheckIn(user, lat, lng);
   }
 

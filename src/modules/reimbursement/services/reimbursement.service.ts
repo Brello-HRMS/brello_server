@@ -50,14 +50,18 @@ export class ReimbursementService {
     const foundIds = new Set(documents.map((d) => d.id));
     const missing = documentIds.filter((id) => !foundIds.has(id));
     if (missing.length > 0) {
-      throw new BadRequestException(`Document(s) not found: ${missing.join(', ')}`);
+      throw new BadRequestException(
+        `Document(s) not found: ${missing.join(', ')}`,
+      );
     }
 
     const unauthorized = documents.some(
       (d) => d.organization_id !== orgId || d.employee_id !== userId,
     );
     if (unauthorized) {
-      throw new ForbiddenException('One or more attachments do not belong to you.');
+      throw new ForbiddenException(
+        'One or more attachments do not belong to you.',
+      );
     }
   }
 
@@ -86,21 +90,26 @@ export class ReimbursementService {
 
     await this.assertDocumentsOwnedByEmployee(dto.document_ids, userId, orgId);
 
-    const reimbursement = await this.reimbursementRepository.createWithAttachments(
-      {
-        employee_id: userId,
-        enterprise_id: enterpriseId,
-        organization_id: orgId,
-        title: dto.title,
-        expense_description: dto.expense_description,
-        expense_date: expenseDate,
-        amount: dto.amount,
-        created_by: userId,
-      },
-      dto.document_ids,
-    );
+    const reimbursement =
+      await this.reimbursementRepository.createWithAttachments(
+        {
+          employee_id: userId,
+          enterprise_id: enterpriseId,
+          organization_id: orgId,
+          title: dto.title,
+          expense_description: dto.expense_description,
+          expense_date: expenseDate,
+          amount: dto.amount,
+          created_by: userId,
+        },
+        dto.document_ids,
+      );
 
-    this.searchIndexingService.indexReimbursement(reimbursement, enterpriseId, orgId);
+    this.searchIndexingService.indexReimbursement(
+      reimbursement,
+      enterpriseId,
+      orgId,
+    );
     void this.notifyReimbursementSubmitted(userId, orgId, reimbursement);
     return reimbursement;
   }
@@ -121,11 +130,14 @@ export class ReimbursementService {
     const emp = await this.notificationService.resolveUserInfo(userId);
     const empName = emp?.name ?? 'An employee';
     const amountLabel = `₹${Number(reimbursement.amount).toFixed(2)}`;
-    const dateLabel = new Date(reimbursement.expense_date).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+    const dateLabel = new Date(reimbursement.expense_date).toLocaleDateString(
+      'en-GB',
+      {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      },
+    );
 
     await this.notificationService.notifyManagerAndOrgAdmins({
       employeeId: userId,
@@ -183,7 +195,10 @@ export class ReimbursementService {
           ...att,
           original_name: doc?.original_name ?? null,
           mime_type: doc?.mime_type ?? null,
-          url: doc && this.documentService ? this.documentService.buildViewUrl(doc) : null,
+          url:
+            doc && this.documentService
+              ? this.documentService.buildViewUrl(doc)
+              : null,
         };
       }),
     }));
@@ -212,25 +227,37 @@ export class ReimbursementService {
     ) {
       throw new NotFoundException('Reimbursement not found.');
     }
-    if (reimbursement.employee_id !== userId) throw new ForbiddenException('Access denied.');
-    if (reimbursement.reimb_status !== ReimbursementStatus.PENDING || reimbursement.is_paid) {
+    if (reimbursement.employee_id !== userId)
+      throw new ForbiddenException('Access denied.');
+    if (
+      reimbursement.reimb_status !== ReimbursementStatus.PENDING ||
+      reimbursement.is_paid
+    ) {
       throw new ConflictException('Only pending reimbursements can be edited.');
     }
     if (reimbursement.version !== dto.version) {
-      throw new ConflictException('Version mismatch. Please refresh and try again.');
+      throw new ConflictException(
+        'Version mismatch. Please refresh and try again.',
+      );
     }
-    this.auditContext.setPreValue(reimbursement as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      reimbursement as unknown as Record<string, unknown>,
+    );
 
     const changes: any = {};
     if (dto.title !== undefined) {
-      if (!dto.title.trim()) throw new BadRequestException('Title cannot be empty.');
+      if (!dto.title.trim())
+        throw new BadRequestException('Title cannot be empty.');
       changes.title = dto.title.trim();
     }
-    if (dto.expense_description !== undefined) changes.expense_description = dto.expense_description;
+    if (dto.expense_description !== undefined)
+      changes.expense_description = dto.expense_description;
     if (dto.expense_date) {
       const expDate = new Date(dto.expense_date);
-      if (isNaN(expDate.getTime())) throw new BadRequestException('Invalid expense date.');
-      if (expDate > new Date()) throw new BadRequestException('Expense date cannot be in the future.');
+      if (isNaN(expDate.getTime()))
+        throw new BadRequestException('Invalid expense date.');
+      if (expDate > new Date())
+        throw new BadRequestException('Expense date cannot be in the future.');
       changes.expense_date = expDate;
     }
     if (dto.amount !== undefined) {
@@ -271,14 +298,25 @@ export class ReimbursementService {
     ) {
       throw new NotFoundException('Reimbursement not found.');
     }
-    if (reimbursement.employee_id !== userId) throw new ForbiddenException('Access denied.');
-    if (reimbursement.reimb_status !== ReimbursementStatus.PENDING || reimbursement.is_paid) {
-      throw new ConflictException('Only pending reimbursements can be deleted.');
+    if (reimbursement.employee_id !== userId)
+      throw new ForbiddenException('Access denied.');
+    if (
+      reimbursement.reimb_status !== ReimbursementStatus.PENDING ||
+      reimbursement.is_paid
+    ) {
+      throw new ConflictException(
+        'Only pending reimbursements can be deleted.',
+      );
     }
 
-    this.auditContext.setPreValue(reimbursement as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      reimbursement as unknown as Record<string, unknown>,
+    );
     await this.reimbursementRepository.softDelete(reimbursement, userId);
-    this.searchIndexingService.removeReimbursement(id, reimbursement.enterprise_id);
+    this.searchIndexingService.removeReimbursement(
+      id,
+      reimbursement.enterprise_id,
+    );
     return { success: true };
   }
 }

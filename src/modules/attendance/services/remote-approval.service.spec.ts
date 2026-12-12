@@ -34,7 +34,11 @@ describe('RemoteApprovalService', () => {
     ruleResolver = {
       resolveForEmployee: jest.fn().mockResolvedValue({
         rule: { full_day_hours: 8, half_day_hours: 4, overtime_after_hours: 9 },
-        shift: { start_time: '09:00', end_time: '18:00', late_grace_minutes: 15 },
+        shift: {
+          start_time: '09:00',
+          end_time: '18:00',
+          late_grace_minutes: 15,
+        },
       }),
     };
     notificationService = {

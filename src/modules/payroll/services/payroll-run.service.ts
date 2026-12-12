@@ -111,11 +111,7 @@ export class PayrollRunService {
   }
 
   /** Paginated per-employee items for a run (employee table). */
-  async listItems(
-    user: LoggedInUser,
-    runId: string,
-    query: RunItemsQueryDto,
-  ) {
+  async listItems(user: LoggedInUser, runId: string, query: RunItemsQueryDto) {
     await this.getRun(user, runId);
     const { data, total } = await this.itemRepo.list(runId, {
       status: query.status,
@@ -149,7 +145,6 @@ export class PayrollRunService {
     }
     return item;
   }
-
 
   /**
    * Discards a Draft run (and cascades its items/adjustments). Only Draft runs

@@ -7,7 +7,10 @@ export class UpdatePreferenceDto {
   @IsEnum(NotificationType)
   channel: NotificationType;
 
-  @ApiProperty({ description: 'Event type identifier', example: 'leave.approved' })
+  @ApiProperty({
+    description: 'Event type identifier',
+    example: 'leave.approved',
+  })
   @IsString()
   @IsNotEmpty()
   event_type: string;

@@ -21,7 +21,7 @@ export class LoggedInUserInterceptor implements NestInterceptor {
 
     if (request.user) {
       const user = request.user;
-      
+
       // Construct the standardized loggedInUser object
       const loggedInUser: LoggedInUser = {
         userId: user.userId,

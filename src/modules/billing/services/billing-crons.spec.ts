@@ -31,7 +31,9 @@ describe('Billing Crons', () => {
           .mockResolvedValueOnce([subGraceEnded]),
         save: jest.fn(async (s: any) => s),
       };
-      const planRepo = { findOne: jest.fn(async () => ({ id: 'plan-std', name: 'Standard' })) };
+      const planRepo = {
+        findOne: jest.fn(async () => ({ id: 'plan-std', name: 'Standard' })),
+      };
       const invoiceRepo = {
         findPendingPastDue: jest.fn(async () => [overdueInv]),
         save: jest.fn(async (i: any) => i),
@@ -52,16 +54,20 @@ describe('Billing Crons', () => {
 
       await cron.run();
       expect(subJustExpired.sub_status).toBe(SubscriptionStatus.GRACE);
-      expect(billingNotification.sendSubscriptionExpiredNotice).toHaveBeenCalledTimes(1);
-      expect(billingNotification.sendSubscriptionExpiredNotice).toHaveBeenCalledWith(
-        subJustExpired,
-        'Standard',
-      );
+      expect(
+        billingNotification.sendSubscriptionExpiredNotice,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        billingNotification.sendSubscriptionExpiredNotice,
+      ).toHaveBeenCalledWith(subJustExpired, 'Standard');
       expect(subGraceEnded.sub_status).toBe(SubscriptionStatus.EXPIRED);
       expect(overdueInv.invoice_status).toBe(InvoiceStatus.OVERDUE);
-      expect(billingNotification.sendInvoiceEmail).toHaveBeenCalledWith(overdueInv, {
-        isReminder: true,
-      });
+      expect(billingNotification.sendInvoiceEmail).toHaveBeenCalledWith(
+        overdueInv,
+        {
+          isReminder: true,
+        },
+      );
     });
   });
 
@@ -108,7 +114,9 @@ describe('Billing Crons', () => {
       await cron.run();
       // Only 2 queries: offsets 3 and 1
       expect(subRepo.find).toHaveBeenCalledTimes(2);
-      expect(billingNotification.sendPlanExpiryReminder).toHaveBeenCalledTimes(2);
+      expect(billingNotification.sendPlanExpiryReminder).toHaveBeenCalledTimes(
+        2,
+      );
       expect(billingNotification.sendPlanExpiryReminder).toHaveBeenCalledWith(
         sub3d,
         'Standard',
@@ -121,9 +129,13 @@ describe('Billing Crons', () => {
       );
 
       // Second run on same day skips duplicate notifications
-      subRepo.find.mockResolvedValueOnce([sub3d]).mockResolvedValueOnce([sub1d]);
+      subRepo.find
+        .mockResolvedValueOnce([sub3d])
+        .mockResolvedValueOnce([sub1d]);
       await cron.run();
-      expect(billingNotification.sendPlanExpiryReminder).toHaveBeenCalledTimes(2);
+      expect(billingNotification.sendPlanExpiryReminder).toHaveBeenCalledTimes(
+        2,
+      );
     });
   });
 });

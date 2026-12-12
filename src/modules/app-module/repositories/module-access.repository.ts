@@ -36,12 +36,15 @@ export class ModuleAccessRepository {
     return moduleAccess;
   }
 
-
   async findOne(options: any): Promise<ModuleAccess | null> {
     return this.repository.findOne(options);
   }
 
-  async findByRoleModuleAction(roleId: string, moduleId: string, actionId: string): Promise<ModuleAccess | null> {
+  async findByRoleModuleAction(
+    roleId: string,
+    moduleId: string,
+    actionId: string,
+  ): Promise<ModuleAccess | null> {
     return this.repository.findOne({
       where: {
         role_id: roleId,

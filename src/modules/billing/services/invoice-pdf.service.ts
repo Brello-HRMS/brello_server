@@ -43,8 +43,13 @@ export class InvoicePdfService {
       doc.fontSize(20).text('Brello', { continued: false });
       doc.fontSize(10).fillColor('#666').text('HRMS by Rezolut');
       doc.moveDown(0.5);
-      doc.fillColor('#000').fontSize(16).text('Tax Invoice', { align: 'right' });
-      doc.fontSize(10).text(`Invoice #: ${invoice.invoice_number}`, { align: 'right' });
+      doc
+        .fillColor('#000')
+        .fontSize(16)
+        .text('Tax Invoice', { align: 'right' });
+      doc
+        .fontSize(10)
+        .text(`Invoice #: ${invoice.invoice_number}`, { align: 'right' });
       doc.text(`Date: ${fmtDate(invoice.invoice_date)}`, { align: 'right' });
       doc.text(`Due: ${fmtDate(invoice.due_date)}`, { align: 'right' });
       doc.moveDown(1.5);
@@ -69,7 +74,10 @@ export class InvoicePdfService {
       doc.text('Qty', 320, tableTop, { width: 50, align: 'right' });
       doc.text('Unit', 380, tableTop, { width: 80, align: 'right' });
       doc.text('Amount', 470, tableTop, { width: 80, align: 'right' });
-      doc.moveTo(40, tableTop + 16).lineTo(555, tableTop + 16).stroke();
+      doc
+        .moveTo(40, tableTop + 16)
+        .lineTo(555, tableTop + 16)
+        .stroke();
 
       let y = tableTop + 22;
       doc.fontSize(10);
@@ -88,8 +96,14 @@ export class InvoicePdfService {
       doc.text(`Subtotal`, 380, y, { width: 80, align: 'right' });
       doc.text(money(invoice.subtotal), 470, y, { width: 80, align: 'right' });
       y += 16;
-      doc.text(`GST (${invoice.gst_rate}%)`, 380, y, { width: 80, align: 'right' });
-      doc.text(money(invoice.gst_amount), 470, y, { width: 80, align: 'right' });
+      doc.text(`GST (${invoice.gst_rate}%)`, 380, y, {
+        width: 80,
+        align: 'right',
+      });
+      doc.text(money(invoice.gst_amount), 470, y, {
+        width: 80,
+        align: 'right',
+      });
       y += 16;
       doc.fontSize(12);
       doc.text(`Total`, 380, y, { width: 80, align: 'right' });

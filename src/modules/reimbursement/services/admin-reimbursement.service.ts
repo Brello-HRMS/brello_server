@@ -85,7 +85,9 @@ export class AdminReimbursementService {
     }
 
     if (reimbursement.reimb_status !== ReimbursementStatus.PENDING) {
-      throw new ConflictException('Only pending reimbursements can be approved or rejected.');
+      throw new ConflictException(
+        'Only pending reimbursements can be approved or rejected.',
+      );
     }
 
     if (
@@ -97,7 +99,9 @@ export class AdminReimbursementService {
 
     const trimmedReason = dto.rejection_reason?.trim();
     if (dto.status === ReimbursementStatus.REJECTED && !trimmedReason) {
-      throw new BadRequestException('Rejection reason is required when rejecting.');
+      throw new BadRequestException(
+        'Rejection reason is required when rejecting.',
+      );
     }
 
     const updated = await this.reimbursementRepository.updateStatus(
@@ -109,35 +113,39 @@ export class AdminReimbursementService {
 
     const isApproved = dto.status === ReimbursementStatus.APPROVED;
     const amountLabel = `₹${Number(reimbursement.amount).toFixed(2)}`;
-    const title = isApproved ? 'Reimbursement Approved' : 'Reimbursement Rejected';
+    const title = isApproved
+      ? 'Reimbursement Approved'
+      : 'Reimbursement Rejected';
     const body = isApproved
       ? `Your reimbursement claim "${reimbursement.title}" (${amountLabel}) has been approved for payout.`
       : `Your reimbursement claim "${reimbursement.title}" (${amountLabel}) has been rejected.`;
 
-    await this.notificationService.broadcastAllChannels({
-      user_id: reimbursement.employee_id,
-      organization_id: reimbursement.organization_id,
-      title,
-      message: body,
-      event_type: isApproved
-        ? NotificationEventType.REIMBURSEMENT_APPROVED
-        : NotificationEventType.REIMBURSEMENT_REJECTED,
-      metadata: {
-        category: 'Reimbursement',
-        details: [
-          { label: 'Claim', value: reimbursement.title },
-          { label: 'Amount', value: amountLabel },
-          { label: 'Status', value: isApproved ? 'Approved' : 'Rejected' },
-        ],
-        highlightText:
-          !isApproved && dto.rejection_reason
-            ? `Rejection reason: ${dto.rejection_reason}`
-            : undefined,
-        highlightTone: isApproved ? 'success' : 'danger',
-        ctaLabel: 'View My Reimbursements',
-        ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement/me`,
-      },
-    }).catch(err => console.error(err));
+    await this.notificationService
+      .broadcastAllChannels({
+        user_id: reimbursement.employee_id,
+        organization_id: reimbursement.organization_id,
+        title,
+        message: body,
+        event_type: isApproved
+          ? NotificationEventType.REIMBURSEMENT_APPROVED
+          : NotificationEventType.REIMBURSEMENT_REJECTED,
+        metadata: {
+          category: 'Reimbursement',
+          details: [
+            { label: 'Claim', value: reimbursement.title },
+            { label: 'Amount', value: amountLabel },
+            { label: 'Status', value: isApproved ? 'Approved' : 'Rejected' },
+          ],
+          highlightText:
+            !isApproved && dto.rejection_reason
+              ? `Rejection reason: ${dto.rejection_reason}`
+              : undefined,
+          highlightTone: isApproved ? 'success' : 'danger',
+          ctaLabel: 'View My Reimbursements',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement/me`,
+        },
+      })
+      .catch((err) => console.error(err));
 
     return updated;
   }
@@ -152,35 +160,42 @@ export class AdminReimbursementService {
     }
 
     if (reimbursement.reimb_status !== ReimbursementStatus.APPROVED) {
-      throw new ConflictException('Only approved reimbursements can be marked as paid.');
+      throw new ConflictException(
+        'Only approved reimbursements can be marked as paid.',
+      );
     }
 
     if (reimbursement.is_paid) {
       throw new ConflictException('Reimbursement is already marked as paid.');
     }
 
-    const updated = await this.reimbursementRepository.markPaid(reimbursement, adminId);
+    const updated = await this.reimbursementRepository.markPaid(
+      reimbursement,
+      adminId,
+    );
     const amountLabel = `₹${Number(reimbursement.amount).toFixed(2)}`;
     const refLabel = `Claim ${reimbursement.id.slice(0, 8).toUpperCase()}`;
 
-    await this.notificationService.broadcastAllChannels({
-      user_id: reimbursement.employee_id,
-      organization_id: reimbursement.organization_id,
-      title: `Reimbursement Paid (${amountLabel})`,
-      message: `Your reimbursement of ${amountLabel} for "${reimbursement.title}" has been paid.`,
-      event_type: NotificationEventType.REIMBURSEMENT_PAID,
-      metadata: {
-        category: 'Reimbursement Payout',
-        details: [
-          { label: 'Claim', value: reimbursement.title },
-          { label: 'Payout Amount', value: amountLabel },
-          { label: 'Reference', value: refLabel },
-        ],
-        highlightTone: 'success',
-        ctaLabel: 'View Payout History',
-        ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement/me`,
-      },
-    }).catch(err => console.error(err));
+    await this.notificationService
+      .broadcastAllChannels({
+        user_id: reimbursement.employee_id,
+        organization_id: reimbursement.organization_id,
+        title: `Reimbursement Paid (${amountLabel})`,
+        message: `Your reimbursement of ${amountLabel} for "${reimbursement.title}" has been paid.`,
+        event_type: NotificationEventType.REIMBURSEMENT_PAID,
+        metadata: {
+          category: 'Reimbursement Payout',
+          details: [
+            { label: 'Claim', value: reimbursement.title },
+            { label: 'Payout Amount', value: amountLabel },
+            { label: 'Reference', value: refLabel },
+          ],
+          highlightTone: 'success',
+          ctaLabel: 'View Payout History',
+          ctaUrl: `${this.notificationService.getFrontendUrl()}/reimbursement/me`,
+        },
+      })
+      .catch((err) => console.error(err));
 
     return updated;
   }

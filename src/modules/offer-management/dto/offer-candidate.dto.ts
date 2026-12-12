@@ -61,7 +61,9 @@ export class CreateOfferCandidateDto {
   recruiter_notes?: string;
 }
 
-export class UpdateOfferCandidateDto extends PartialType(CreateOfferCandidateDto) {}
+export class UpdateOfferCandidateDto extends PartialType(
+  CreateOfferCandidateDto,
+) {}
 
 export class FilterCandidatesDto {
   @IsString()

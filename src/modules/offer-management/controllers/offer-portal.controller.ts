@@ -56,14 +56,15 @@ export class OfferPortalController {
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 },
       fileFilter: (_req, file, cb) => {
-        const ok =
-          /^(application\/pdf|image\/(png|jpeg|jpg|webp))$/i.test(
-            file.mimetype,
-          );
+        const ok = /^(application\/pdf|image\/(png|jpeg|jpg|webp))$/i.test(
+          file.mimetype,
+        );
         cb(
           ok
             ? null
-            : new BadRequestException('Only PDF, PNG, JPEG, or WEBP files allowed'),
+            : new BadRequestException(
+                'Only PDF, PNG, JPEG, or WEBP files allowed',
+              ),
           ok,
         );
       },
@@ -79,7 +80,9 @@ export class OfferPortalController {
     }
     const cleanName = typeof name === 'string' ? name.trim() : '';
     if (!cleanName || cleanName.length > 120) {
-      throw new BadRequestException('Document name is required (max 120 characters)');
+      throw new BadRequestException(
+        'Document name is required (max 120 characters)',
+      );
     }
 
     return this.portalService.uploadOnboardingDocument(token, cleanName, file);

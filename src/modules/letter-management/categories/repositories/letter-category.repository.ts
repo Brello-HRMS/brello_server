@@ -33,7 +33,9 @@ export class LetterCategoryRepository {
     }
 
     if (search) {
-      queryBuilder.andWhere('category.name ILIKE :search', { search: `%${search}%` });
+      queryBuilder.andWhere('category.name ILIKE :search', {
+        search: `%${search}%`,
+      });
     }
 
     queryBuilder.orderBy('category.name', 'ASC');
@@ -41,7 +43,10 @@ export class LetterCategoryRepository {
     return queryBuilder.getMany();
   }
 
-  async findOneByOrg(id: string, organizationId: string): Promise<LetterCategory | null> {
+  async findOneByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<LetterCategory | null> {
     return this.repo.findOne({
       where: {
         id,
@@ -50,7 +55,10 @@ export class LetterCategoryRepository {
     });
   }
 
-  async findByName(organizationId: string, name: string): Promise<LetterCategory | null> {
+  async findByName(
+    organizationId: string,
+    name: string,
+  ): Promise<LetterCategory | null> {
     return this.repo
       .createQueryBuilder('category')
       .where('category.organization_id = :organizationId', { organizationId })
@@ -58,7 +66,10 @@ export class LetterCategoryRepository {
       .getOne();
   }
 
-  async update(id: string, data: Partial<LetterCategory>): Promise<LetterCategory | null> {
+  async update(
+    id: string,
+    data: Partial<LetterCategory>,
+  ): Promise<LetterCategory | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });
   }
@@ -71,8 +82,11 @@ export class LetterCategoryRepository {
    * global entity metadata rather than through an injected TemplatesModule.
    */
   async countPublishedTemplatesByCategory(categoryId: string): Promise<number> {
-    return this.repo.manager
-      .getRepository(LetterTemplate)
-      .count({ where: { category_id: categoryId, template_status: TemplateStatus.PUBLISHED } });
+    return this.repo.manager.getRepository(LetterTemplate).count({
+      where: {
+        category_id: categoryId,
+        template_status: TemplateStatus.PUBLISHED,
+      },
+    });
   }
 }

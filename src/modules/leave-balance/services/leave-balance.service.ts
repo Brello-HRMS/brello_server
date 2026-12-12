@@ -467,7 +467,9 @@ export class LeaveBalanceService {
     }
     const newAllocated = Number(dto.allocated_days);
     if (!Number.isFinite(newAllocated) || newAllocated < 0) {
-      throw new BadRequestException('allocated_days must be a non-negative finite number');
+      throw new BadRequestException(
+        'allocated_days must be a non-negative finite number',
+      );
     }
     const projectedAvailable = this.computeAvailable({
       ...balance,
@@ -609,7 +611,9 @@ export class LeaveBalanceService {
       );
     }
     if (!Number.isFinite(dto.days) || dto.days <= 0 || dto.days % 0.5 !== 0) {
-      throw new BadRequestException('days must be a positive number in 0.5 increments');
+      throw new BadRequestException(
+        'days must be a positive number in 0.5 increments',
+      );
     }
 
     const result = await this.dataSource.transaction(async (manager) => {
@@ -711,7 +715,10 @@ export class LeaveBalanceService {
               label: 'Adjustment',
               value: `${isCredit ? '+' : '-'}${args.days} day(s)`,
             },
-            { label: 'Available Balance', value: `${args.availableDays} day(s)` },
+            {
+              label: 'Available Balance',
+              value: `${args.availableDays} day(s)`,
+            },
           ],
           highlightText: args.reason ? `Reason: ${args.reason}` : undefined,
           highlightTone: isCredit ? 'success' : 'info',

@@ -45,7 +45,9 @@ export class PayrollAutoRunCron {
   @Cron('0 3 1 * *', { name: 'payroll-monthly-auto-run' })
   async run(): Promise<void> {
     const now = new Date();
-    const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    const prev = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
+    );
     const year = prev.getUTCFullYear();
     const monthIdx = prev.getUTCMonth();
     const month = MONTH_BY_INDEX[monthIdx];

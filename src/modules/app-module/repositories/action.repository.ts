@@ -35,7 +35,6 @@ export class ActionRepository {
     return action;
   }
 
-
   async findByName(name: string): Promise<Action | null> {
     return this.repository.findOne({
       where: { name, status: 'ACTIVE' as any },
@@ -56,16 +55,20 @@ export class ActionRepository {
   }
 
   async syncActionsCodeAndName(): Promise<void> {
-    console.log('--- DB SYNC: Running Action Code/Name Sync (QueryBuilder) ---');
+    console.log(
+      '--- DB SYNC: Running Action Code/Name Sync (QueryBuilder) ---',
+    );
     try {
       // 1. Update all actions where code is not set or inconsistent
       // Using QueryBuilder avoids manual schema/quoting issues
       const actions = await this.repository.find();
-      
+
       for (const action of actions) {
         let changed = false;
         const correctCode = action.name.toLowerCase();
-        const correctName = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+        const correctName =
+          action.name.charAt(0).toUpperCase() +
+          action.name.slice(1).toLowerCase();
 
         if (action.code !== correctCode) {
           action.code = correctCode;
@@ -80,8 +83,10 @@ export class ActionRepository {
           await this.repository.save(action);
         }
       }
-      
-      console.log('--- DB SYNC: Completed Successfully (Standardized All Actions) ---');
+
+      console.log(
+        '--- DB SYNC: Completed Successfully (Standardized All Actions) ---',
+      );
     } catch (err) {
       console.error('--- DB SYNC: FAILED ---');
       console.error(err);

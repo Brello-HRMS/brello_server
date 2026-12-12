@@ -35,14 +35,18 @@ export class PayrollService {
     dto: CreatePayrollSettingDto,
   ): Promise<PayrollSetting> {
     const financial_end_month = this.deriveEndMonth(dto.financial_start_month);
-    const financial_year_label = this.deriveYearLabel(dto.financial_start_month);
+    const financial_year_label = this.deriveYearLabel(
+      dto.financial_start_month,
+    );
 
     let setting = await this.payrollSettingRepository.findOne({
       where: { enterprise_id: enterpriseId, organization_id: organizationId },
     });
 
     if (setting) {
-      this.auditContext.setPreValue(setting as unknown as Record<string, unknown>);
+      this.auditContext.setPreValue(
+        setting as unknown as Record<string, unknown>,
+      );
     }
 
     const payload = {

@@ -1,4 +1,11 @@
-import { IsUUID, IsOptional, IsObject, IsString, IsDateString, IsEnum } from 'class-validator';
+import {
+  IsUUID,
+  IsOptional,
+  IsObject,
+  IsString,
+  IsDateString,
+  IsEnum,
+} from 'class-validator';
 import { IssuedLetterDeliveryStatus } from '../enums/issued-letter-delivery-status.enum';
 
 export class GenerateIssuedLetterDto {

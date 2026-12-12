@@ -23,7 +23,10 @@ export class FeedbackTicketRepository {
     return this.repo.findOne({ where: { id, deleted_at: IsNull() } });
   }
 
-  async findByIdAndOrg(id: string, organizationId: string): Promise<FeedbackTicket | null> {
+  async findByIdAndOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<FeedbackTicket | null> {
     return this.repo.findOne({
       where: { id, organization_id: organizationId, deleted_at: IsNull() },
     });
@@ -45,8 +48,10 @@ export class FeedbackTicketRepository {
       qb.andWhere('t.submitted_by = :submittedBy', { submittedBy });
     }
     if (query.type) qb.andWhere('t.type = :type', { type: query.type });
-    if (query.category) qb.andWhere('t.category = :category', { category: query.category });
-    if (query.status) qb.andWhere('t.ticket_status = :status', { status: query.status });
+    if (query.category)
+      qb.andWhere('t.category = :category', { category: query.category });
+    if (query.status)
+      qb.andWhere('t.ticket_status = :status', { status: query.status });
 
     qb.orderBy('t.created_at', 'DESC');
 
@@ -57,20 +62,34 @@ export class FeedbackTicketRepository {
     return qb.getManyAndCount();
   }
 
-  async findAll(query: PlatformQueryFeedbackDto): Promise<[FeedbackTicket[], number]> {
-    const qb = this.repo
-      .createQueryBuilder('t')
-      .where('t.deleted_at IS NULL');
+  async findAll(
+    query: PlatformQueryFeedbackDto,
+  ): Promise<[FeedbackTicket[], number]> {
+    const qb = this.repo.createQueryBuilder('t').where('t.deleted_at IS NULL');
 
-    if (query.organization_id) qb.andWhere('t.organization_id = :orgId', { orgId: query.organization_id });
-    if (query.enterprise_id) qb.andWhere('t.enterprise_id = :enterpriseId', { enterpriseId: query.enterprise_id });
+    if (query.organization_id)
+      qb.andWhere('t.organization_id = :orgId', {
+        orgId: query.organization_id,
+      });
+    if (query.enterprise_id)
+      qb.andWhere('t.enterprise_id = :enterpriseId', {
+        enterpriseId: query.enterprise_id,
+      });
     if (query.type) qb.andWhere('t.type = :type', { type: query.type });
-    if (query.category) qb.andWhere('t.category = :category', { category: query.category });
-    if (query.status) qb.andWhere('t.ticket_status = :status', { status: query.status });
-    if (query.priority) qb.andWhere('t.priority = :priority', { priority: query.priority });
-    if (query.affected_module) qb.andWhere('t.affected_module = :module', { module: query.affected_module });
-    if (query.from_date) qb.andWhere('t.created_at >= :from', { from: query.from_date });
-    if (query.to_date) qb.andWhere('t.created_at <= :to', { to: query.to_date });
+    if (query.category)
+      qb.andWhere('t.category = :category', { category: query.category });
+    if (query.status)
+      qb.andWhere('t.ticket_status = :status', { status: query.status });
+    if (query.priority)
+      qb.andWhere('t.priority = :priority', { priority: query.priority });
+    if (query.affected_module)
+      qb.andWhere('t.affected_module = :module', {
+        module: query.affected_module,
+      });
+    if (query.from_date)
+      qb.andWhere('t.created_at >= :from', { from: query.from_date });
+    if (query.to_date)
+      qb.andWhere('t.created_at <= :to', { to: query.to_date });
 
     qb.orderBy('t.created_at', 'DESC');
 
@@ -94,7 +113,9 @@ export class FeedbackTicketRepository {
     if (newStatus === FeedbackStatus.RESOLVED) ticket.resolved_at = new Date();
     if (newStatus === FeedbackStatus.CLOSED) ticket.closed_at = new Date();
 
-    const targetRepo = manager ? manager.getRepository(FeedbackTicket) : this.repo;
+    const targetRepo = manager
+      ? manager.getRepository(FeedbackTicket)
+      : this.repo;
     return targetRepo.save(ticket);
   }
 
@@ -107,7 +128,9 @@ export class FeedbackTicketRepository {
     ticket.priority = priority;
     ticket.modified_by = adminId;
     ticket.modified_at = new Date();
-    const targetRepo = manager ? manager.getRepository(FeedbackTicket) : this.repo;
+    const targetRepo = manager
+      ? manager.getRepository(FeedbackTicket)
+      : this.repo;
     return targetRepo.save(ticket);
   }
 
@@ -145,9 +168,13 @@ export class FeedbackTicketRepository {
 
     return {
       total,
-      by_status: Object.fromEntries(byStatus.map((r) => [r.status, Number(r.count)])),
+      by_status: Object.fromEntries(
+        byStatus.map((r) => [r.status, Number(r.count)]),
+      ),
       by_type: Object.fromEntries(byType.map((r) => [r.type, Number(r.count)])),
-      by_priority: Object.fromEntries(byPriority.map((r) => [r.priority, Number(r.count)])),
+      by_priority: Object.fromEntries(
+        byPriority.map((r) => [r.priority, Number(r.count)]),
+      ),
     };
   }
 }

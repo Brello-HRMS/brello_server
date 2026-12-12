@@ -53,7 +53,6 @@ export class User extends BaseEntity {
   @JoinColumn({ name: 'department_id' })
   department: Department;
 
-
   @Column({ type: 'uuid', nullable: true })
   designation_id: string;
 

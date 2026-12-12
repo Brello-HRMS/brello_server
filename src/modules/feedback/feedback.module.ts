@@ -20,7 +20,11 @@ import { RbacModule } from '../rbac/rbac.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([FeedbackTicket, FeedbackComment, FeedbackStatusLog]),
+    TypeOrmModule.forFeature([
+      FeedbackTicket,
+      FeedbackComment,
+      FeedbackStatusLog,
+    ]),
     NotificationModule,
     RbacModule,
   ],

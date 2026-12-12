@@ -55,7 +55,10 @@ describe('HolidayCalendarService', () => {
 
   describe('create', () => {
     it('creates a PENDING calendar scoped to user organization and enterprise', async () => {
-      const result = await service.create(user, { name: 'India 2026', year: 2026 });
+      const result = await service.create(user, {
+        name: 'India 2026',
+        year: 2026,
+      });
 
       expect(calendarRepo.create).toHaveBeenCalledWith({
         name: 'India 2026',
@@ -90,7 +93,10 @@ describe('HolidayCalendarService', () => {
         clone_from_calendar_id: 'cal-src',
       });
 
-      expect(calendarRepo.findOneByOrg).toHaveBeenCalledWith('cal-src', 'org-1');
+      expect(calendarRepo.findOneByOrg).toHaveBeenCalledWith(
+        'cal-src',
+        'org-1',
+      );
       expect(holidayRepo.create).toHaveBeenCalledWith({
         calendar_id: 'cal-new',
         name: 'New Year',
@@ -124,13 +130,17 @@ describe('HolidayCalendarService', () => {
 
       const res = await service.findAll(user, { year: 2026 } as any);
 
-      expect(calendarRepo.findAllByOrg).toHaveBeenCalledWith('org-1', { year: 2026 });
+      expect(calendarRepo.findAllByOrg).toHaveBeenCalledWith('org-1', {
+        year: 2026,
+      });
       expect(res).toEqual(list);
     });
 
     it('returns calendar when found in org and throws NotFoundException otherwise', async () => {
       calendarRepo.findOneByOrg.mockResolvedValueOnce({ id: 'cal-1' });
-      await expect(service.findOne(user, 'cal-1')).resolves.toEqual({ id: 'cal-1' });
+      await expect(service.findOne(user, 'cal-1')).resolves.toEqual({
+        id: 'cal-1',
+      });
 
       calendarRepo.findOneByOrg.mockResolvedValueOnce(null);
       await expect(service.findOne(user, 'cal-missing')).rejects.toBeInstanceOf(
@@ -143,7 +153,10 @@ describe('HolidayCalendarService', () => {
     it('sets audit pre-value and updates calendar', async () => {
       const existing = { id: 'cal-1', name: 'Old', year: 2026 };
       calendarRepo.findOneByOrg.mockResolvedValueOnce(existing);
-      calendarRepo.update.mockResolvedValueOnce({ ...existing, name: 'Updated' });
+      calendarRepo.update.mockResolvedValueOnce({
+        ...existing,
+        name: 'Updated',
+      });
 
       const res = await service.update(user, 'cal-1', { name: 'Updated' });
 
@@ -202,7 +215,10 @@ describe('HolidayCalendarService', () => {
     });
 
     it('deactivates a calendar when found', async () => {
-      calendarRepo.findOneByOrg.mockResolvedValueOnce({ id: 'cal-1', status: Status.ACTIVE });
+      calendarRepo.findOneByOrg.mockResolvedValueOnce({
+        id: 'cal-1',
+        status: Status.ACTIVE,
+      });
 
       await service.deactivate(user, 'cal-1');
 
@@ -234,7 +250,10 @@ describe('HolidayCalendarService', () => {
 
       expect(auditContext.setPreValue).toHaveBeenCalledWith(cal);
       expect(calendarRepo.softDelete).toHaveBeenCalledWith('cal-1', 'u-1');
-      expect(holidayRepo.softDeleteByCalendar).toHaveBeenCalledWith('cal-1', 'u-1');
+      expect(holidayRepo.softDeleteByCalendar).toHaveBeenCalledWith(
+        'cal-1',
+        'u-1',
+      );
     });
   });
 
@@ -263,7 +282,11 @@ describe('HolidayCalendarService', () => {
       calendarRepo.findOneByOrg
         .mockResolvedValueOnce({ id: 'cal-src', year: 2025 })
         .mockResolvedValueOnce({ id: 'cal-src', year: 2025 })
-        .mockResolvedValueOnce({ id: 'cal-new', year: 2026, status: Status.PENDING });
+        .mockResolvedValueOnce({
+          id: 'cal-new',
+          year: 2026,
+          status: Status.PENDING,
+        });
       holidayRepo.findByCalendar.mockResolvedValueOnce([]);
       userRepo.findByOrganizationId.mockResolvedValueOnce([{ id: 'emp-1' }]);
 

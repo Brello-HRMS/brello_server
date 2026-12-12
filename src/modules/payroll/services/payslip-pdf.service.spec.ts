@@ -111,7 +111,10 @@ describe('PayslipPdfService', () => {
     const dbConfig = { get: jest.fn().mockReturnValue('DATABASE') } as any;
     const dbService = new PayslipPdfService(
       itemRepo,
-      { ...payslipService, getMyPayslip: jest.fn().mockResolvedValue(samplePayslip) },
+      {
+        ...payslipService,
+        getMyPayslip: jest.fn().mockResolvedValue(samplePayslip),
+      },
       storage,
       dbConfig,
     );
@@ -123,7 +126,10 @@ describe('PayslipPdfService', () => {
     const { url } = await dbService.getMyDownloadUrl(user, 'item-db');
     expect(url).toBe('/api/v1/payroll/me/payslips/item-db/pdf/download');
 
-    const { buffer, fileName } = await dbService.getMyPdfBuffer(user, 'item-db');
+    const { buffer, fileName } = await dbService.getMyPdfBuffer(
+      user,
+      'item-db',
+    );
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.length).toBeGreaterThan(0);
     expect(fileName).toBe('payslip-apr-2026.pdf');

@@ -30,7 +30,13 @@ export class PushSubscriptionRepository {
       return this.repo.save(existing);
     }
     return this.repo.save(
-      this.repo.create({ user_id: userId, endpoint, p256dh: p256dh ?? null, auth: auth ?? null, platform }),
+      this.repo.create({
+        user_id: userId,
+        endpoint,
+        p256dh: p256dh ?? null,
+        auth: auth ?? null,
+        platform,
+      }),
     );
   }
 
@@ -38,7 +44,10 @@ export class PushSubscriptionRepository {
     await this.repo.delete({ endpoint });
   }
 
-  async deleteByUserAndEndpoint(userId: string, endpoint: string): Promise<void> {
+  async deleteByUserAndEndpoint(
+    userId: string,
+    endpoint: string,
+  ): Promise<void> {
     await this.repo.delete({ user_id: userId, endpoint });
   }
 }

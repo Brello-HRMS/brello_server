@@ -14,7 +14,9 @@ const FCM_STALE_ERRORS = new Set([
   'messaging/invalid-registration-token',
 ]);
 
-function flattenToStringRecord(obj: Record<string, unknown>): Record<string, string> {
+function flattenToStringRecord(
+  obj: Record<string, unknown>,
+): Record<string, string> {
   return Object.fromEntries(
     Object.entries(obj)
       .filter(([, v]) => v !== null && v !== undefined)
@@ -33,7 +35,10 @@ export class PushNotificationService {
     // Web Push (VAPID)
     const publicKey = this.configService.get<string>('vapid.public_key');
     const privateKey = this.configService.get<string>('vapid.private_key');
-    const email = this.configService.get<string>('vapid.email', 'mailto:admin@brello.io');
+    const email = this.configService.get<string>(
+      'vapid.email',
+      'mailto:admin@brello.io',
+    );
     if (publicKey && privateKey) {
       webpush.setVapidDetails(email, publicKey, privateKey);
     } else {
@@ -41,18 +46,29 @@ export class PushNotificationService {
     }
 
     // Firebase Admin (FCM)
-    const serviceAccountPath = this.configService.get<string>('firebase.service_account_path');
+    const serviceAccountPath = this.configService.get<string>(
+      'firebase.service_account_path',
+    );
     if (serviceAccountPath && !admin.apps.length) {
       try {
-        const raw = readFileSync(join(process.cwd(), serviceAccountPath), 'utf8');
+        const raw = readFileSync(
+          join(process.cwd(), serviceAccountPath),
+          'utf8',
+        );
         const serviceAccount = JSON.parse(raw) as admin.ServiceAccount;
-        admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+        admin.initializeApp({
+          credential: admin.credential.cert(serviceAccount),
+        });
         this.logger.log('Firebase Admin initialised — FCM push enabled');
       } catch (err: any) {
-        this.logger.warn(`Firebase Admin init failed: ${err.message} — FCM push disabled`);
+        this.logger.warn(
+          `Firebase Admin init failed: ${err.message} — FCM push disabled`,
+        );
       }
     } else if (!serviceAccountPath) {
-      this.logger.warn('firebase.service_account_path not set — FCM push disabled');
+      this.logger.warn(
+        'firebase.service_account_path not set — FCM push disabled',
+      );
     }
   }
 
@@ -78,7 +94,12 @@ export class PushNotificationService {
     await Promise.allSettled(
       subscriptions.map(async (sub) => {
         if (sub.platform === 'web') {
-          await this.sendWebPush(sub.endpoint, sub.p256dh, sub.auth, webPayload);
+          await this.sendWebPush(
+            sub.endpoint,
+            sub.p256dh,
+            sub.auth,
+            webPayload,
+          );
         } else {
           await this.sendFcm(sub.endpoint, sub.platform, dto);
         }
@@ -93,15 +114,22 @@ export class PushNotificationService {
     payload: string,
   ): Promise<void> {
     if (!p256dh || !auth) {
-      this.logger.warn(`Web push subscription missing keys for endpoint ${endpoint.slice(0, 40)}... — skipping`);
+      this.logger.warn(
+        `Web push subscription missing keys for endpoint ${endpoint.slice(0, 40)}... — skipping`,
+      );
       return;
     }
     try {
-      await webpush.sendNotification({ endpoint, keys: { p256dh, auth } }, payload);
+      await webpush.sendNotification(
+        { endpoint, keys: { p256dh, auth } },
+        payload,
+      );
       this.logger.log(`Web push sent to ${endpoint.slice(0, 40)}...`);
     } catch (err: any) {
       if (err.statusCode === 410 || err.statusCode === 404) {
-        this.logger.warn(`Stale web push endpoint removed: ${endpoint.slice(0, 40)}...`);
+        this.logger.warn(
+          `Stale web push endpoint removed: ${endpoint.slice(0, 40)}...`,
+        );
         await this.pushSubRepo.deleteByEndpoint(endpoint);
       } else {
         this.logger.error(`Web push delivery failed: ${err.message}`);
@@ -123,14 +151,20 @@ export class PushNotificationService {
       await admin.messaging().send({
         token: fcmToken,
         notification: { title: dto.title, body: dto.message },
-        data: flattenToStringRecord((dto.metadata ?? {}) as Record<string, unknown>),
+        data: flattenToStringRecord(
+          (dto.metadata ?? {}) as Record<string, unknown>,
+        ),
         android: { priority: 'high' },
         apns: { payload: { aps: { sound: 'default', badge: 1 } } },
       });
-      this.logger.log(`FCM push sent to ${platform} token ${fcmToken.slice(0, 20)}...`);
+      this.logger.log(
+        `FCM push sent to ${platform} token ${fcmToken.slice(0, 20)}...`,
+      );
     } catch (err: any) {
       if (FCM_STALE_ERRORS.has(err.errorInfo?.code)) {
-        this.logger.warn(`Stale FCM token removed: ${fcmToken.slice(0, 20)}...`);
+        this.logger.warn(
+          `Stale FCM token removed: ${fcmToken.slice(0, 20)}...`,
+        );
         await this.pushSubRepo.deleteByEndpoint(fcmToken);
       } else {
         this.logger.error(`FCM delivery failed: ${err.message}`);

@@ -26,8 +26,11 @@ async function q<T = any>(sql: string, params: any[] = []): Promise<T[]> {
 }
 
 async function getAdminAppId(): Promise<string> {
-  const rows = await q<{ id: string }>(`SELECT id FROM ${SCHEMA}.app WHERE name = 'ADMIN' AND deleted_at IS NULL`);
-  if (!rows.length) throw new Error('ADMIN app not found — run seed-brello-v2-base first');
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM ${SCHEMA}.app WHERE name = 'ADMIN' AND deleted_at IS NULL`,
+  );
+  if (!rows.length)
+    throw new Error('ADMIN app not found — run seed-brello-v2-base first');
   return rows[0].id;
 }
 
@@ -40,13 +43,17 @@ async function getAdminRoleIds(adminAppId: string): Promise<string[]> {
 }
 
 async function getPremiumPlanId(): Promise<string> {
-  const rows = await q<{ id: string }>(`SELECT id FROM ${SCHEMA}.plan WHERE name = 'Premium' AND deleted_at IS NULL`);
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM ${SCHEMA}.plan WHERE name = 'Premium' AND deleted_at IS NULL`,
+  );
   if (!rows.length) throw new Error('Premium plan not found');
   return rows[0].id;
 }
 
 async function getAllActionIds(): Promise<string[]> {
-  const rows = await q<{ id: string }>(`SELECT id FROM ${SCHEMA}.actions WHERE deleted_at IS NULL`);
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM ${SCHEMA}.actions WHERE deleted_at IS NULL`,
+  );
   return rows.map((r) => r.id);
 }
 
@@ -71,12 +78,25 @@ async function upsertModule(appId: string, wbs: string): Promise<string> {
        (name, code, app_id, wbs_code, parent_id, type, icon, path, status, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', NOW(), NOW())
      RETURNING id`,
-    ['Announcements', 'ANNOUNCEMENT', appId, wbs, null, 'mod', 'Megaphone', '/announcements/list'],
+    [
+      'Announcements',
+      'ANNOUNCEMENT',
+      appId,
+      wbs,
+      null,
+      'mod',
+      'Megaphone',
+      '/announcements/list',
+    ],
   );
   return row.id;
 }
 
-async function grantAll(roleId: string, moduleId: string, actionIds: string[]): Promise<number> {
+async function grantAll(
+  roleId: string,
+  moduleId: string,
+  actionIds: string[],
+): Promise<number> {
   let count = 0;
   for (const actionId of actionIds) {
     const r = await client.query(
@@ -91,7 +111,11 @@ async function grantAll(roleId: string, moduleId: string, actionIds: string[]): 
   return count;
 }
 
-async function linkToPlan(planId: string, moduleId: string, actionIds: string[]): Promise<void> {
+async function linkToPlan(
+  planId: string,
+  moduleId: string,
+  actionIds: string[],
+): Promise<void> {
   await client.query(
     `INSERT INTO ${SCHEMA}.plan_module (plan_id, module_id, enabled, status, created_at, updated_at)
      VALUES ($1, $2, TRUE, 'ACTIVE', NOW(), NOW())
@@ -125,7 +149,9 @@ async function run() {
   for (const roleId of adminRoleIds) {
     totalGranted += await grantAll(roleId, moduleId, actionIds);
   }
-  console.log(`Granted ${totalGranted} module_access rows to ${adminRoleIds.length} admin role(s)`);
+  console.log(
+    `Granted ${totalGranted} module_access rows to ${adminRoleIds.length} admin role(s)`,
+  );
 
   await linkToPlan(premiumPlanId, moduleId, actionIds);
   console.log('Linked module to Premium plan');

@@ -18,7 +18,10 @@ export class LeaveConfigRepository {
     return this.repository.save(config);
   }
 
-  async findOneWithRelations(id: string, organizationId: string): Promise<LeaveConfig | null> {
+  async findOneWithRelations(
+    id: string,
+    organizationId: string,
+  ): Promise<LeaveConfig | null> {
     return this.repository.findOne({
       where: { id, organization_id: organizationId },
       relations: ['leave_types', 'rules'],
@@ -71,11 +74,16 @@ export class LeaveConfigRepository {
 
       // 3. Upsert LeaveRules if provided
       if (rulesData) {
-        const existingRules = await manager.findOne(LeaveRules, { where: { config_id: id } });
+        const existingRules = await manager.findOne(LeaveRules, {
+          where: { config_id: id },
+        });
         if (existingRules) {
           await manager.update(LeaveRules, { config_id: id }, rulesData);
         } else {
-          const newRules = manager.create(LeaveRules, { ...rulesData, config_id: id });
+          const newRules = manager.create(LeaveRules, {
+            ...rulesData,
+            config_id: id,
+          });
           await manager.save(LeaveRules, newRules);
         }
       }

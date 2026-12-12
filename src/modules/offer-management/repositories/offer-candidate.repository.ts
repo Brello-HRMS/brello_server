@@ -36,25 +36,40 @@ export class OfferCandidateRepository {
     }
 
     if (filters.recruiter_id) {
-      qb.andWhere('c.recruiter_id = :recruiterId', { recruiterId: filters.recruiter_id });
+      qb.andWhere('c.recruiter_id = :recruiterId', {
+        recruiterId: filters.recruiter_id,
+      });
     }
 
     return qb.orderBy('c.created_at', 'DESC').getMany();
   }
 
-  async findOneByOrg(id: string, organizationId: string): Promise<OfferCandidate | null> {
-    return this.repo.findOne({ where: { id, organization_id: organizationId } });
+  async findOneByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<OfferCandidate | null> {
+    return this.repo.findOne({
+      where: { id, organization_id: organizationId },
+    });
   }
 
   async findById(id: string): Promise<OfferCandidate | null> {
     return this.repo.findOne({ where: { id } });
   }
 
-  async findByEmailAndOrg(email: string, organizationId: string): Promise<OfferCandidate | null> {
-    return this.repo.findOne({ where: { email, organization_id: organizationId } });
+  async findByEmailAndOrg(
+    email: string,
+    organizationId: string,
+  ): Promise<OfferCandidate | null> {
+    return this.repo.findOne({
+      where: { email, organization_id: organizationId },
+    });
   }
 
-  async update(id: string, data: Partial<OfferCandidate>): Promise<OfferCandidate | null> {
+  async update(
+    id: string,
+    data: Partial<OfferCandidate>,
+  ): Promise<OfferCandidate | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });
   }

@@ -118,12 +118,13 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
         {
           provide: getRepositoryToken(PayrollSetting),
           useValue: {
-            findOne: jest.fn(async ({ where }: any) =>
-              settings.find(
-                (s) =>
-                  s.enterprise_id === where.enterprise_id &&
-                  s.organization_id === where.organization_id,
-              ) ?? null,
+            findOne: jest.fn(
+              async ({ where }: any) =>
+                settings.find(
+                  (s) =>
+                    s.enterprise_id === where.enterprise_id &&
+                    s.organization_id === where.organization_id,
+                ) ?? null,
             ),
             create: jest.fn((d: any) => ({ id: nextUuid(), ...d })),
             merge: jest.fn((t: any, p: any) => Object.assign(t, p)),
@@ -136,17 +137,22 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
         {
           provide: getRepositoryToken(PayrollComponent),
           useValue: {
-            findOne: jest.fn(async ({ where }: any) =>
-              components.find((c) =>
-                Object.entries(where).every(([k, v]) => c[k] === v),
-              ) ?? null,
+            findOne: jest.fn(
+              async ({ where }: any) =>
+                components.find((c) =>
+                  Object.entries(where).every(([k, v]) => c[k] === v),
+                ) ?? null,
             ),
             find: jest.fn(async ({ where }: any) =>
               components.filter((c) =>
                 Object.entries(where).every(([k, v]) => c[k] === v),
               ),
             ),
-            create: jest.fn((d: any) => ({ id: nextUuid(), is_active: true, ...d })),
+            create: jest.fn((d: any) => ({
+              id: nextUuid(),
+              is_active: true,
+              ...d,
+            })),
             merge: jest.fn((t: any, p: any) => Object.assign(t, p)),
             save: jest.fn(async (c: any) => {
               if (!components.includes(c)) components.push(c);
@@ -176,7 +182,9 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
                     : undefined;
                   return {
                     ...tc,
-                    component: comp ? { ...comp, base_component: baseComp } : undefined,
+                    component: comp
+                      ? { ...comp, base_component: baseComp }
+                      : undefined,
                   };
                 }),
               };
@@ -210,15 +218,20 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
         {
           provide: getRepositoryToken(PfConfig),
           useValue: {
-            findOne: jest.fn(async ({ where }: any) =>
-              pfConfigs.find(
-                (p) =>
-                  p.enterprise_id === where.enterprise_id &&
-                  p.organization_id === where.organization_id &&
-                  p.effective_to === null,
-              ) ?? null,
+            findOne: jest.fn(
+              async ({ where }: any) =>
+                pfConfigs.find(
+                  (p) =>
+                    p.enterprise_id === where.enterprise_id &&
+                    p.organization_id === where.organization_id &&
+                    p.effective_to === null,
+                ) ?? null,
             ),
-            create: jest.fn((d: any) => ({ id: nextUuid(), effective_to: null, ...d })),
+            create: jest.fn((d: any) => ({
+              id: nextUuid(),
+              effective_to: null,
+              ...d,
+            })),
             save: jest.fn(async (p: any) => {
               if (!pfConfigs.includes(p)) pfConfigs.push(p);
               return p;
@@ -239,7 +252,8 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
               salaries
                 .filter((s) => s.user_id === input.user_id)
                 .forEach((s) => (s.is_active = false));
-              const version = salaries.filter((s) => s.user_id === input.user_id).length + 1;
+              const version =
+                salaries.filter((s) => s.user_id === input.user_id).length + 1;
               const rec = {
                 id: nextUuid(),
                 ...input,
@@ -251,7 +265,8 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
             }),
             findActiveSalary: jest.fn(
               async (userId: string) =>
-                salaries.find((s) => s.user_id === userId && s.is_active) ?? null,
+                salaries.find((s) => s.user_id === userId && s.is_active) ??
+                null,
             ),
             findSalaryWithComponents: jest.fn(
               async (salaryId: string) =>
@@ -262,7 +277,13 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
               salaries.filter((s) => s.user_id === userId),
             ),
             queryEmployeesList: jest.fn(async () => [
-              [{ id: EMP_ID, fullName: 'Asha Rao', user_profile: { employee_id: 'EMP-001' } }],
+              [
+                {
+                  id: EMP_ID,
+                  fullName: 'Asha Rao',
+                  user_profile: { employee_id: 'EMP-001' },
+                },
+              ],
               1,
             ]),
             findUserWithProfile: jest.fn(async (id: string) =>
@@ -275,25 +296,34 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
                   }
                 : null,
             ),
-            findComponentsByOrgForPropagation: jest.fn(async (_ent: string, _org: string, name: string) =>
-              salaries
-                .filter((s) => s.is_active && s.components.some((c: any) => c.component_name === name))
-                .map((s) => ({ employee_salary: s })),
+            findComponentsByOrgForPropagation: jest.fn(
+              async (_ent: string, _org: string, name: string) =>
+                salaries
+                  .filter(
+                    (s) =>
+                      s.is_active &&
+                      s.components.some((c: any) => c.component_name === name),
+                  )
+                  .map((s) => ({ employee_salary: s })),
             ),
           },
         },
         {
           provide: PayrollRunRepository,
           useValue: {
-            findByPeriod: jest.fn(async (orgId: string, year: number, month: FinancialMonth) =>
-              runs.find(
-                (r) =>
-                  r.organization_id === orgId && r.year === year && r.month === month,
-              ) ?? null,
+            findByPeriod: jest.fn(
+              async (orgId: string, year: number, month: FinancialMonth) =>
+                runs.find(
+                  (r) =>
+                    r.organization_id === orgId &&
+                    r.year === year &&
+                    r.month === month,
+                ) ?? null,
             ),
             findById: jest.fn(
               async (orgId: string, id: string) =>
-                runs.find((r) => r.organization_id === orgId && r.id === id) ?? null,
+                runs.find((r) => r.organization_id === orgId && r.id === id) ??
+                null,
             ),
             list: jest.fn(async (_ent: string, orgId: string, filter: any) =>
               runs.filter(
@@ -328,17 +358,20 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
         {
           provide: PayrollRunItemRepository,
           useValue: {
-            findByRunAndUser: jest.fn(async (runId: string, userId: string) =>
-              runItems.find((i) => i.payroll_run_id === runId && i.user_id === userId) ??
-              null,
+            findByRunAndUser: jest.fn(
+              async (runId: string, userId: string) =>
+                runItems.find(
+                  (i) => i.payroll_run_id === runId && i.user_id === userId,
+                ) ?? null,
             ),
-            findById: jest.fn(async (orgId: string, runId: string, itemId: string) =>
-              runItems.find(
-                (i) =>
-                  i.organization_id === orgId &&
-                  i.payroll_run_id === runId &&
-                  i.id === itemId,
-              ) ?? null,
+            findById: jest.fn(
+              async (orgId: string, runId: string, itemId: string) =>
+                runItems.find(
+                  (i) =>
+                    i.organization_id === orgId &&
+                    i.payroll_run_id === runId &&
+                    i.id === itemId,
+                ) ?? null,
             ),
             list: jest.fn(async (runId: string) => {
               const data = runItems.filter((i) => i.payroll_run_id === runId);
@@ -363,25 +396,38 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
                   payroll_run: runs.find((run) => run.id === i.payroll_run_id),
                 })),
             ),
-            findLockedItemForUser: jest.fn(async (orgId: string, userId: string, itemId: string) => {
-              const found = runItems.find((i) => i.id === itemId && i.organization_id === orgId && i.user_id === userId);
-              if (!found) return null;
-              const r = runs.find((run) => run.id === found.payroll_run_id);
-              if (
-                !r ||
-                r.run_status !== PayrollRunStatus.LOCKED ||
-                found.item_status !== PayrollItemStatus.PROCESSED
-              ) {
-                return null;
-              }
-              return { ...found, payroll_run: r };
-            }),
+            findLockedItemForUser: jest.fn(
+              async (orgId: string, userId: string, itemId: string) => {
+                const found = runItems.find(
+                  (i) =>
+                    i.id === itemId &&
+                    i.organization_id === orgId &&
+                    i.user_id === userId,
+                );
+                if (!found) return null;
+                const r = runs.find((run) => run.id === found.payroll_run_id);
+                if (
+                  !r ||
+                  r.run_status !== PayrollRunStatus.LOCKED ||
+                  found.item_status !== PayrollItemStatus.PROCESSED
+                ) {
+                  return null;
+                }
+                return { ...found, payroll_run: r };
+              },
+            ),
             countByStatus: jest.fn(async (runId: string) => {
               const list = runItems.filter((i) => i.payroll_run_id === runId);
               return {
-                [PayrollItemStatus.PENDING]: list.filter((i) => i.item_status === PayrollItemStatus.PENDING).length,
-                [PayrollItemStatus.PROCESSED]: list.filter((i) => i.item_status === PayrollItemStatus.PROCESSED).length,
-                [PayrollItemStatus.ERROR]: list.filter((i) => i.item_status === PayrollItemStatus.ERROR).length,
+                [PayrollItemStatus.PENDING]: list.filter(
+                  (i) => i.item_status === PayrollItemStatus.PENDING,
+                ).length,
+                [PayrollItemStatus.PROCESSED]: list.filter(
+                  (i) => i.item_status === PayrollItemStatus.PROCESSED,
+                ).length,
+                [PayrollItemStatus.ERROR]: list.filter(
+                  (i) => i.item_status === PayrollItemStatus.ERROR,
+                ).length,
               };
             }),
             create: jest.fn((d: any) => ({
@@ -404,16 +450,19 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
               adjustments.push(a);
               return a;
             }),
-            findById: jest.fn(async (orgId: string, runId: string, adjId: string) =>
-              adjustments.find(
-                (a) =>
-                  a.organization_id === orgId &&
-                  a.payroll_run_id === runId &&
-                  a.id === adjId,
-              ) ?? null,
+            findById: jest.fn(
+              async (orgId: string, runId: string, adjId: string) =>
+                adjustments.find(
+                  (a) =>
+                    a.organization_id === orgId &&
+                    a.payroll_run_id === runId &&
+                    a.id === adjId,
+                ) ?? null,
             ),
             listForUser: jest.fn(async (runId: string, userId: string) =>
-              adjustments.filter((a) => a.payroll_run_id === runId && a.user_id === userId),
+              adjustments.filter(
+                (a) => a.payroll_run_id === runId && a.user_id === userId,
+              ),
             ),
             listAllByRun: jest.fn(async (runId: string) =>
               adjustments.filter((a) => a.payroll_run_id === runId),
@@ -519,7 +568,9 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ transform: true, whitelist: true }),
+    );
     app.useGlobalFilters(new HttpExceptionFilter());
     app.useGlobalInterceptors(new TransformInterceptor());
     await app.init();
@@ -558,7 +609,9 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
     const compsRes = await request(app.getHttpServer())
       .get('/api/v1/payroll/component-master')
       .expect(200);
-    const basicComp = compsRes.body.data.find((c: any) => c.name === 'Basic Salary');
+    const basicComp = compsRes.body.data.find(
+      (c: any) => c.name === 'Basic Salary',
+    );
     expect(basicComp).toBeDefined();
 
     const tplRes = await request(app.getHttpServer())
@@ -652,7 +705,9 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
     const adminPdfRes = await request(app.getHttpServer())
       .get(`/api/v1/payroll/runs/${runId}/payslips/${itemId}/pdf`)
       .expect(200);
-    expect(adminPdfRes.body.data.url).toMatch(/https:\/\/s3\.local\/payslips\//);
+    expect(adminPdfRes.body.data.url).toMatch(
+      /https:\/\/s3\.local\/payslips\//,
+    );
 
     // 9. Employee self-service payslips list, detail & PDF download
     const myRes = await request(app.getHttpServer())

@@ -3,9 +3,7 @@ import { AttendanceStatus } from '../enums/attendance-status.enum';
 import { DayOfWeek } from '../enums/day-of-week.enum';
 import { CorrectionStatus } from '../enums/correction-status.enum';
 import { LeaveRequestStatus } from '../../leave-request/enums';
-import {
-  AttendanceMaterializationService,
-} from './attendance-materialization.service';
+import { AttendanceMaterializationService } from './attendance-materialization.service';
 
 describe('AttendanceMaterializationService', () => {
   let userRepo: any;
@@ -119,7 +117,8 @@ describe('AttendanceMaterializationService', () => {
   });
 
   it('closes expired auto-checkout correction windows cleanly', async () => {
-    const affected = await service.finalizeExpiredCorrectionWindows('2026-11-26');
+    const affected =
+      await service.finalizeExpiredCorrectionWindows('2026-11-26');
     expect(affected).toBe(3);
     expect(recordEntityRepo.createQueryBuilder).toHaveBeenCalled();
   });

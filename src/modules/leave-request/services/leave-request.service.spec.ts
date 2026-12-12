@@ -33,7 +33,10 @@ describe('LeaveRequestService', () => {
       listOverlapping: jest.fn().mockResolvedValue([]),
     };
     historyRepo = { append: jest.fn().mockResolvedValue(undefined) };
-    balanceService = { ensureBalanceForRequest: jest.fn(), writeLedger: jest.fn() };
+    balanceService = {
+      ensureBalanceForRequest: jest.fn(),
+      writeLedger: jest.fn(),
+    };
     notificationService = {
       resolveUserInfo: jest.fn().mockResolvedValue({ name: 'Asha' }),
       notifyManagerAndOrgAdmins: jest.fn().mockResolvedValue(undefined),
@@ -59,7 +62,10 @@ describe('LeaveRequestService', () => {
       {} as any,
       {} as any,
       {} as any,
-      { materializeApprovedLeave: jest.fn(), revertLeaveMaterialization: jest.fn() } as any,
+      {
+        materializeApprovedLeave: jest.fn(),
+        revertLeaveMaterialization: jest.fn(),
+      } as any,
       notificationService,
     );
   });
@@ -71,9 +77,9 @@ describe('LeaveRequestService', () => {
       organization_id: 'org-1',
       request_status: LeaveRequestStatus.PENDING,
     });
-    await expect(service.deleteDraft(user, 'lr-pending')).rejects.toBeInstanceOf(
-      UnprocessableEntityException,
-    );
+    await expect(
+      service.deleteDraft(user, 'lr-pending'),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
 
     const draft = {
       id: 'lr-draft',
@@ -148,7 +154,13 @@ describe('LeaveRequestService', () => {
     });
 
     await expect(
-      (service as any).buildContext(user, 'lt-1', 'invalid-date', '2026-06-10', false),
+      (service as any).buildContext(
+        user,
+        'lt-1',
+        'invalid-date',
+        '2026-06-10',
+        false,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
 
     // Zero billable days on submit
@@ -194,7 +206,9 @@ describe('LeaveRequestService', () => {
       to_date: '2026-06-11',
     });
     await expect(
-      service.adminCancel({ ...user, userId: 'mgr-1' }, 'lr-2', { reason: 'Undo' }),
+      service.adminCancel({ ...user, userId: 'mgr-1' }, 'lr-2', {
+        reason: 'Undo',
+      }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 

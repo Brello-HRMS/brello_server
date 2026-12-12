@@ -140,7 +140,9 @@ describe('AttendanceService (check-in / check-out + edge & negative cases)', () 
     );
 
     sessionRepo.findOpenSession.mockResolvedValueOnce(null);
-    recordRepo.findForEmployeeOnDate.mockResolvedValueOnce({ id: 'rec-existing' });
+    recordRepo.findForEmployeeOnDate.mockResolvedValueOnce({
+      id: 'rec-existing',
+    });
     await expect(service.checkIn(user, {})).rejects.toBeInstanceOf(
       ConflictException,
     );
@@ -488,7 +490,9 @@ describe('AttendanceService (check-in / check-out + edge & negative cases)', () 
     sessionRepo.findByRecord.mockResolvedValueOnce([
       { id: 'ses-open', check_in_at: started, check_out_at: null },
     ]);
-    ruleResolver.resolveForEmployee.mockRejectedValueOnce(new NotFoundException('Unassigned'));
+    ruleResolver.resolveForEmployee.mockRejectedValueOnce(
+      new NotFoundException('Unassigned'),
+    );
 
     const res = await service.checkOut(user, {});
     expect(res.attendance_id).toBe('rec-open');

@@ -43,7 +43,8 @@ export class ComponentMasterService {
 
     const component = this.componentRepository.create({
       ...dto,
-      is_residual: dto.is_residual ?? dto.calculation_type === CalculationType.RESIDUAL,
+      is_residual:
+        dto.is_residual ?? dto.calculation_type === CalculationType.RESIDUAL,
       is_default: false,
       enterprise_id: enterpriseId,
       organization_id: organizationId,
@@ -68,12 +69,15 @@ export class ComponentMasterService {
       throw new NotFoundException(`Component with ID ${id} not found.`);
     }
 
-    this.auditContext.setPreValue(component as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      component as unknown as Record<string, unknown>,
+    );
 
     if (component.is_default) {
       const updated = this.componentRepository.merge(component, {
         value: dto.value ?? component.value,
-        calculation_priority: dto.calculation_priority ?? component.calculation_priority,
+        calculation_priority:
+          dto.calculation_priority ?? component.calculation_priority,
       });
       return this.componentRepository.save(updated);
     }
@@ -98,7 +102,9 @@ export class ComponentMasterService {
       throw new BadRequestException('Default components cannot be deleted.');
     }
 
-    this.auditContext.setPreValue(component as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      component as unknown as Record<string, unknown>,
+    );
 
     const usedInTemplate = await this.templateComponentRepository.findOne({
       where: { component_id: id },

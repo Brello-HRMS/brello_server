@@ -29,12 +29,13 @@ describe('attendance-calc.util', () => {
       is_night_shift: false,
     } as Shift;
 
-    expect(
-      isCheckInLate(new Date(2026, 11, 3, 9, 15), dayShift).isLate,
-    ).toBe(false);
-    expect(
-      isCheckInLate(new Date(2026, 11, 3, 9, 25), dayShift),
-    ).toEqual({ isLate: true, lateMinutes: 10 });
+    expect(isCheckInLate(new Date(2026, 11, 3, 9, 15), dayShift).isLate).toBe(
+      false,
+    );
+    expect(isCheckInLate(new Date(2026, 11, 3, 9, 25), dayShift)).toEqual({
+      isLate: true,
+      lateMinutes: 10,
+    });
 
     const nightShift = {
       start_time: '22:00',
@@ -52,9 +53,10 @@ describe('attendance-calc.util', () => {
       isCheckInLate(new Date(2026, 11, 2, 22, 15), nightShift).isLate,
     ).toBe(false);
     // 00:15 after midnight is 120 mins after 22:15 grace -> LATE
-    expect(
-      isCheckInLate(new Date(2026, 11, 3, 0, 15), nightShift),
-    ).toEqual({ isLate: true, lateMinutes: 120 });
+    expect(isCheckInLate(new Date(2026, 11, 3, 0, 15), nightShift)).toEqual({
+      isLate: true,
+      lateMinutes: 120,
+    });
   });
 
   it('resolves logical shift date across midnight for night shifts', () => {
@@ -64,12 +66,12 @@ describe('attendance-calc.util', () => {
       is_night_shift: true,
     } as Shift;
 
-    expect(
-      resolveShiftDate(new Date(2026, 11, 2, 22, 10), nightShift),
-    ).toBe('2026-12-02');
-    expect(
-      resolveShiftDate(new Date(2026, 11, 3, 1, 30), nightShift),
-    ).toBe('2026-12-02');
+    expect(resolveShiftDate(new Date(2026, 11, 2, 22, 10), nightShift)).toBe(
+      '2026-12-02',
+    );
+    expect(resolveShiftDate(new Date(2026, 11, 3, 1, 30), nightShift)).toBe(
+      '2026-12-02',
+    );
   });
 
   it('computes worked attendance status across ABSENT, HALF_DAY, PRESENT, LATE, and OVERTIME', () => {
@@ -164,7 +166,11 @@ describe('attendance-calc.util', () => {
   });
 
   it('guards NaN/negative workedMinutes and inverted rule hour thresholds in computeAttendanceStatus', () => {
-    const rule = { full_day_hours: 8, half_day_hours: 10, overtime_after_hours: 9 };
+    const rule = {
+      full_day_hours: 8,
+      half_day_hours: 10,
+      overtime_after_hours: 9,
+    };
     const neg = computeAttendanceStatus(-120, rule, false);
     expect(neg.worked_minutes).toBe(0);
     expect(neg.attendance_status).toBe(AttendanceStatus.ABSENT);

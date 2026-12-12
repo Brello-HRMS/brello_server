@@ -81,16 +81,18 @@ describe('HolidayService', () => {
         'ent-1',
         'org-1',
       );
-      expect(materialization.syncHolidayToAttendance).toHaveBeenCalledWith('hol-1');
+      expect(materialization.syncHolidayToAttendance).toHaveBeenCalledWith(
+        'hol-1',
+      );
       expect(result.id).toBe('hol-1');
     });
 
     it('throws NotFoundException when calendar is missing or belongs to another org', async () => {
       calendarRepo.findOneByOrg.mockResolvedValueOnce(null);
 
-      await expect(service.create(user, 'cal-other', dto)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.create(user, 'cal-other', dto),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(holidayRepo.create).not.toHaveBeenCalled();
     });
 
@@ -121,7 +123,9 @@ describe('HolidayService', () => {
 
       const result = await service.findAll(user, 'cal-1', { month: 1 } as any);
 
-      expect(holidayRepo.findByCalendar).toHaveBeenCalledWith('cal-1', { month: 1 });
+      expect(holidayRepo.findByCalendar).toHaveBeenCalledWith('cal-1', {
+        month: 1,
+      });
       expect(result).toEqual(holidays);
     });
   });
@@ -212,7 +216,10 @@ describe('HolidayService', () => {
         calendar: { status: Status.ACTIVE },
       };
       holidayRepo.findOne.mockResolvedValueOnce(existing);
-      holidayRepo.update.mockResolvedValueOnce({ ...existing, name: 'New Name' });
+      holidayRepo.update.mockResolvedValueOnce({
+        ...existing,
+        name: 'New Name',
+      });
 
       const result = await service.update(user, 'hol-1', {
         date: '2026-01-26',
@@ -234,18 +241,26 @@ describe('HolidayService', () => {
       expect(auditContext.setPreValue).toHaveBeenCalledWith(existing);
       expect(materialization.reverseHolidaySync).toHaveBeenCalledWith('hol-1');
       expect(holidayRepo.softDelete).toHaveBeenCalledWith('hol-1', 'u-1');
-      expect(searchIndexingService.removeHoliday).toHaveBeenCalledWith('hol-1', 'ent-1');
+      expect(searchIndexingService.removeHoliday).toHaveBeenCalledWith(
+        'hol-1',
+        'ent-1',
+      );
     });
 
     it('continues soft-delete even if reverseHolidaySync fails', async () => {
       const existing = { id: 'hol-1', organization_id: 'org-1' };
       holidayRepo.findOne.mockResolvedValue(existing);
-      materialization.reverseHolidaySync.mockRejectedValueOnce(new Error('reverse fail'));
+      materialization.reverseHolidaySync.mockRejectedValueOnce(
+        new Error('reverse fail'),
+      );
 
       await service.remove(user, 'hol-1');
 
       expect(holidayRepo.softDelete).toHaveBeenCalledWith('hol-1', 'u-1');
-      expect(searchIndexingService.removeHoliday).toHaveBeenCalledWith('hol-1', 'ent-1');
+      expect(searchIndexingService.removeHoliday).toHaveBeenCalledWith(
+        'hol-1',
+        'ent-1',
+      );
     });
 
     it('throws NotFoundException when holiday is missing or in another org', async () => {
@@ -265,9 +280,9 @@ describe('HolidayService', () => {
     it('throws NotFoundException when calendar is not in user org', async () => {
       calendarRepo.findOneByOrg.mockResolvedValueOnce(null);
 
-      await expect(service.getMonthView(user, 'cal-1', 1, 2026)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.getMonthView(user, 'cal-1', 1, 2026),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('groups holidays by date for the requested month and year', async () => {
@@ -283,7 +298,9 @@ describe('HolidayService', () => {
 
       const view = await service.getMonthView(user, 'cal-1', 1, 2026);
 
-      expect(holidayRepo.findByCalendar).toHaveBeenCalledWith('cal-1', { month: 1 });
+      expect(holidayRepo.findByCalendar).toHaveBeenCalledWith('cal-1', {
+        month: 1,
+      });
       expect(view).toEqual({
         month: 1,
         year: 2026,
@@ -309,8 +326,18 @@ describe('HolidayService', () => {
       const pastDate = '2020-01-01';
       const futureDate = '2099-12-25';
       holidayRepo.findByOrgAndYear.mockResolvedValueOnce([
-        { id: 'h-past', name: 'Past Day', date: pastDate, type: HolidayType.PUBLIC },
-        { id: 'h-fut', name: 'Future Day', date: futureDate, type: HolidayType.COMPANY },
+        {
+          id: 'h-past',
+          name: 'Past Day',
+          date: pastDate,
+          type: HolidayType.PUBLIC,
+        },
+        {
+          id: 'h-fut',
+          name: 'Future Day',
+          date: futureDate,
+          type: HolidayType.COMPANY,
+        },
       ]);
 
       const res = await service.getEmployeeHolidays(user, 2026);

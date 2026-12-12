@@ -178,7 +178,9 @@ describe('EnterpriseService', () => {
         { enterprise_id: 'ent-1', app_id: 'app-missing' },
         { enterprise_id: 'ent-2', app_id: 'app-1' },
       ]);
-      appRepository.findByIds.mockResolvedValue([{ id: 'app-1', name: 'HRMS' }]);
+      appRepository.findByIds.mockResolvedValue([
+        { id: 'app-1', name: 'HRMS' },
+      ]);
 
       const result = await service.findAll(user);
 
@@ -233,7 +235,9 @@ describe('EnterpriseService', () => {
       enterpriseAppRepository.getAppsForEnterprise.mockResolvedValue([
         { app_id: 'app-1' },
       ]);
-      appRepository.findByIds.mockResolvedValue([{ id: 'app-1', name: 'HRMS' }]);
+      appRepository.findByIds.mockResolvedValue([
+        { id: 'app-1', name: 'HRMS' },
+      ]);
 
       const result = await service.findOneById('ent-1', user);
 

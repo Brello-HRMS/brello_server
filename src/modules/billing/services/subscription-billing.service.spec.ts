@@ -53,8 +53,18 @@ describe('SubscriptionBillingService', () => {
   let auditContext: any;
   let service: SubscriptionBillingService;
 
-  const stdPlan = makePlan({ id: 'plan-std', name: 'Standard', tier_rank: 1, price: 100 });
-  const premPlan = makePlan({ id: 'plan-prem', name: 'Premium', tier_rank: 2, price: 200 });
+  const stdPlan = makePlan({
+    id: 'plan-std',
+    name: 'Standard',
+    tier_rank: 1,
+    price: 100,
+  });
+  const premPlan = makePlan({
+    id: 'plan-prem',
+    name: 'Premium',
+    tier_rank: 2,
+    price: 200,
+  });
   const freePlan = makePlan({
     id: 'plan-free',
     name: 'Free',
@@ -144,7 +154,9 @@ describe('SubscriptionBillingService', () => {
       expect(current.sub_status).toBe(SubscriptionStatus.ACTIVE);
       expect(current.plan_id).toBe(stdPlan.id);
       expect(res.invoice?.plan_id_snapshot).toBe(premPlan.id);
-      expect(billingNotification.sendInvoiceEmail).toHaveBeenCalledWith(res.invoice);
+      expect(billingNotification.sendInvoiceEmail).toHaveBeenCalledWith(
+        res.invoice,
+      );
     });
 
     it('reuses existing open invoice for the same target plan & cycle', async () => {
@@ -217,7 +229,10 @@ describe('SubscriptionBillingService', () => {
     });
 
     it('auto-settles and activates ₹0 plan changes without requiring Razorpay', async () => {
-      const current = makeSub({ is_trial: true, sub_status: SubscriptionStatus.TRIAL });
+      const current = makeSub({
+        is_trial: true,
+        sub_status: SubscriptionStatus.TRIAL,
+      });
       subRepo.findLatestByOrganization.mockResolvedValue(current);
 
       const res = await service.changePlan({
@@ -251,11 +266,9 @@ describe('SubscriptionBillingService', () => {
       expect(res.invoice).toBeNull();
       expect(current.pending_plan_id).toBe(stdPlan.id);
       expect(current.pending_billing_cycle).toBe(BillingCycle.MONTHLY);
-      expect(billingNotification.sendScheduledPlanChangeNotice).toHaveBeenCalledWith(
-        current,
-        stdPlan.name,
-        BillingCycle.MONTHLY,
-      );
+      expect(
+        billingNotification.sendScheduledPlanChangeNotice,
+      ).toHaveBeenCalledWith(current, stdPlan.name, BillingCycle.MONTHLY);
     });
 
     it('rejects duplicate identical scheduled downgrade', async () => {
@@ -327,11 +340,9 @@ describe('SubscriptionBillingService', () => {
       const res = await service.cancelPendingChange('org-1');
       expect(res.pending_plan_id).toBeNull();
       expect(res.pending_billing_cycle).toBeNull();
-      expect(billingNotification.sendPendingChangeCancelledNotice).toHaveBeenCalledWith(
-        current,
-        premPlan.name,
-        stdPlan.name,
-      );
+      expect(
+        billingNotification.sendPendingChangeCancelledNotice,
+      ).toHaveBeenCalledWith(current, premPlan.name, stdPlan.name);
     });
   });
 });

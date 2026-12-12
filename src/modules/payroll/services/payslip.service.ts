@@ -21,11 +21,18 @@ export class PayslipService {
   /** Full payslip for one employee in a run (admin view). */
   async getPayslip(user: LoggedInUser, runId: string, itemId: string) {
     const run = await this.runService.getRun(user, runId);
-    const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
+    const item = await this.itemRepo.findById(
+      user.organizationId,
+      runId,
+      itemId,
+    );
     if (!item) {
       throw new NotFoundException('Payroll item not found.');
     }
-    const adjustments = await this.adjustmentRepo.listForUser(runId, item.user_id);
+    const adjustments = await this.adjustmentRepo.listForUser(
+      runId,
+      item.user_id,
+    );
     return this.buildPayslip(run, item, adjustments);
   }
 
@@ -104,7 +111,11 @@ export class PayslipService {
   private buildPayslip(
     run: PayrollRun,
     item: PayrollRunItem,
-    adjustments: { adjustment_type: string; amount: number; reason: string | null }[],
+    adjustments: {
+      adjustment_type: string;
+      amount: number;
+      reason: string | null;
+    }[],
   ) {
     const breakdown = item.calc_breakdown ?? { earnings: [], deductions: [] };
     return {

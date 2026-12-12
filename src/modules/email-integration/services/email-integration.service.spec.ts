@@ -59,7 +59,8 @@ describe('EmailIntegrationService', () => {
     googleOAuth = {
       buildState: jest.fn(() => 'signed-state'),
       generateAuthUrl: jest.fn(
-        (state: string) => `https://accounts.google.com/o/oauth2/auth?state=${state}`,
+        (state: string) =>
+          `https://accounts.google.com/o/oauth2/auth?state=${state}`,
       ),
       verifyState: jest.fn(() => ({
         organizationId: 'org-1',
@@ -215,7 +216,11 @@ describe('EmailIntegrationService', () => {
     it('creates subsequent connection as inactive when another integration exists', async () => {
       repository.findAllForOrg.mockResolvedValue([makeIntegration()]);
 
-      await service.handleGoogleCallback('auth-code', 'signed-state', undefined);
+      await service.handleGoogleCallback(
+        'auth-code',
+        'signed-state',
+        undefined,
+      );
 
       expect(repository.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -325,7 +330,9 @@ describe('EmailIntegrationService', () => {
 
     it('still soft-deletes locally when token revocation fails', async () => {
       repository.findByIdForOrg.mockResolvedValue(makeIntegration());
-      googleOAuth.revokeToken.mockRejectedValue(new Error('Google unavailable'));
+      googleOAuth.revokeToken.mockRejectedValue(
+        new Error('Google unavailable'),
+      );
 
       await expect(service.disconnect('int-1', user)).resolves.toBeUndefined();
 

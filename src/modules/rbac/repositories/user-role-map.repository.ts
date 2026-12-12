@@ -7,8 +7,6 @@ import { ListUserRoleMapsDto } from '../dto/list-user-role-maps.dto';
 import { PaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ListingHelper } from '../../../common/utils/listing.helper';
 
-
-
 @Injectable()
 export class UserRoleMapRepository {
   constructor(
@@ -44,8 +42,6 @@ export class UserRoleMapRepository {
       alias: 'urm',
     });
   }
-
-
 
   async findByUserId(userId: string, orgId: string): Promise<UserRoleMap[]> {
     return this.repository.find({

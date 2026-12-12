@@ -47,7 +47,7 @@ export class UserService {
     private readonly notificationService?: NotificationService,
     @Optional()
     private readonly documentService?: DocumentService,
-  ) { }
+  ) {}
 
   // Hash password using bcrypt
   private async hashPassword(password: string): Promise<string> {
@@ -60,7 +60,10 @@ export class UserService {
   }
 
   // Create a new user
-  async create(createUserDto: CreateUserDto, loggedInUser?: LoggedInUser): Promise<User> {
+  async create(
+    createUserDto: CreateUserDto,
+    loggedInUser?: LoggedInUser,
+  ): Promise<User> {
     this.logger.log(`Creating user: ${createUserDto.email}`);
 
     if (loggedInUser && !loggedInUser.isPlatformAdmin) {
@@ -69,10 +72,16 @@ export class UserService {
     }
 
     // Validate enterprise exists
-    await this.enterpriseService.findOneById(createUserDto.enterprise_id, loggedInUser);
+    await this.enterpriseService.findOneById(
+      createUserDto.enterprise_id,
+      loggedInUser,
+    );
 
     // Validate organization exists
-    await this.organizationService.findOne(createUserDto.organization_id, loggedInUser);
+    await this.organizationService.findOne(
+      createUserDto.organization_id,
+      loggedInUser,
+    );
 
     // Check email uniqueness
     const emailExists = await this.userRepository.emailExists(
@@ -163,16 +172,11 @@ export class UserService {
       ? this.designationRepository.getEmployeeListingQueryBuilder(query)
       : this.departmentRepository.getEmployeeListingQueryBuilder(query);
 
-    const response = await ListingHelper.apply(
-      qb,
-      query,
-      loggedInUser,
-      {
-        searchFields: ['first_name', 'last_name', 'email'],
-        filterFields: ['status'],
-        alias: 'user',
-      },
-    );
+    const response = await ListingHelper.apply(qb, query, loggedInUser, {
+      searchFields: ['first_name', 'last_name', 'email'],
+      filterFields: ['status'],
+      alias: 'user',
+    });
 
     return {
       ...response,
@@ -203,16 +207,11 @@ export class UserService {
       qb = baseQb;
     }
 
-    const response = await ListingHelper.apply(
-      qb,
-      query,
-      loggedInUser,
-      {
-        searchFields: ['first_name', 'last_name', 'email'],
-        filterFields: ['status'],
-        alias: 'user',
-      },
-    );
+    const response = await ListingHelper.apply(qb, query, loggedInUser, {
+      searchFields: ['first_name', 'last_name', 'email'],
+      filterFields: ['status'],
+      alias: 'user',
+    });
 
     return {
       ...response,
@@ -283,16 +282,24 @@ export class UserService {
     const user = await this.findOne(dto.userId, loggedInUser);
 
     if (!user.department_id && dto.departmentId) {
-      await this.departmentRepository.mapDepartment(dto.userId, dto.departmentId);
+      await this.departmentRepository.mapDepartment(
+        dto.userId,
+        dto.departmentId,
+      );
     }
 
     if (!user.designation_id && dto.designationId) {
-      await this.designationRepository.mapDesignation(dto.userId, dto.designationId);
+      await this.designationRepository.mapDesignation(
+        dto.userId,
+        dto.designationId,
+      );
     }
 
     const updatedUser = await this.userRepository.findById(dto.userId);
     if (!updatedUser) {
-      throw new NotFoundException(`User with ID '${dto.userId}' not found after update`);
+      throw new NotFoundException(
+        `User with ID '${dto.userId}' not found after update`,
+      );
     }
 
     this.logger.log(`Successfully mapped fields for user: ${dto.userId}`);
@@ -318,7 +325,9 @@ export class UserService {
 
     const updatedUser = await this.userRepository.findById(dto.userId);
     if (!updatedUser) {
-      throw new NotFoundException(`User with ID '${dto.userId}' not found after update`);
+      throw new NotFoundException(
+        `User with ID '${dto.userId}' not found after update`,
+      );
     }
 
     this.logger.log(`Successfully unmapped fields for user: ${dto.userId}`);
@@ -349,12 +358,19 @@ export class UserService {
   }
 
   // Get user by email
-  async findByEmail(email: string, loggedInUser?: LoggedInUser): Promise<User | null> {
+  async findByEmail(
+    email: string,
+    loggedInUser?: LoggedInUser,
+  ): Promise<User | null> {
     return this.userRepository.findByEmail(email);
   }
 
   // Update a user
-  async update(id: string, updateUserDto: UpdateUserDto, loggedInUser?: LoggedInUser): Promise<User> {
+  async update(
+    id: string,
+    updateUserDto: UpdateUserDto,
+    loggedInUser?: LoggedInUser,
+  ): Promise<User> {
     this.logger.log(`Updating user: ${id}`);
 
     // Verify user exists
@@ -368,12 +384,18 @@ export class UserService {
 
     // Validate enterprise if being updated
     if (updateUserDto.enterprise_id) {
-      await this.enterpriseService.findOneById(updateUserDto.enterprise_id, loggedInUser);
+      await this.enterpriseService.findOneById(
+        updateUserDto.enterprise_id,
+        loggedInUser,
+      );
     }
 
     // Validate organization if being updated
     if (updateUserDto.organization_id) {
-      await this.organizationService.findOne(updateUserDto.organization_id, loggedInUser);
+      await this.organizationService.findOne(
+        updateUserDto.organization_id,
+        loggedInUser,
+      );
     }
 
     // Check email uniqueness if being updated
@@ -433,7 +455,8 @@ export class UserService {
           metadata: {
             category: 'Security Notice',
             details,
-            highlightText: 'Future sign-in OTPs will be sent to the new work email.',
+            highlightText:
+              'Future sign-in OTPs will be sent to the new work email.',
             highlightTone: 'warning',
           },
         }),

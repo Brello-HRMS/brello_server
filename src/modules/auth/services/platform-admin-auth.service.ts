@@ -97,7 +97,12 @@ export class PlatformAdminAuthService {
       event_type: 'auth.otp',
       title: 'Platform Admin Registration OTP',
       message: `Your registration OTP is ${otp}. Please use it to activate your admin account.`,
-      metadata: { template: 'otp', otp, purpose: 'signup', expiresInMinutes: 10 },
+      metadata: {
+        template: 'otp',
+        otp,
+        purpose: 'signup',
+        expiresInMinutes: 10,
+      },
     });
   }
 
@@ -165,7 +170,12 @@ export class PlatformAdminAuthService {
       event_type: 'auth.otp',
       title: 'Platform Admin Login OTP',
       message: `Your login OTP is ${otp}. Please use it to access your admin account.`,
-      metadata: { template: 'otp', otp, purpose: 'login', expiresInMinutes: 10 },
+      metadata: {
+        template: 'otp',
+        otp,
+        purpose: 'login',
+        expiresInMinutes: 10,
+      },
     });
   }
 
@@ -232,8 +242,14 @@ export class PlatformAdminAuthService {
       );
     }
 
-    const allowBypass = this.configService.get<boolean>('otp.allowBypass', false);
-    const bypassCode = this.configService.get<string>('otp.bypassCode', '123456');
+    const allowBypass = this.configService.get<boolean>(
+      'otp.allowBypass',
+      false,
+    );
+    const bypassCode = this.configService.get<string>(
+      'otp.bypassCode',
+      '123456',
+    );
     const isDevBypass =
       allowBypass &&
       this.configService.get<string>('brello.environment') === 'dev' &&

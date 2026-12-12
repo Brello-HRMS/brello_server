@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -487,7 +483,8 @@ export class BillingNotificationService {
 
     // 1. Billing profile email (primary billing contact)
     try {
-      const profile = await this.billingProfileService.getOrCreate(organizationId);
+      const profile =
+        await this.billingProfileService.getOrCreate(organizationId);
       if (profile?.billing_email?.trim()) {
         const email = profile.billing_email.trim().toLowerCase();
         byEmail.set(email, { email });

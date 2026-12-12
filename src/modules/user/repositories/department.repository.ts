@@ -11,18 +11,23 @@ export class UserDepartmentRepository {
   constructor(
     @InjectRepository(User)
     private readonly repository: Repository<User>,
-  ) { }
+  ) {}
 
   // Returns a QueryBuilder for fully mapped users filtered by department context
-  getEmployeeListingQueryBuilder(query: ListEmployeesDto): SelectQueryBuilder<User> {
-    const qb = this.repository.createQueryBuilder('user')
+  getEmployeeListingQueryBuilder(
+    query: ListEmployeesDto,
+  ): SelectQueryBuilder<User> {
+    const qb = this.repository
+      .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
       .leftJoinAndSelect('profile.photo', 'photo')
       .andWhere('user.department_id IS NOT NULL')
       .andWhere('user.designation_id IS NOT NULL');
 
     if (query.departmentId) {
-      qb.andWhere('user.department_id = :deptId', { deptId: query.departmentId });
+      qb.andWhere('user.department_id = :deptId', {
+        deptId: query.departmentId,
+      });
     }
 
     if (query.status) {
@@ -35,8 +40,11 @@ export class UserDepartmentRepository {
   }
 
   // Returns a QueryBuilder for users who have no department assigned
-  getGeneralListingQueryBuilder(query: ListEmployeesDto): SelectQueryBuilder<User> {
-    const qb = this.repository.createQueryBuilder('user')
+  getGeneralListingQueryBuilder(
+    query: ListEmployeesDto,
+  ): SelectQueryBuilder<User> {
+    const qb = this.repository
+      .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
       .leftJoinAndSelect('profile.photo', 'photo')
       .andWhere('user.department_id IS NULL');

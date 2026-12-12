@@ -30,7 +30,9 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 export class HolidayController {
   constructor(private readonly holidayService: HolidayService) {}
 
-  @AuditLog(AuditLogModule.HOLIDAY, AuditAction.CREATE, 'holiday', { entityIdParam: 'calendarId' })
+  @AuditLog(AuditLogModule.HOLIDAY, AuditAction.CREATE, 'holiday', {
+    entityIdParam: 'calendarId',
+  })
   @Post('calendars/:calendarId/holidays')
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('LEAVE_HOLIDAYS', 'create')

@@ -191,17 +191,17 @@ describe('LeaveConfigService', () => {
         id: 'lc-1',
         total_leave: 0,
       });
-      await expect(
-        service.activateConfig(user, 'lc-1'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.activateConfig(user, 'lc-1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
 
       configRepo.findOneWithRelations.mockResolvedValueOnce({
         id: 'lc-1',
         total_leave: -5,
       });
-      await expect(
-        service.activateConfig(user, 'lc-1'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.activateConfig(user, 'lc-1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
 
     it('throws BadRequestException when allocated leave days do not equal total_leave', async () => {

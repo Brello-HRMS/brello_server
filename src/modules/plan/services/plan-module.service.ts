@@ -11,7 +11,10 @@ import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 export class PlanModuleService {
   constructor(private readonly planModuleRepository: PlanModuleRepository) {}
 
-  async create(dto: CreatePlanModuleDto, user?: LoggedInUser): Promise<PlanModule> {
+  async create(
+    dto: CreatePlanModuleDto,
+    user?: LoggedInUser,
+  ): Promise<PlanModule> {
     const planModule = this.planModuleRepository.create(dto);
     try {
       return await this.planModuleRepository.save(planModule);
@@ -34,7 +37,11 @@ export class PlanModuleService {
     return this.planModuleRepository.findByPlanId(planId);
   }
 
-  async update(id: string, dto: UpdatePlanModuleDto, user?: LoggedInUser): Promise<PlanModule> {
+  async update(
+    id: string,
+    dto: UpdatePlanModuleDto,
+    user?: LoggedInUser,
+  ): Promise<PlanModule> {
     const planModule = await this.findOne(id, user);
     Object.assign(planModule, dto);
     return this.planModuleRepository.save(planModule);

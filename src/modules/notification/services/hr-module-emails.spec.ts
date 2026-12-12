@@ -63,7 +63,10 @@ describe('HR Modules Email & Notification Integration', () => {
         findById: jest.fn(async (id: string) =>
           id === 'u-mgr-new' ? mgrObj : userObj,
         ),
-        update: jest.fn(async (_id: string, patch: any) => ({ ...userObj, ...patch })),
+        update: jest.fn(async (_id: string, patch: any) => ({
+          ...userObj,
+          ...patch,
+        })),
         emailExists: jest.fn(async () => false),
         phoneExists: jest.fn(async () => false),
       };
@@ -142,7 +145,9 @@ describe('HR Modules Email & Notification Integration', () => {
         exitReason: 'Relocation',
       });
       await new Promise((r) => setTimeout(r, 0));
-      expect(notificationService.notifyManagerAndOrgAdmins).toHaveBeenCalledWith(
+      expect(
+        notificationService.notifyManagerAndOrgAdmins,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           employeeId: 'u-1',
           event_type: NotificationEventType.EMPLOYEE_OFFBOARDING_INITIATED,
@@ -151,7 +156,9 @@ describe('HR Modules Email & Notification Integration', () => {
 
       await empService.cancelOffboarding('u-1', 'admin-1');
       await new Promise((r) => setTimeout(r, 0));
-      expect(notificationService.notifyManagerAndOrgAdmins).toHaveBeenCalledWith(
+      expect(
+        notificationService.notifyManagerAndOrgAdmins,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           employeeId: 'u-1',
           event_type: NotificationEventType.EMPLOYEE_OFFBOARDING_CANCELLED,
@@ -166,7 +173,9 @@ describe('HR Modules Email & Notification Integration', () => {
         {} as any,
         notificationService as any,
       );
-      jest.spyOn(userService, 'findOne').mockResolvedValue({ ...userObj, email: 'old@acme.com' } as any);
+      jest
+        .spyOn(userService, 'findOne')
+        .mockResolvedValue({ ...userObj, email: 'old@acme.com' });
       await userService.update('u-1', { email: 'new@acme.com' } as any);
       await new Promise((r) => setTimeout(r, 0));
       expect(notificationService.send).toHaveBeenCalledWith(
@@ -206,7 +215,9 @@ describe('HR Modules Email & Notification Integration', () => {
         update: jest.fn(async () => undefined),
         findOne: jest.fn(async () => leaveReq),
       };
-      const dataSource: any = { transaction: jest.fn(async (fn: any) => fn(managerMock)) };
+      const dataSource: any = {
+        transaction: jest.fn(async (fn: any) => fn(managerMock)),
+      };
       const leaveBalance = {
         id: 'lb-1',
         employee_id: 'u-1',
@@ -238,12 +249,31 @@ describe('HR Modules Email & Notification Integration', () => {
         requestRepoMock,
         { append: jest.fn(async () => undefined) } as any,
         balanceServiceMock,
-        { findOne: jest.fn(async () => ({ id: 'lt-1', name: 'Casual Leave', status: Status.ACTIVE })) } as any,
-        { findOne: jest.fn(async () => ({ id: 'lc-1', weekly_off_days: ['SAT', 'SUN'] })) } as any,
+        {
+          findOne: jest.fn(async () => ({
+            id: 'lt-1',
+            name: 'Casual Leave',
+            status: Status.ACTIVE,
+          })),
+        } as any,
+        {
+          findOne: jest.fn(async () => ({
+            id: 'lc-1',
+            weekly_off_days: ['SAT', 'SUN'],
+          })),
+        } as any,
         { findOne: jest.fn(async () => null) } as any,
-        { findOne: jest.fn(async () => ({ id: 'u-1', organization_id: 'org-1' })) } as any,
+        {
+          findOne: jest.fn(async () => ({
+            id: 'u-1',
+            organization_id: 'org-1',
+          })),
+        } as any,
         { find: jest.fn(async () => []) } as any,
-        { syncLeaveToAttendance: jest.fn(async () => undefined), reverseLeaveSync: jest.fn(async () => undefined) } as any,
+        {
+          syncLeaveToAttendance: jest.fn(async () => undefined),
+          reverseLeaveSync: jest.fn(async () => undefined),
+        } as any,
         notificationService as any,
       );
 
@@ -251,16 +281,32 @@ describe('HR Modules Email & Notification Integration', () => {
         leaveType: { id: 'lt-1', name: 'Casual Leave' },
         rules: null,
         config: {},
-        breakdown: { calendar_days: 2, weekends: 0, holidays: 0, sandwich_days_added: 0, billable_days: 2 },
+        breakdown: {
+          calendar_days: 2,
+          weekends: 0,
+          holidays: 0,
+          sandwich_days_added: 0,
+          billable_days: 2,
+        },
         totalDays: 2,
         leaveYear: 2026,
       });
-      jest.spyOn(lrService as any, 'validateBasicShape').mockReturnValue(undefined);
-      jest.spyOn(lrService as any, 'validateForSubmit').mockResolvedValue(undefined);
+      jest
+        .spyOn(lrService as any, 'validateBasicShape')
+        .mockReturnValue(undefined);
+      jest
+        .spyOn(lrService as any, 'validateForSubmit')
+        .mockResolvedValue(undefined);
       jest.spyOn(lrService as any, 'holdBalance').mockResolvedValue(undefined);
-      jest.spyOn(lrService as any, 'releasePending').mockResolvedValue(undefined);
+      jest
+        .spyOn(lrService as any, 'releasePending')
+        .mockResolvedValue(undefined);
 
-      const userCtx: any = { userId: 'u-1', organizationId: 'org-1', enterpriseId: 'ent-1' };
+      const userCtx: any = {
+        userId: 'u-1',
+        organizationId: 'org-1',
+        enterpriseId: 'ent-1',
+      };
       await lrService.create(userCtx, {
         leave_type_id: 'lt-1',
         from_date: '2026-12-10',
@@ -268,14 +314,18 @@ describe('HR Modules Email & Notification Integration', () => {
         reason: 'Family event',
       });
       await new Promise((r) => setTimeout(r, 0));
-      expect(notificationService.notifyManagerAndOrgAdmins).toHaveBeenCalledWith(
+      expect(
+        notificationService.notifyManagerAndOrgAdmins,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           employeeId: 'u-1',
           event_type: NotificationEventType.LEAVE_SUBMITTED,
         }),
       );
 
-      await lrService.approve({ ...userCtx, userId: 'admin-1' }, 'lr-1', { comment: 'Approved!' });
+      await lrService.approve({ ...userCtx, userId: 'admin-1' }, 'lr-1', {
+        comment: 'Approved!',
+      });
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'u-1',
@@ -297,7 +347,9 @@ describe('HR Modules Email & Notification Integration', () => {
       leaveReq.request_status = LeaveRequestStatus.PENDING;
       await lrService.cancelMine(userCtx, 'lr-1', { reason: 'Changed plans' });
       await new Promise((r) => setTimeout(r, 0));
-      expect(notificationService.notifyManagerAndOrgAdmins).toHaveBeenCalledWith(
+      expect(
+        notificationService.notifyManagerAndOrgAdmins,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           employeeId: 'u-1',
           event_type: NotificationEventType.LEAVE_CANCELLED,
@@ -349,14 +401,21 @@ describe('HR Modules Email & Notification Integration', () => {
       const reimbRepo: any = {
         createWithAttachments: jest.fn(async () => reimb),
         findById: jest.fn(async () => reimb),
-        updateStatus: jest.fn(async (_r: any, st: any) => ({ ...reimb, reimb_status: st })),
+        updateStatus: jest.fn(async (_r: any, st: any) => ({
+          ...reimb,
+          reimb_status: st,
+        })),
         markPaid: jest.fn(async () => ({ ...reimb, is_paid: true })),
       };
       const empReimb = new ReimbursementService(
         reimbRepo,
         { indexReimbursement: jest.fn() } as any,
         { setPreValue: jest.fn() } as any,
-        { findBy: jest.fn(async () => [{ id: 'doc-1', organization_id: 'org-1', employee_id: 'u-1' }]) } as any,
+        {
+          findBy: jest.fn(async () => [
+            { id: 'doc-1', organization_id: 'org-1', employee_id: 'u-1' },
+          ]),
+        } as any,
         notificationService as any,
       );
 
@@ -368,7 +427,9 @@ describe('HR Modules Email & Notification Integration', () => {
         document_ids: ['doc-1'],
       });
       await new Promise((r) => setTimeout(r, 0));
-      expect(notificationService.notifyManagerAndOrgAdmins).toHaveBeenCalledWith(
+      expect(
+        notificationService.notifyManagerAndOrgAdmins,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           employeeId: 'u-1',
           event_type: NotificationEventType.REIMBURSEMENT_SUBMITTED,
@@ -404,7 +465,10 @@ describe('HR Modules Email & Notification Integration', () => {
       reimb.reimb_status = ReimbursementStatus.PENDING;
       await adminReimb.updateStatus(
         'reimb-1',
-        { status: ReimbursementStatus.REJECTED, rejection_reason: 'Missing GST bill' } as any,
+        {
+          status: ReimbursementStatus.REJECTED,
+          rejection_reason: 'Missing GST bill',
+        } as any,
         'admin-1',
       );
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
@@ -452,15 +516,26 @@ describe('HR Modules Email & Notification Integration', () => {
             approval_status: CorrectionStatus.PENDING,
           })),
         } as any,
-        { findById: jest.fn(async () => record), update: jest.fn(async () => undefined) } as any,
+        {
+          findById: jest.fn(async () => record),
+          update: jest.fn(async () => undefined),
+        } as any,
         { findOneByOrg: jest.fn(async () => ({ id: 'sh-1' })) } as any,
         { findOneByOrg: jest.fn(async () => ({ id: 'ru-1' })) } as any,
-        { applyCheckout: jest.fn(async () => ({ attendance_status: AttendanceStatus.PRESENT })) } as any,
+        {
+          applyCheckout: jest.fn(async () => ({
+            attendance_status: AttendanceStatus.PRESENT,
+          })),
+        } as any,
         notificationService as any,
       );
 
       await corrService.submit(
-        { userId: 'u-1', organizationId: 'org-1', enterpriseId: 'ent-1' } as any,
+        {
+          userId: 'u-1',
+          organizationId: 'org-1',
+          enterpriseId: 'ent-1',
+        } as any,
         {
           attendance_session_id: 'sess-1',
           requested_check_out_at: '2026-11-30T13:00:00Z',
@@ -468,7 +543,9 @@ describe('HR Modules Email & Notification Integration', () => {
         },
       );
       await new Promise((r) => setTimeout(r, 0));
-      expect(notificationService.notifyManagerAndOrgAdmins).toHaveBeenCalledWith(
+      expect(
+        notificationService.notifyManagerAndOrgAdmins,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           employeeId: 'u-1',
           event_type: NotificationEventType.ATTENDANCE_CORRECTION_SUBMITTED,
@@ -508,11 +585,18 @@ describe('HR Modules Email & Notification Integration', () => {
           })),
           update: jest.fn(async () => undefined),
         } as any,
-        { findById: jest.fn(async () => record), update: jest.fn(async () => undefined) } as any,
+        {
+          findById: jest.fn(async () => record),
+          update: jest.fn(async () => undefined),
+        } as any,
         {} as any,
         {
           resolveForEmployee: jest.fn(async () => ({
-            rule: { full_day_hours: 8, half_day_hours: 4, late_count_as_half_day: false },
+            rule: {
+              full_day_hours: 8,
+              half_day_hours: 4,
+              late_count_as_half_day: false,
+            },
             shift: { start_time: '09:00', grace_minutes: 15 },
           })),
         } as any,
@@ -538,7 +622,11 @@ describe('HR Modules Email & Notification Integration', () => {
         {} as any,
         notificationService as any,
       );
-      await (autoCheckout as any).notifyEmployee(session, '2026-11-30', new Date('2026-11-30T14:30:00Z'));
+      await (autoCheckout as any).notifyEmployee(
+        session,
+        '2026-11-30',
+        new Date('2026-11-30T14:30:00Z'),
+      );
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'u-1',

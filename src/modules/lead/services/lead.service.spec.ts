@@ -42,7 +42,9 @@ describe('LeadService', () => {
       save: jest.fn((d) => Promise.resolve({ id: 'u-new', ...d })),
     };
     planRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: validPlanId, name: 'Standard' }),
+      findOne: jest
+        .fn()
+        .mockResolvedValue({ id: validPlanId, name: 'Standard' }),
     };
     dataSource = {
       getRepository: jest.fn((entity) => {

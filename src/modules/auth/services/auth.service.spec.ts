@@ -59,9 +59,11 @@ describe('AuthService', () => {
         andWhere: jest.fn().mockReturnThis(),
         distinct: jest.fn().mockReturnThis(),
         getCount: jest.fn().mockResolvedValue(1),
-        getRawMany: jest.fn().mockResolvedValue([
-          { id: 'app-emp', name: 'EMPLOYEE', priority: 1 },
-        ]),
+        getRawMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'app-emp', name: 'EMPLOYEE', priority: 1 },
+          ]),
         getMany: jest.fn().mockResolvedValue([]),
       })),
     };
@@ -121,7 +123,10 @@ describe('AuthService', () => {
       is_platform_admin: false,
     });
     await expect(
-      service.loginSendOtp({ email: 'a@acme.com', login_source: LoginSource.MOBILE }),
+      service.loginSendOtp({
+        email: 'a@acme.com',
+        login_source: LoginSource.MOBILE,
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     userService.findByEmail.mockResolvedValueOnce({
@@ -196,8 +201,14 @@ describe('AuthService', () => {
       attempts_count: 0,
     });
 
-    const auth = await service.loginWithOtp({ email: 'inv@acme.com', otp: '654321' });
-    expect(employeeService.activateEmployee).toHaveBeenCalledWith('u-inv', 'u-inv');
+    const auth = await service.loginWithOtp({
+      email: 'inv@acme.com',
+      otp: '654321',
+    });
+    expect(employeeService.activateEmployee).toHaveBeenCalledWith(
+      'u-inv',
+      'u-inv',
+    );
     expect(auth.access_token).toBe('acc-tok');
   });
 

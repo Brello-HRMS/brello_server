@@ -14,29 +14,20 @@ import { UserModule } from '../user/user.module';
 import { NotificationModule } from '../notification/notification.module';
 
 @Module({
-    imports: [
-        TypeOrmModule.forFeature([
-            CompanyPolicyType,
-            CompanyPolicy,
-        ]),
-        RbacModule,
-        GlobalSearchModule,
-        UserModule,
-        NotificationModule,
-    ],
-    controllers: [
-        CompanyPolicyTypeController,
-        CompanyPolicyController,
-    ],
-    providers: [
-        CompanyPolicyTypeRepository,
-        CompanyPolicyRepository,
-        CompanyPolicyTypeService,
-        CompanyPolicyService,
-    ],
-    exports: [
-        CompanyPolicyTypeService,
-        CompanyPolicyService,
-    ],
+  imports: [
+    TypeOrmModule.forFeature([CompanyPolicyType, CompanyPolicy]),
+    RbacModule,
+    GlobalSearchModule,
+    UserModule,
+    NotificationModule,
+  ],
+  controllers: [CompanyPolicyTypeController, CompanyPolicyController],
+  providers: [
+    CompanyPolicyTypeRepository,
+    CompanyPolicyRepository,
+    CompanyPolicyTypeService,
+    CompanyPolicyService,
+  ],
+  exports: [CompanyPolicyTypeService, CompanyPolicyService],
 })
-export class CompanyPolicyModule { }
+export class CompanyPolicyModule {}

@@ -111,7 +111,11 @@ export class Offer extends BaseEntity {
 
   /** Snapshot of salary components at time of offer draft/update. */
   @Column({ type: 'jsonb', default: [] })
-  salary_components: Array<{ name: string; amount: number; type: 'fixed' | 'variable' }>;
+  salary_components: Array<{
+    name: string;
+    amount: number;
+    type: 'fixed' | 'variable';
+  }>;
 
   // ── Policies ───────────────────────────────────────────────────────────────
 

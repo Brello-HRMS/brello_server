@@ -79,7 +79,9 @@ export class AdminAttendanceController {
     return this.adminService.updateRecord(user, attendanceId, dto);
   }
 
-  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.DELETE, 'attendance', { entityIdParam: 'attendanceId' })
+  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.DELETE, 'attendance', {
+    entityIdParam: 'attendanceId',
+  })
   @Delete(':attendanceId')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ATTENDANCE', 'delete')
@@ -101,7 +103,9 @@ export class AdminAttendanceController {
     return this.approvalService.listPending(user, page, limit);
   }
 
-  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.APPROVE, 'attendance', { entityIdParam: 'attendanceId' })
+  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.APPROVE, 'attendance', {
+    entityIdParam: 'attendanceId',
+  })
   @Post('remote-approvals/:attendanceId/approve')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ATTENDANCE', 'approve')
@@ -112,7 +116,9 @@ export class AdminAttendanceController {
     return this.approvalService.approve(user, attendanceId);
   }
 
-  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.REJECT, 'attendance', { entityIdParam: 'attendanceId' })
+  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.REJECT, 'attendance', {
+    entityIdParam: 'attendanceId',
+  })
   @Post('remote-approvals/:attendanceId/reject')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ATTENDANCE', 'approve')

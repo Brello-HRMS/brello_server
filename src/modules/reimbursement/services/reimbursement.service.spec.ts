@@ -113,7 +113,12 @@ describe('Reimbursement & AdminReimbursement Services', () => {
         is_paid: false,
       });
       await expect(
-        service.update('u-1', 'r-other', { title: 'X', version: 1 } as any, 'org-1'),
+        service.update(
+          'u-1',
+          'r-other',
+          { title: 'X', version: 1 } as any,
+          'org-1',
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
 
       repo.findById.mockResolvedValueOnce({
@@ -123,9 +128,9 @@ describe('Reimbursement & AdminReimbursement Services', () => {
         reimb_status: ReimbursementStatus.PENDING,
         is_paid: true,
       });
-      await expect(service.remove('u-1', 'r-paid', 'org-1')).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        service.remove('u-1', 'r-paid', 'org-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 
@@ -133,7 +138,10 @@ describe('Reimbursement & AdminReimbursement Services', () => {
     it('enforces pending status before approval/rejection, rejection reason, and approved status before payout', async () => {
       const repo: any = {
         findById: jest.fn(),
-        updateStatus: jest.fn(async (r, status) => ({ ...r, reimb_status: status })),
+        updateStatus: jest.fn(async (r, status) => ({
+          ...r,
+          reimb_status: status,
+        })),
         markPaid: jest.fn(async (r) => ({ ...r, is_paid: true })),
       };
       const notif: any = {
@@ -148,7 +156,12 @@ describe('Reimbursement & AdminReimbursement Services', () => {
         reimb_status: ReimbursementStatus.APPROVED,
       });
       await expect(
-        admin.updateStatus('r-1', { status: ReimbursementStatus.APPROVED }, 'admin-1', 'org-1'),
+        admin.updateStatus(
+          'r-1',
+          { status: ReimbursementStatus.APPROVED },
+          'admin-1',
+          'org-1',
+        ),
       ).rejects.toBeInstanceOf(ConflictException);
 
       repo.findById.mockResolvedValueOnce({
@@ -171,9 +184,9 @@ describe('Reimbursement & AdminReimbursement Services', () => {
         reimb_status: ReimbursementStatus.PENDING,
         is_paid: false,
       });
-      await expect(admin.markPaid('r-1', 'admin-1', 'org-1')).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        admin.markPaid('r-1', 'admin-1', 'org-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
 
       // Cross-org IDOR blocked on both updateStatus and markPaid
       repo.findById.mockResolvedValueOnce({
@@ -182,7 +195,12 @@ describe('Reimbursement & AdminReimbursement Services', () => {
         reimb_status: ReimbursementStatus.PENDING,
       });
       await expect(
-        admin.updateStatus('r-cross', { status: ReimbursementStatus.APPROVED }, 'admin-1', 'org-1'),
+        admin.updateStatus(
+          'r-cross',
+          { status: ReimbursementStatus.APPROVED },
+          'admin-1',
+          'org-1',
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
 
       repo.findById.mockResolvedValueOnce({
@@ -190,9 +208,9 @@ describe('Reimbursement & AdminReimbursement Services', () => {
         organization_id: 'org-other',
         reimb_status: ReimbursementStatus.APPROVED,
       });
-      await expect(admin.markPaid('r-cross', 'admin-1', 'org-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        admin.markPaid('r-cross', 'admin-1', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

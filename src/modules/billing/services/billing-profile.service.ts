@@ -7,7 +7,8 @@ import { Repository } from 'typeorm';
 import { Status } from 'src/common/enums';
 import { UpsertBillingProfileDto } from '../dto/billing-profile.dto';
 
-const GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[0-9]{1}[A-Z]{1}[0-9A-Z]{1}$/;
+const GST_REGEX =
+  /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[0-9]{1}[A-Z]{1}[0-9A-Z]{1}$/;
 const PINCODE_REGEX = /^[0-9]{6}$/;
 
 @Injectable()
@@ -60,7 +61,9 @@ export class BillingProfileService {
     return this.repo.save(fresh);
   }
 
-  private normalizeAndValidate(dto: UpsertBillingProfileDto): Partial<BillingProfile> {
+  private normalizeAndValidate(
+    dto: UpsertBillingProfileDto,
+  ): Partial<BillingProfile> {
     const gst = dto.gst_number ? dto.gst_number.toUpperCase().trim() : null;
     if (gst && !GST_REGEX.test(gst)) {
       throw new BadRequestException(

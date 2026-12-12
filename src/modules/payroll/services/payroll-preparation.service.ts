@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  BadRequestException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -14,10 +10,7 @@ import { PayrollRunService } from './payroll-run.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
-import {
-  PayrollItemStatus,
-  PayrollRunStatus,
-} from '../enums/payroll.enum';
+import { PayrollItemStatus, PayrollRunStatus } from '../enums/payroll.enum';
 import {
   buildAttendancePayrollSnapshot,
   resolveAttendanceWindowEnd,

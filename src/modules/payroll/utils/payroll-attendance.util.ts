@@ -63,7 +63,10 @@ export async function buildAttendancePayrollSnapshot(params: {
   organizationId: string;
   enterpriseId: string;
   userId: string;
-  run: Pick<PayrollRun, 'pay_period_from' | 'pay_period_to' | 'total_working_days'>;
+  run: Pick<
+    PayrollRun,
+    'pay_period_from' | 'pay_period_to' | 'total_working_days'
+  >;
 }): Promise<AttendancePayrollSnapshot> {
   const { sourceRepo, settingRepo, organizationId, enterpriseId, userId, run } =
     params;
@@ -115,7 +118,10 @@ export async function buildAttendancePayrollSnapshot(params: {
       nonWorking > 0;
     workingDays = isWindowMaterialized
       ? attendance.working_days
-      : Math.max(attendance.working_days, Math.max(0, expectedPeriodDays - nonWorking));
+      : Math.max(
+          attendance.working_days,
+          Math.max(0, expectedPeriodDays - nonWorking),
+        );
   } else {
     workingDays = attendance.working_days;
   }

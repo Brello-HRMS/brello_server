@@ -21,16 +21,53 @@ async function q<T = any>(sql: string, params: any[] = []): Promise<T[]> {
 }
 
 const OFFER_MODULES = [
-  { wbs: '14', code: 'OFFER_MANAGEMENT', name: 'Offer Management', icon: 'Handshake', path: '/offer-management' },
-  { wbs: '14.1', code: 'OFFER_CANDIDATES', name: 'Candidates', parent_wbs: '14', icon: 'Users', path: '/offer-management/candidate' },
-  { wbs: '14.2', code: 'OFFER_APPROVALS', name: 'My Approvals', parent_wbs: '14', icon: 'CheckCircle', path: '/offer-management/approvals' },
-  { wbs: '14.3', code: 'OFFER_ANALYTICS', name: 'Analytics', parent_wbs: '14', icon: 'TrendingUp', path: '/offer-management/analytics' },
-  { wbs: '14.4', code: 'OFFER_SETTINGS', name: 'Settings', parent_wbs: '14', icon: 'Settings', path: '/offer-management/settings' },
+  {
+    wbs: '14',
+    code: 'OFFER_MANAGEMENT',
+    name: 'Offer Management',
+    icon: 'Handshake',
+    path: '/offer-management',
+  },
+  {
+    wbs: '14.1',
+    code: 'OFFER_CANDIDATES',
+    name: 'Candidates',
+    parent_wbs: '14',
+    icon: 'Users',
+    path: '/offer-management/candidate',
+  },
+  {
+    wbs: '14.2',
+    code: 'OFFER_APPROVALS',
+    name: 'My Approvals',
+    parent_wbs: '14',
+    icon: 'CheckCircle',
+    path: '/offer-management/approvals',
+  },
+  {
+    wbs: '14.3',
+    code: 'OFFER_ANALYTICS',
+    name: 'Analytics',
+    parent_wbs: '14',
+    icon: 'TrendingUp',
+    path: '/offer-management/analytics',
+  },
+  {
+    wbs: '14.4',
+    code: 'OFFER_SETTINGS',
+    name: 'Settings',
+    parent_wbs: '14',
+    icon: 'Settings',
+    path: '/offer-management/settings',
+  },
 ];
 
 async function getAdminAppId(): Promise<string> {
-  const rows = await q<{ id: string }>(`SELECT id FROM ${SCHEMA}.app WHERE name = 'ADMIN' AND deleted_at IS NULL`);
-  if (!rows.length) throw new Error('ADMIN app not found — run seed-brello-v2-base first');
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM ${SCHEMA}.app WHERE name = 'ADMIN' AND deleted_at IS NULL`,
+  );
+  if (!rows.length)
+    throw new Error('ADMIN app not found — run seed-brello-v2-base first');
   return rows[0].id;
 }
 
@@ -43,13 +80,17 @@ async function getAdminRoleIds(adminAppId: string): Promise<string[]> {
 }
 
 async function getPremiumPlanId(): Promise<string> {
-  const rows = await q<{ id: string }>(`SELECT id FROM ${SCHEMA}.plan WHERE name = 'Premium' AND deleted_at IS NULL`);
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM ${SCHEMA}.plan WHERE name = 'Premium' AND deleted_at IS NULL`,
+  );
   if (!rows.length) throw new Error('Premium plan not found');
   return rows[0].id;
 }
 
 async function getAllActionIds(): Promise<string[]> {
-  const rows = await q<{ id: string }>(`SELECT id FROM ${SCHEMA}.actions WHERE deleted_at IS NULL`);
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM ${SCHEMA}.actions WHERE deleted_at IS NULL`,
+  );
   return rows.map((r) => r.id);
 }
 
@@ -79,7 +120,11 @@ async function upsertModule(
   return row.id;
 }
 
-async function grantAll(roleId: string, moduleIds: string[], actionIds: string[]): Promise<number> {
+async function grantAll(
+  roleId: string,
+  moduleIds: string[],
+  actionIds: string[],
+): Promise<number> {
   let count = 0;
   for (const moduleId of moduleIds) {
     for (const actionId of actionIds) {
@@ -134,13 +179,29 @@ async function run() {
   const subs = OFFER_MODULES.filter((m) => !!m.parent_wbs);
 
   for (const m of tops) {
-    wbsToId[m.wbs] = await upsertModule(adminAppId, m.code, m.name, m.wbs, null, m.icon, m.path);
+    wbsToId[m.wbs] = await upsertModule(
+      adminAppId,
+      m.code,
+      m.name,
+      m.wbs,
+      null,
+      m.icon,
+      m.path,
+    );
     console.log(`  Module: ${m.code} → ${wbsToId[m.wbs].slice(0, 8)}`);
   }
   for (const m of subs) {
     const parentId = wbsToId[m.parent_wbs!];
     if (!parentId) throw new Error(`Parent WBS ${m.parent_wbs} not found`);
-    wbsToId[m.wbs] = await upsertModule(adminAppId, m.code, m.name, m.wbs, parentId, m.icon, m.path);
+    wbsToId[m.wbs] = await upsertModule(
+      adminAppId,
+      m.code,
+      m.name,
+      m.wbs,
+      parentId,
+      m.icon,
+      m.path,
+    );
     console.log(`  Sub-module: ${m.code} → ${wbsToId[m.wbs].slice(0, 8)}`);
   }
 
@@ -151,7 +212,9 @@ async function run() {
   for (const roleId of adminRoleIds) {
     totalGranted += await grantAll(roleId, moduleIds, actionIds);
   }
-  console.log(`Granted ${totalGranted} module_access rows to ${adminRoleIds.length} admin role(s)`);
+  console.log(
+    `Granted ${totalGranted} module_access rows to ${adminRoleIds.length} admin role(s)`,
+  );
 
   // Link to Premium plan
   await linkToPlan(premiumPlanId, moduleIds, actionIds);

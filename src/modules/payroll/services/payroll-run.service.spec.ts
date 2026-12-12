@@ -27,10 +27,19 @@ describe('PayrollRunService', () => {
       save: jest.fn(),
       remove: jest.fn(),
     };
-    itemRepo = { list: jest.fn(), findById: jest.fn(), findAllByRun: jest.fn() };
+    itemRepo = {
+      list: jest.fn(),
+      findById: jest.fn(),
+      findAllByRun: jest.fn(),
+    };
     adjustmentRepo = { listAllByRun: jest.fn() };
     auditContext = { setPreValue: jest.fn() };
-    service = new PayrollRunService(runRepo, itemRepo, adjustmentRepo, auditContext);
+    service = new PayrollRunService(
+      runRepo,
+      itemRepo,
+      adjustmentRepo,
+      auditContext,
+    );
   });
 
   describe('createRun', () => {
@@ -57,8 +66,12 @@ describe('PayrollRunService', () => {
       });
 
       const payload = runRepo.create.mock.calls[0][0];
-      expect(payload.pay_period_from.toISOString().slice(0, 10)).toBe('2026-04-01');
-      expect(payload.pay_period_to.toISOString().slice(0, 10)).toBe('2026-04-30');
+      expect(payload.pay_period_from.toISOString().slice(0, 10)).toBe(
+        '2026-04-01',
+      );
+      expect(payload.pay_period_to.toISOString().slice(0, 10)).toBe(
+        '2026-04-30',
+      );
       expect(payload.total_working_days).toBe(30); // April
       expect(payload.organization_id).toBe('org1');
       expect(run.id).toBe('run1');
@@ -88,5 +101,4 @@ describe('PayrollRunService', () => {
       expect(runRepo.remove).toHaveBeenCalledWith(run);
     });
   });
-
 });

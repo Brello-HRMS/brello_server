@@ -6,8 +6,14 @@ import { OfferSettingsRepository } from '../repositories/offer-settings.reposito
 export class OfferNumberService {
   constructor(private readonly settingsRepo: OfferSettingsRepository) {}
 
-  async generate(organizationId: string, enterpriseId: string): Promise<string> {
-    const settings = await this.settingsRepo.findOrCreateByOrg(organizationId, enterpriseId);
+  async generate(
+    organizationId: string,
+    enterpriseId: string,
+  ): Promise<string> {
+    const settings = await this.settingsRepo.findOrCreateByOrg(
+      organizationId,
+      enterpriseId,
+    );
     const year = new Date().getFullYear();
     const seq = await this.settingsRepo.nextSequence(settings.id, year);
     const paddedSeq = String(seq).padStart(6, '0');

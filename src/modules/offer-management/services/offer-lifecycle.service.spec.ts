@@ -30,7 +30,9 @@ describe('OfferLifecycleService', () => {
       create: jest.fn(async (d) => ({ id: 'off-1', ...d })),
       update: jest.fn(async (id, patch) => ({ id, ...patch })),
     };
-    versionRepo = { deactivateAllByOffer: jest.fn().mockResolvedValue(undefined) };
+    versionRepo = {
+      deactivateAllByOffer: jest.fn().mockResolvedValue(undefined),
+    };
     timelineRepo = { record: jest.fn().mockResolvedValue(undefined) };
     candidateRepo = {
       findOneByOrg: jest.fn().mockResolvedValue({
@@ -43,9 +45,13 @@ describe('OfferLifecycleService', () => {
       findOrCreateByOrg: jest.fn().mockResolvedValue({ offer_expiry_days: 7 }),
     };
     numberService = { generate: jest.fn().mockResolvedValue('OFF-2026-0001') };
-    notificationService = { sendOfferEmail: jest.fn().mockResolvedValue(undefined) };
+    notificationService = {
+      sendOfferEmail: jest.fn().mockResolvedValue(undefined),
+    };
     offerPdfService = {
-      generateAndUploadPdf: jest.fn().mockResolvedValue('https://s3.local/offer.pdf'),
+      generateAndUploadPdf: jest
+        .fn()
+        .mockResolvedValue('https://s3.local/offer.pdf'),
     };
     const manager = {
       update: jest.fn().mockResolvedValue(undefined),
@@ -76,7 +82,9 @@ describe('OfferLifecycleService', () => {
     offerRepo.findByCandidate = jest.fn().mockResolvedValue([]);
 
     // Spy private assertNoDuplicateOffer in case repository method name differs
-    jest.spyOn(service as any, 'assertNoDuplicateOffer').mockResolvedValue(undefined);
+    jest
+      .spyOn(service as any, 'assertNoDuplicateOffer')
+      .mockResolvedValue(undefined);
 
     const draft = await service.createDraft(user, {
       candidate_id: 'cand-1',
@@ -139,9 +147,13 @@ describe('OfferLifecycleService', () => {
       ...extendedOffer,
       expires_at: new Date('2026-06-15T00:00:00.000Z'),
     });
-    versionRepo.extendActiveTokenExpiry = jest.fn().mockResolvedValue(undefined);
+    versionRepo.extendActiveTokenExpiry = jest
+      .fn()
+      .mockResolvedValue(undefined);
 
-    const updated = await service.extendExpiry(user, 'off-exp', { extra_days: 5 } as any);
+    const updated = await service.extendExpiry(user, 'off-exp', {
+      extra_days: 5,
+    } as any);
 
     expect(offerRepo.update).toHaveBeenCalledWith(
       'off-exp',

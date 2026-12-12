@@ -46,8 +46,14 @@ export class PlatformAuditController {
     @Param('entityId', ParseUUIDPipe) entityId: string,
   ) {
     if (!organizationId?.trim()) {
-      throw new BadRequestException('organization_id query parameter is required');
+      throw new BadRequestException(
+        'organization_id query parameter is required',
+      );
     }
-    return this.auditService.findEntityHistory(organizationId.trim(), entityType, entityId);
+    return this.auditService.findEntityHistory(
+      organizationId.trim(),
+      entityType,
+      entityId,
+    );
   }
 }

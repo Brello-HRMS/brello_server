@@ -57,10 +57,12 @@ import { ThrottlerModule } from '@nestjs/throttler';
       useFactory: databaseConfigFactory,
     }),
     ScheduleModule.forRoot(),
-    ThrottlerModule.forRoot([{
-      ttl: 60000,
-      limit: 10,
-    }]),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 10,
+      },
+    ]),
 
     // Feature modules — loaded in dependency order
     // (EnterpriseModule first because OrganizationModule depends on it)

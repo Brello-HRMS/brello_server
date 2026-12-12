@@ -44,7 +44,9 @@ export class OrganizationProfileService {
       user.organizationId &&
       createDto.organization_id !== user.organizationId
     ) {
-      throw new ForbiddenException('You can only create a profile for your own organization');
+      throw new ForbiddenException(
+        'You can only create a profile for your own organization',
+      );
     }
 
     // Check if organization exists

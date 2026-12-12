@@ -10,7 +10,11 @@ export interface GmailMessage {
   to: string;
   subject: string;
   html: string;
-  attachments?: { filename: string; content?: Buffer | string; path?: string }[];
+  attachments?: {
+    filename: string;
+    content?: Buffer | string;
+    path?: string;
+  }[];
 }
 
 /**

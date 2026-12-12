@@ -45,7 +45,12 @@ export class DocumentService {
 
   private async isDocumentAdmin(user: LoggedInUser): Promise<boolean> {
     if (user?.isPlatformAdmin) return true;
-    if (!this.permissionResolver || !user?.userId || !user?.organizationId || !user?.appId) {
+    if (
+      !this.permissionResolver ||
+      !user?.userId ||
+      !user?.organizationId ||
+      !user?.appId
+    ) {
       return false;
     }
     const adminChecks: [string, string][] = [
@@ -142,8 +147,8 @@ export class DocumentService {
       .toString()
       .toLowerCase()
       .replace(/\s+/g, '-') // Replace spaces with -
-      .replace(/[^\w\-]+/g, '') // Remove all non-word chars
-      .replace(/\-\-+/g, '-') // Replace multiple - with single -
+      .replace(/[^\w-]+/g, '') // Remove all non-word chars
+      .replace(/--+/g, '-') // Replace multiple - with single -
       .replace(/^-+/, '') // Trim - from start of text
       .replace(/-+$/, ''); // Trim - from end of text
   }
@@ -520,7 +525,9 @@ export class DocumentService {
     }
     await this.assertDocumentAccess(document, user, true);
 
-    this.auditContext.setPreValue(document as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      document as unknown as Record<string, unknown>,
+    );
 
     await this.documentRepository.update(id, {
       status: Status.DELETED,

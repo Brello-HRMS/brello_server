@@ -14,7 +14,11 @@ export class SalaryStructureBuilder {
     // Build id → component lookup
     const compById = new Map<string, any>();
     for (const tc of templateComponents) {
-      if (!componentIds || componentIds.includes(tc.component.id) || tc.component.name === 'CTC') {
+      if (
+        !componentIds ||
+        componentIds.includes(tc.component.id) ||
+        tc.component.name === 'CTC'
+      ) {
         compById.set(tc.component.id, tc.component);
       }
     }
@@ -103,7 +107,10 @@ export class SalaryStructureBuilder {
     // Process in priority order
     const sorted = [...templateComponents]
       .filter((tc) => compById.has(tc.component.id))
-      .sort((a, b) => a.component.calculation_priority - b.component.calculation_priority);
+      .sort(
+        (a, b) =>
+          a.component.calculation_priority - b.component.calculation_priority,
+      );
 
     for (const tc of sorted) {
       resolve(tc.component);
@@ -114,8 +121,11 @@ export class SalaryStructureBuilder {
       .filter((s) => s.component_type === ComponentType.EARNING)
       .reduce((sum, s) => sum + s.value, 0);
 
-    if (totalEarnings > ctc + 1) { // Adding +1 for floating point safety
-      throw new BadRequestException(`Total components sum (${totalEarnings}) exceeds the defined CTC (${ctc}).`);
+    if (totalEarnings > ctc + 1) {
+      // Adding +1 for floating point safety
+      throw new BadRequestException(
+        `Total components sum (${totalEarnings}) exceeds the defined CTC (${ctc}).`,
+      );
     }
 
     return snapshot;

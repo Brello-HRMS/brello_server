@@ -30,18 +30,22 @@ export class EmployeeAnnouncementService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
-    const [announcements, total] = await this.announcementRepository.findPublishedForEmployee(
-      enterpriseId,
-      orgId,
-      employeeId,
-      departmentId,
-      locationId,
-      page,
-      limit,
-    );
+    const [announcements, total] =
+      await this.announcementRepository.findPublishedForEmployee(
+        enterpriseId,
+        orgId,
+        employeeId,
+        departmentId,
+        locationId,
+        page,
+        limit,
+      );
 
     const ids = announcements.map((a) => a.id);
-    const readSet = await this.announcementRepository.getReadStatusForEmployee(ids, employeeId);
+    const readSet = await this.announcementRepository.getReadStatusForEmployee(
+      ids,
+      employeeId,
+    );
 
     const items = announcements.map((a) => ({
       id: a.id,
@@ -64,7 +68,8 @@ export class EmployeeAnnouncementService {
     employeeId: string,
     organizationId?: string,
   ) {
-    const announcement = await this.announcementRepository.findById(announcementId);
+    const announcement =
+      await this.announcementRepository.findById(announcementId);
     if (
       !announcement ||
       (organizationId && announcement.organization_id !== organizationId)

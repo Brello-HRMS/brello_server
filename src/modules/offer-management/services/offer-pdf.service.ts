@@ -39,7 +39,9 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
     } catch (error) {
-      this.logger.warn('Failed to initialize Puppeteer on startup. PDF generation will fail until browser is installed (run: npx puppeteer browsers install chrome).');
+      this.logger.warn(
+        'Failed to initialize Puppeteer on startup. PDF generation will fail until browser is installed (run: npx puppeteer browsers install chrome).',
+      );
     }
   }
 

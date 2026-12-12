@@ -31,15 +31,21 @@ export class LetterTemplateRepository {
       .where('template.organization_id = :organizationId', { organizationId });
 
     if (category_id) {
-      queryBuilder.andWhere('template.category_id = :category_id', { category_id });
+      queryBuilder.andWhere('template.category_id = :category_id', {
+        category_id,
+      });
     }
 
     if (template_status) {
-      queryBuilder.andWhere('template.template_status = :template_status', { template_status });
+      queryBuilder.andWhere('template.template_status = :template_status', {
+        template_status,
+      });
     }
 
     if (search) {
-      queryBuilder.andWhere('template.name ILIKE :search', { search: `%${search}%` });
+      queryBuilder.andWhere('template.name ILIKE :search', {
+        search: `%${search}%`,
+      });
     }
 
     queryBuilder.orderBy('template.updated_at', 'DESC');
@@ -47,21 +53,34 @@ export class LetterTemplateRepository {
     return queryBuilder.getMany();
   }
 
-  async findOneByOrg(id: string, organizationId: string): Promise<LetterTemplate | null> {
+  async findOneByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<LetterTemplate | null> {
     return this.repo.findOne({
       where: { id, organization_id: organizationId },
     });
   }
 
-  async update(id: string, data: Partial<LetterTemplate>): Promise<LetterTemplate | null> {
+  async update(
+    id: string,
+    data: Partial<LetterTemplate>,
+  ): Promise<LetterTemplate | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });
   }
 
   /** Used only by IssuedLetterService to confirm the template is still PUBLISHED at generation time. */
-  async findPublishedByOrg(id: string, organizationId: string): Promise<LetterTemplate | null> {
+  async findPublishedByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<LetterTemplate | null> {
     return this.repo.findOne({
-      where: { id, organization_id: organizationId, template_status: TemplateStatus.PUBLISHED },
+      where: {
+        id,
+        organization_id: organizationId,
+        template_status: TemplateStatus.PUBLISHED,
+      },
     });
   }
 }

@@ -73,7 +73,9 @@ describe('BillingNotificationService', () => {
       (c: any[]) => c[0].type === NotificationType.EMAIL,
     );
     expect(emailCalls).toHaveLength(2);
-    expect(emailCalls[0][0].event_type).toBe(NotificationEventType.BILLING_INVOICE_SENT);
+    expect(emailCalls[0][0].event_type).toBe(
+      NotificationEventType.BILLING_INVOICE_SENT,
+    );
     expect(emailCalls[0][0].metadata.organizationName).toBe('Acme Corp');
     expect(emailCalls[0][0].attachments[0].encoding).toBe('base64');
   });
@@ -105,7 +107,9 @@ describe('BillingNotificationService', () => {
   });
 
   it('throws BadRequestException when throwOnError=true and no recipients exist', async () => {
-    billingProfileService.getOrCreate.mockResolvedValue({ billing_email: null });
+    billingProfileService.getOrCreate.mockResolvedValue({
+      billing_email: null,
+    });
     userRoleMapRepo.createQueryBuilder.mockReturnValue({
       innerJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
@@ -117,7 +121,11 @@ describe('BillingNotificationService', () => {
 
     await expect(
       service.sendInvoiceEmail(
-        { id: 'inv-1', organization_id: 'org-1', invoice_number: 'BRL-1' } as any,
+        {
+          id: 'inv-1',
+          organization_id: 'org-1',
+          invoice_number: 'BRL-1',
+        } as any,
         { throwOnError: true },
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -166,11 +174,28 @@ describe('BillingNotificationService', () => {
       .filter((c: any[]) => c[0].type === NotificationType.EMAIL)
       .map((c: any[]) => c[0]);
 
-    expect(emailEvents.some((e: any) => e.event_type === NotificationEventType.BILLING_INVOICE_OVERDUE)).toBe(true);
-    const failedMail = emailEvents.find((e: any) => e.event_type === NotificationEventType.BILLING_PAYMENT_FAILED);
+    expect(
+      emailEvents.some(
+        (e: any) =>
+          e.event_type === NotificationEventType.BILLING_INVOICE_OVERDUE,
+      ),
+    ).toBe(true);
+    const failedMail = emailEvents.find(
+      (e: any) => e.event_type === NotificationEventType.BILLING_PAYMENT_FAILED,
+    );
     expect(failedMail.metadata.ctaLabel).toBe('Retry Payment');
     expect(failedMail.metadata.ctaUrl).toContain('/billing/invoice?id=inv-od');
-    expect(emailEvents.some((e: any) => e.event_type === NotificationEventType.BILLING_PLAN_CHANGE_SCHEDULED)).toBe(true);
-    expect(emailEvents.some((e: any) => e.event_type === NotificationEventType.BILLING_PLAN_CHANGE_CANCELLED)).toBe(true);
+    expect(
+      emailEvents.some(
+        (e: any) =>
+          e.event_type === NotificationEventType.BILLING_PLAN_CHANGE_SCHEDULED,
+      ),
+    ).toBe(true);
+    expect(
+      emailEvents.some(
+        (e: any) =>
+          e.event_type === NotificationEventType.BILLING_PLAN_CHANGE_CANCELLED,
+      ),
+    ).toBe(true);
   });
 });

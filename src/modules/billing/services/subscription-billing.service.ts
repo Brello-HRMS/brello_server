@@ -86,9 +86,7 @@ export class SubscriptionBillingService {
       newPlan.id === currentPlan.id &&
       args.newCycle === current.billing_cycle
     ) {
-      throw new BadRequestException(
-        'Already on this plan and billing cycle',
-      );
+      throw new BadRequestException('Already on this plan and billing cycle');
     }
 
     const isImmediate = this.shouldApplyImmediately(
@@ -139,7 +137,11 @@ export class SubscriptionBillingService {
         inv.billing_cycle === args.newCycle,
     );
 
-    if (matchingOpen && current && current.sub_status !== SubscriptionStatus.CANCELLED) {
+    if (
+      matchingOpen &&
+      current &&
+      current.sub_status !== SubscriptionStatus.CANCELLED
+    ) {
       if (current.pending_plan_id || current.pending_billing_cycle) {
         current.pending_plan_id = null;
         current.pending_billing_cycle = null;
@@ -169,9 +171,7 @@ export class SubscriptionBillingService {
         next_renewal_date: null,
         status: Status.ACTIVE,
       } as Partial<OrganizationSubscription>);
-      targetSub = (await this.subOrm.save(
-        created,
-      )) as OrganizationSubscription;
+      targetSub = await this.subOrm.save(created);
     } else {
       if (current.pending_plan_id || current.pending_billing_cycle) {
         current.pending_plan_id = null;
@@ -205,9 +205,7 @@ export class SubscriptionBillingService {
       targetSub.start_date = periodStart;
       targetSub.end_date = periodEnd;
       targetSub.next_renewal_date = periodEnd;
-      targetSub = (await this.subOrm.save(
-        targetSub,
-      )) as OrganizationSubscription;
+      targetSub = await this.subOrm.save(targetSub);
     } else {
       await this.safeNotify(() =>
         this.billingNotification.sendInvoiceEmail(invoice),
@@ -287,9 +285,8 @@ export class SubscriptionBillingService {
     if (cancelled.length === 0) return;
 
     const cancelledIds = cancelled.map((i) => i.id);
-    const openLinks = await this.paymentRepo.findInitiatedLinksForInvoices(
-      cancelledIds,
-    );
+    const openLinks =
+      await this.paymentRepo.findInitiatedLinksForInvoices(cancelledIds);
     for (const p of openLinks) {
       if (p.razorpay_payment_link_id) {
         await this.razorpay.cancelPaymentLink(p.razorpay_payment_link_id);

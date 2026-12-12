@@ -133,8 +133,16 @@ export class EmployeeService {
     if (preferredRoleId) {
       targetRole = await roleRepo.findOne({
         where: [
-          { id: preferredRoleId, organization_id: organizationId, status: Status.ACTIVE },
-          { id: preferredRoleId, organization_id: IsNull(), status: Status.ACTIVE },
+          {
+            id: preferredRoleId,
+            organization_id: organizationId,
+            status: Status.ACTIVE,
+          },
+          {
+            id: preferredRoleId,
+            organization_id: IsNull(),
+            status: Status.ACTIVE,
+          },
         ],
       });
       if (!targetRole) {
@@ -389,7 +397,9 @@ export class EmployeeService {
     }
   }
 
-  private async canViewEmployeeProfile(requester: LoggedInUser): Promise<boolean> {
+  private async canViewEmployeeProfile(
+    requester: LoggedInUser,
+  ): Promise<boolean> {
     if (requester.isPlatformAdmin) return true;
     if (!this.permissionResolver) return false;
     const checks: [string, string][] = [
@@ -406,7 +416,10 @@ export class EmployeeService {
     return false;
   }
 
-  async getEmployeeAggregate(id: string, requester?: LoggedInUser): Promise<any> {
+  async getEmployeeAggregate(
+    id: string,
+    requester?: LoggedInUser,
+  ): Promise<any> {
     const user = await this.userRepository.findById(id);
     if (!user) {
       throw new NotFoundException(`Employee with ID '${id}' not found`);
@@ -418,10 +431,17 @@ export class EmployeeService {
         user.organization_id &&
         user.organization_id !== requester.organizationId
       ) {
-        throw new ForbiddenException('You do not have access to this employee.');
+        throw new ForbiddenException(
+          'You do not have access to this employee.',
+        );
       }
-      if (requester.userId !== id && !(await this.canViewEmployeeProfile(requester))) {
-        throw new ForbiddenException('You do not have permission to view this profile.');
+      if (
+        requester.userId !== id &&
+        !(await this.canViewEmployeeProfile(requester))
+      ) {
+        throw new ForbiddenException(
+          'You do not have permission to view this profile.',
+        );
       }
     }
 
@@ -933,7 +953,9 @@ export class EmployeeService {
       throw new NotFoundException('Education record not found.');
     }
     if (existingEdu.user_profile_id !== profile.id) {
-      throw new ForbiddenException('You do not have permission to update this education record.');
+      throw new ForbiddenException(
+        'You do not have permission to update this education record.',
+      );
     }
     this.auditContext.setPreValue(
       existingEdu as unknown as Record<string, unknown>,
@@ -955,7 +977,9 @@ export class EmployeeService {
       throw new NotFoundException('Education record not found.');
     }
     if (education.user_profile_id !== profile.id) {
-      throw new ForbiddenException('You do not have permission to delete this education record.');
+      throw new ForbiddenException(
+        'You do not have permission to delete this education record.',
+      );
     }
     this.auditContext.setPreValue(
       education as unknown as Record<string, unknown>,
@@ -993,7 +1017,9 @@ export class EmployeeService {
       throw new NotFoundException('Experience record not found.');
     }
     if (existingExp.user_profile_id !== profile.id) {
-      throw new ForbiddenException('You do not have permission to update this experience record.');
+      throw new ForbiddenException(
+        'You do not have permission to update this experience record.',
+      );
     }
     this.auditContext.setPreValue(
       existingExp as unknown as Record<string, unknown>,
@@ -1016,7 +1042,9 @@ export class EmployeeService {
       throw new NotFoundException('Experience record not found.');
     }
     if (experience.user_profile_id !== profile.id) {
-      throw new ForbiddenException('You do not have permission to delete this experience record.');
+      throw new ForbiddenException(
+        'You do not have permission to delete this experience record.',
+      );
     }
     this.auditContext.setPreValue(
       experience as unknown as Record<string, unknown>,
@@ -1128,7 +1156,9 @@ export class EmployeeService {
       throw new NotFoundException('Document record not found.');
     }
     if (existing.user_profile_id !== profile.id) {
-      throw new ForbiddenException('You do not have permission to remove this document.');
+      throw new ForbiddenException(
+        'You do not have permission to remove this document.',
+      );
     }
     await this.documentRepository.softDelete(docId);
     return { success: true };
@@ -1355,10 +1385,13 @@ export class EmployeeService {
     targetUserId: string,
     actor?: LoggedInUser,
   ): Promise<void> {
-    if (!actor || actor.isPlatformAdmin || actor.userId === targetUserId) return;
+    if (!actor || actor.isPlatformAdmin || actor.userId === targetUserId)
+      return;
     const target = await this.userRepository.findById(targetUserId);
     if (!target) {
-      throw new NotFoundException(`Employee with ID '${targetUserId}' not found`);
+      throw new NotFoundException(
+        `Employee with ID '${targetUserId}' not found`,
+      );
     }
     if (
       actor.organizationId &&
@@ -1439,7 +1472,8 @@ export class EmployeeService {
         details: [{ label: 'Work Email', value: user.email }],
         ctaLabel: 'Sign In to Brello',
         ctaUrl: loginUrl,
-        footerNote: "If you weren't expecting this invitation, you can safely ignore this email.",
+        footerNote:
+          "If you weren't expecting this invitation, you can safely ignore this email.",
       },
     });
   }
@@ -1488,8 +1522,10 @@ export class EmployeeService {
 
       const target = afterUser ?? beforeUser;
       const fullName =
-        [target.first_name, target.last_name].filter(Boolean).join(' ').trim() ||
-        target.email;
+        [target.first_name, target.last_name]
+          .filter(Boolean)
+          .join(' ')
+          .trim() || target.email;
 
       const changedFields: string[] = [];
       if (managerChanged) changedFields.push('Reporting Manager');
@@ -1576,8 +1612,10 @@ export class EmployeeService {
       const details: { label: string; value: string }[] = [
         { label: 'Employee', value: fullName },
       ];
-      if (args.exitType) details.push({ label: 'Exit Type', value: String(args.exitType) });
-      if (formattedLwd) details.push({ label: 'Last Working Day', value: formattedLwd });
+      if (args.exitType)
+        details.push({ label: 'Exit Type', value: String(args.exitType) });
+      if (formattedLwd)
+        details.push({ label: 'Last Working Day', value: formattedLwd });
 
       await this.notificationService.broadcastAllChannels({
         user_id: user.id,
@@ -1594,7 +1632,8 @@ export class EmployeeService {
           category: 'Offboarding',
           greeting: `Hi ${user.first_name || 'there'},`,
           details,
-          highlightText: isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
+          highlightText:
+            isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
           highlightTone: isInitiated ? 'warning' : 'success',
         },
       });
@@ -1613,7 +1652,8 @@ export class EmployeeService {
           metadata: {
             category: 'Offboarding',
             details,
-            highlightText: isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
+            highlightText:
+              isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
             highlightTone: isInitiated ? 'warning' : 'info',
             ctaLabel: 'View Employee',
             ctaUrl: `${this.notificationService.getFrontendUrl()}/employees/${user.id}`,

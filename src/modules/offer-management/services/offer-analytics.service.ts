@@ -41,13 +41,23 @@ export class OfferAnalyticsService {
     const draft = byStatus[OfferStatus.DRAFT] ?? 0;
     const pendingApproval = byStatus[OfferStatus.PENDING_APPROVAL] ?? 0;
     const approved = byStatus[OfferStatus.APPROVED] ?? 0;
-    const acceptanceDenominator = total - draft - pendingApproval - approved || 1;
+    const acceptanceDenominator =
+      total - draft - pendingApproval - approved || 1;
 
-    const acceptance_rate = Math.round(((accepted + synced) / acceptanceDenominator) * 100);
-    const negotiation_rate = Math.round((negotiating / acceptanceDenominator) * 100);
+    const acceptance_rate = Math.round(
+      ((accepted + synced) / acceptanceDenominator) * 100,
+    );
+    const negotiation_rate = Math.round(
+      (negotiating / acceptanceDenominator) * 100,
+    );
 
-    const weekly_counts = await this.offerRepo.countByWeek(user.organizationId, 7);
-    const avg_acceptance_days = await this.offerRepo.avgAcceptanceDays(user.organizationId);
+    const weekly_counts = await this.offerRepo.countByWeek(
+      user.organizationId,
+      7,
+    );
+    const avg_acceptance_days = await this.offerRepo.avgAcceptanceDays(
+      user.organizationId,
+    );
 
     return {
       total,

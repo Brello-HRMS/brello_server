@@ -30,7 +30,9 @@ function loadProps(): { db: { postgres: PgConfig } } {
   ];
   for (const p of candidates) {
     try {
-      return yaml.load(readFileSync(p, 'utf8')) as { db: { postgres: PgConfig } };
+      return yaml.load(readFileSync(p, 'utf8')) as {
+        db: { postgres: PgConfig };
+      };
     } catch {
       // continue
     }

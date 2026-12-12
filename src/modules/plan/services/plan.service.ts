@@ -61,7 +61,10 @@ export class PlanService {
     await this.planRepository.softDelete(id);
   }
 
-  async getAppsForPlan(planId: string, _user?: LoggedInUser): Promise<PlanApp[]> {
+  async getAppsForPlan(
+    planId: string,
+    _user?: LoggedInUser,
+  ): Promise<PlanApp[]> {
     return this.planAppRepository.getAppsForPlan(planId);
   }
 

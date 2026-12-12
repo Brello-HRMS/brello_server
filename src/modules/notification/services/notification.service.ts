@@ -55,14 +55,27 @@ export class NotificationService {
    * Auth OTPs always bypass the preference gate.
    */
   async send(dto: SendNotificationDto): Promise<void> {
-    this.logger.log(`Enqueuing notification type: ${dto.type} for user: ${dto.user_id}`);
+    this.logger.log(
+      `Enqueuing notification type: ${dto.type} for user: ${dto.user_id}`,
+    );
 
     // Preference gate — skip if user has disabled this event/channel combination
-    const eventType = dto.event_type ?? (dto.metadata?.event_type as string | undefined);
-    if (eventType && eventType !== NotificationEventType.AUTH_OTP && dto.user_id) {
-      const pref = await this.preferenceRepository.findPreference(dto.user_id, dto.type, eventType);
+    const eventType =
+      dto.event_type ?? (dto.metadata?.event_type as string | undefined);
+    if (
+      eventType &&
+      eventType !== (NotificationEventType.AUTH_OTP as string) &&
+      dto.user_id
+    ) {
+      const pref = await this.preferenceRepository.findPreference(
+        dto.user_id,
+        dto.type,
+        eventType,
+      );
       if (pref && !pref.enabled) {
-        this.logger.debug(`Skipping ${dto.type} for user ${dto.user_id}: event_type=${eventType} is disabled`);
+        this.logger.debug(
+          `Skipping ${dto.type} for user ${dto.user_id}: event_type=${eventType} is disabled`,
+        );
         return;
       }
     }
@@ -70,14 +83,16 @@ export class NotificationService {
     let payload = dto;
     if (
       dto.user_id &&
-      (!dto.organization_id || (dto.type === NotificationType.EMAIL && !dto.target_email))
+      (!dto.organization_id ||
+        (dto.type === NotificationType.EMAIL && !dto.target_email))
     ) {
       const resolved = await this.resolveUserTarget(dto.user_id);
       if (resolved) {
         payload = {
           ...dto,
           target_email: dto.target_email || resolved.email || undefined,
-          organization_id: dto.organization_id || resolved.organizationId || undefined,
+          organization_id:
+            dto.organization_id || resolved.organizationId || undefined,
         };
       }
     }
@@ -85,7 +100,9 @@ export class NotificationService {
     switch (payload.type) {
       case NotificationType.EMAIL:
         if (!payload.target_email) {
-          this.logger.warn(`Skipping EMAIL notification "${payload.title}": missing target_email (user_id=${payload.user_id ?? '-'})`);
+          this.logger.warn(
+            `Skipping EMAIL notification "${payload.title}": missing target_email (user_id=${payload.user_id ?? '-'})`,
+          );
           return;
         }
         await this.emailQueue.add('send', payload, DEFAULT_JOB_OPTIONS);
@@ -99,9 +116,11 @@ export class NotificationService {
         await this.pushQueue.add('send', payload, DEFAULT_JOB_OPTIONS);
         break;
 
-      default:
-        this.logger.error(`Unknown notification type: ${payload.type}`);
-        throw new Error(`Unsupported Notification Type: ${payload.type}`);
+      default: {
+        const unknownType = String(payload.type);
+        this.logger.error(`Unknown notification type: ${unknownType}`);
+        throw new Error(`Unsupported Notification Type: ${unknownType}`);
+      }
     }
   }
 
@@ -110,17 +129,23 @@ export class NotificationService {
    * preferences per channel and auto-resolving target_email / organization_id
    * from user_id when omitted.
    */
-  async broadcastAllChannels(dto: Omit<SendNotificationDto, 'type'>): Promise<void> {
+  async broadcastAllChannels(
+    dto: Omit<SendNotificationDto, 'type'>,
+  ): Promise<void> {
     this.logger.log(`Broadcasting to all channels for user: ${dto.user_id}`);
 
     let enriched = { ...dto };
-    if (enriched.user_id && (!enriched.target_email || !enriched.organization_id)) {
+    if (
+      enriched.user_id &&
+      (!enriched.target_email || !enriched.organization_id)
+    ) {
       const resolved = await this.resolveUserTarget(enriched.user_id);
       if (resolved) {
         enriched = {
           ...enriched,
           target_email: enriched.target_email || resolved.email || undefined,
-          organization_id: enriched.organization_id || resolved.organizationId || undefined,
+          organization_id:
+            enriched.organization_id || resolved.organizationId || undefined,
         };
       }
     }
@@ -186,7 +211,8 @@ export class NotificationService {
         const manager = await this.resolveUserTarget(employee.reportsToId);
         if (
           manager &&
-          (!manager.organizationId || manager.organizationId === args.organizationId) &&
+          (!manager.organizationId ||
+            manager.organizationId === args.organizationId) &&
           !recipients.has(manager.id)
         ) {
           recipients.set(manager.id, {
@@ -208,7 +234,10 @@ export class NotificationService {
     organizationId: string,
     excluded: Set<string>,
   ): Promise<Map<string, { email?: string; organizationId: string }>> {
-    const recipients = new Map<string, { email?: string; organizationId: string }>();
+    const recipients = new Map<
+      string,
+      { email?: string; organizationId: string }
+    >();
     if (!this.userRoleMapRepo) return recipients;
 
     const adminRows = await this.userRoleMapRepo
@@ -265,19 +294,30 @@ export class NotificationService {
     return this.resolveUserTarget(userId);
   }
 
-  private async resolveUserTarget(userId: string): Promise<ResolvedUserTarget | null> {
+  private async resolveUserTarget(
+    userId: string,
+  ): Promise<ResolvedUserTarget | null> {
     if (!this.userRepo || !userId) return null;
     try {
       const user = await this.userRepo.findOne({
         where: { id: userId, status: Status.ACTIVE },
-        select: ['id', 'email', 'organization_id', 'first_name', 'last_name', 'reports_to_id'],
+        select: [
+          'id',
+          'email',
+          'organization_id',
+          'first_name',
+          'last_name',
+          'reports_to_id',
+        ],
       });
       if (!user) return null;
       return {
         id: user.id,
         email: user.email,
         organizationId: user.organization_id ?? null,
-        name: [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || user.email,
+        name:
+          [user.first_name, user.last_name].filter(Boolean).join(' ').trim() ||
+          user.email,
         reportsToId: user.reports_to_id ?? null,
       };
     } catch {

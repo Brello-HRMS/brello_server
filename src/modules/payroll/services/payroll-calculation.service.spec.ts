@@ -26,7 +26,9 @@ describe('PayrollCalculationEngine', () => {
           { name: 'Basic Salary', type: 'earning', value: 30000 },
           { name: 'HRA', type: 'earning', value: 15000 },
         ],
-        deductions: [{ name: 'Professional Tax', type: 'deduction', value: 200 }],
+        deductions: [
+          { name: 'Professional Tax', type: 'deduction', value: 200 },
+        ],
       },
       {
         bonus: 2000,
@@ -57,7 +59,10 @@ describe('PayrollCalculationEngine', () => {
     const fullBasic = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Basic', type: 'earning', value: 25000 }], deductions: [] },
+      {
+        earnings: [{ name: 'Basic', type: 'earning', value: 25000 }],
+        deductions: [],
+      },
       {},
     );
     expect(fullBasic.deductions_total).toBe(3000); // 12% of 25,000
@@ -66,7 +71,10 @@ describe('PayrollCalculationEngine', () => {
     const overridden = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Basic', type: 'earning', value: 25000 }], deductions: [] },
+      {
+        earnings: [{ name: 'Basic', type: 'earning', value: 25000 }],
+        deductions: [],
+      },
       {},
       { pf_applicable: true, pf_override_salary: 10000 },
     );
@@ -78,7 +86,10 @@ describe('PayrollCalculationEngine', () => {
     const missing = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Basic', type: 'earning', value: 20000 }], deductions: [] },
+      {
+        earnings: [{ name: 'Basic', type: 'earning', value: 20000 }],
+        deductions: [],
+      },
       {},
     );
     expect(missing.warnings[0]).toMatch(/missing/i);
@@ -88,7 +99,10 @@ describe('PayrollCalculationEngine', () => {
     const disabled = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Basic', type: 'earning', value: 20000 }], deductions: [] },
+      {
+        earnings: [{ name: 'Basic', type: 'earning', value: 20000 }],
+        deductions: [],
+      },
       {},
     );
     expect(disabled.warnings[0]).toMatch(/disabled/i);
@@ -102,7 +116,10 @@ describe('PayrollCalculationEngine', () => {
     const optedOut = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Basic', type: 'earning', value: 20000 }], deductions: [] },
+      {
+        earnings: [{ name: 'Basic', type: 'earning', value: 20000 }],
+        deductions: [],
+      },
       {},
       { pf_applicable: false },
     );
@@ -133,7 +150,10 @@ describe('PayrollCalculationEngine', () => {
     const result = await engine.calculate(
       'ent-1',
       'org-1',
-      { earnings: [{ name: 'Allowance', type: 'earning', value: 10000 }], deductions: [] },
+      {
+        earnings: [{ name: 'Allowance', type: 'earning', value: 10000 }],
+        deductions: [],
+      },
       {},
     );
 
@@ -172,7 +192,9 @@ describe('PayrollCalculationEngine', () => {
     expect(withOt.overtime_pay).toBe(1200);
     expect(withOt.gross).toBe(49200);
     expect(withOt.deductions_total).toBe(1800); // PF remains capped on Basic ceiling
-    expect(withOt.earnings.find((e) => e.name === 'Overtime Pay')?.calculated_value).toBe(1200);
+    expect(
+      withOt.earnings.find((e) => e.name === 'Overtime Pay')?.calculated_value,
+    ).toBe(1200);
 
     // LOP > working_days must clamp fixed earnings to 0 instead of negative, and skip deductions
     const clamped = await engine.calculate(
@@ -201,7 +223,9 @@ describe('PayrollCalculationEngine', () => {
       'org-1',
       {
         earnings: [{ name: 'Basic Salary', type: 'earning', value: 30000 }],
-        deductions: [{ name: 'Professional Tax', type: 'deduction', value: 2000 }],
+        deductions: [
+          { name: 'Professional Tax', type: 'deduction', value: 2000 },
+        ],
       },
       { lwp_days: 29, total_working_days: 30 },
     );

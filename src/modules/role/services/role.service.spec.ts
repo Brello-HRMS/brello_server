@@ -248,7 +248,10 @@ describe('RoleService', () => {
 
       const res = await service.findByFilter('org-1', 'ent-1', regularUser);
 
-      expect(roleRepository.findByFilter).toHaveBeenCalledWith('org-1', 'ent-1');
+      expect(roleRepository.findByFilter).toHaveBeenCalledWith(
+        'org-1',
+        'ent-1',
+      );
       expect(res).toEqual(roles);
     });
 
@@ -330,7 +333,11 @@ describe('RoleService', () => {
     it('sets audit preValue, updates role, and reindexes', async () => {
       roleRepository.findById.mockResolvedValueOnce(existingRole);
       roleRepository.findByName.mockResolvedValueOnce(existingRole);
-      const updated = { ...existingRole, name: 'Old Name', is_system_role: true };
+      const updated = {
+        ...existingRole,
+        name: 'Old Name',
+        is_system_role: true,
+      };
       roleRepository.update.mockResolvedValueOnce(updated);
 
       const res = await service.update(

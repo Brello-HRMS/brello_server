@@ -21,7 +21,7 @@ export class EnterpriseRepository {
 
   async findAll(): Promise<Enterprise[]> {
     return this.repository.find({
-      where: { status : Status.ACTIVE },
+      where: { status: Status.ACTIVE },
       order: { created_at: 'DESC' },
     });
   }

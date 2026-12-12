@@ -1,6 +1,9 @@
 import { IsOptional, IsEnum, IsString, IsInt, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { AnnouncementStatus, AnnouncementPriority } from '../enums/announcement.enum';
+import {
+  AnnouncementStatus,
+  AnnouncementPriority,
+} from '../enums/announcement.enum';
 
 export class AdminAnnouncementQueryDto {
   @IsOptional()

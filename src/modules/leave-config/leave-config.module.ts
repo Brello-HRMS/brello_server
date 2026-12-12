@@ -10,18 +10,11 @@ import { RbacModule } from '../rbac/rbac.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      LeaveConfig,
-      LeaveType,
-      LeaveRules,
-    ]),
+    TypeOrmModule.forFeature([LeaveConfig, LeaveType, LeaveRules]),
     RbacModule,
   ],
   controllers: [LeaveConfigController],
-  providers: [
-    LeaveConfigService,
-    LeaveConfigRepository,
-  ],
+  providers: [LeaveConfigService, LeaveConfigRepository],
   exports: [LeaveConfigService],
 })
 export class LeaveConfigModule {}

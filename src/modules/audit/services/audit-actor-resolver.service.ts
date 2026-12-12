@@ -39,7 +39,9 @@ export class AuditActorResolver {
     this.cache.delete(userId);
   }
 
-  private async fetchAndCache(userId: string): Promise<{ name: string; email: string }> {
+  private async fetchAndCache(
+    userId: string,
+  ): Promise<{ name: string; email: string }> {
     try {
       const user = await this.userRepo.findOne({
         where: { id: userId },
@@ -47,13 +49,21 @@ export class AuditActorResolver {
       });
 
       const snapshot = user
-        ? { name: [user.first_name, user.last_name].filter(Boolean).join(' '), email: user.email }
+        ? {
+            name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+            email: user.email,
+          }
         : { name: `Deleted User (${userId.slice(0, 8)}…)`, email: '' };
 
-      this.cache.set(userId, { ...snapshot, expiresAt: Date.now() + CACHE_TTL_MS });
+      this.cache.set(userId, {
+        ...snapshot,
+        expiresAt: Date.now() + CACHE_TTL_MS,
+      });
       return snapshot;
     } catch (err) {
-      this.logger.warn(`Could not resolve actor ${userId}: ${(err as Error).message}`);
+      this.logger.warn(
+        `Could not resolve actor ${userId}: ${(err as Error).message}`,
+      );
       return { name: userId, email: '' };
     }
   }

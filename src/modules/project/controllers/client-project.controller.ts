@@ -27,7 +27,9 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 export class ClientProjectController {
   constructor(private readonly projectService: ProjectService) {}
 
-  @AuditLog(AuditLogModule.PROJECT, AuditAction.CREATE, 'project', { entityIdParam: 'clientId' })
+  @AuditLog(AuditLogModule.PROJECT, AuditAction.CREATE, 'project', {
+    entityIdParam: 'clientId',
+  })
   @Post()
   @RequirePermission('PROJECT_PROJECTS', 'create')
   @HttpCode(HttpStatus.CREATED)

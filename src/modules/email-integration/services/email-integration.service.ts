@@ -38,7 +38,9 @@ export class EmailIntegrationService {
     const integrations = await this.repository.findAllForOrg(
       user.organizationId,
     );
-    return integrations.map(EmailIntegrationResponseDto.fromEntity);
+    return integrations.map((item) =>
+      EmailIntegrationResponseDto.fromEntity(item),
+    );
   }
 
   /** Builds the Google consent URL, binding this org/user into a signed state. */

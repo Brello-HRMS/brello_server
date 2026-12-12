@@ -38,7 +38,12 @@ export class NotificationPreferenceRepository {
       return this.repo.save(existing);
     }
     return this.repo.save(
-      this.repo.create({ user_id: userId, channel, event_type: eventType, enabled }),
+      this.repo.create({
+        user_id: userId,
+        channel,
+        event_type: eventType,
+        enabled,
+      }),
     );
   }
 }

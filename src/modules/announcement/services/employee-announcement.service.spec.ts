@@ -1,6 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
 import { EmployeeAnnouncementService } from './employee-announcement.service';
-import { AnnouncementPriority, AnnouncementStatus } from '../enums/announcement.enum';
+import {
+  AnnouncementPriority,
+  AnnouncementStatus,
+} from '../enums/announcement.enum';
 
 describe('EmployeeAnnouncementService', () => {
   let announcementRepository: any;
@@ -63,7 +66,9 @@ describe('EmployeeAnnouncementService', () => {
         where: { id: 'emp-1' },
         relations: ['user_profile'],
       });
-      expect(announcementRepository.findPublishedForEmployee).toHaveBeenCalledWith(
+      expect(
+        announcementRepository.findPublishedForEmployee,
+      ).toHaveBeenCalledWith(
         'ent-1',
         'org-1',
         'emp-1',
@@ -72,10 +77,9 @@ describe('EmployeeAnnouncementService', () => {
         2,
         10,
       );
-      expect(announcementRepository.getReadStatusForEmployee).toHaveBeenCalledWith(
-        ['ann-1', 'ann-2'],
-        'emp-1',
-      );
+      expect(
+        announcementRepository.getReadStatusForEmployee,
+      ).toHaveBeenCalledWith(['ann-1', 'ann-2'], 'emp-1');
       expect(res).toEqual({
         items: [
           {
@@ -106,15 +110,9 @@ describe('EmployeeAnnouncementService', () => {
 
       const res = await service.findForEmployee('emp-1', 'ent-1', 'org-1', {});
 
-      expect(announcementRepository.findPublishedForEmployee).toHaveBeenCalledWith(
-        'ent-1',
-        'org-1',
-        'emp-1',
-        null,
-        null,
-        1,
-        20,
-      );
+      expect(
+        announcementRepository.findPublishedForEmployee,
+      ).toHaveBeenCalledWith('ent-1', 'org-1', 'emp-1', null, null, 1, 20);
       expect(res).toEqual({
         items: [],
         pagination: { page: 1, limit: 20, total: 0 },
@@ -152,7 +150,10 @@ describe('EmployeeAnnouncementService', () => {
 
       const res = await service.markRead('ann-1', 'emp-1');
 
-      expect(announcementRepository.upsertRead).toHaveBeenCalledWith('ann-1', 'emp-1');
+      expect(announcementRepository.upsertRead).toHaveBeenCalledWith(
+        'ann-1',
+        'emp-1',
+      );
       expect(res).toEqual({ success: true });
     });
   });

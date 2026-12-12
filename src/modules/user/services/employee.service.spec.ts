@@ -65,7 +65,7 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
     };
 
     service = new EmployeeService(
-      dataSource as any,
+      dataSource,
       userRepository,
       profileRepository,
       {} as any,
@@ -207,9 +207,14 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
       organization_id: 'org-1',
       user_profile_id: 'prof-1',
     });
-    profileRepository.findByUserId.mockResolvedValueOnce({ id: 'prof-1', user_id: 'u-1' });
+    profileRepository.findByUserId.mockResolvedValueOnce({
+      id: 'prof-1',
+      user_id: 'u-1',
+    });
     (service as any).educationRepository = {
-      findById: jest.fn().mockResolvedValueOnce({ id: 'edu-9', user_profile_id: 'prof-other' }),
+      findById: jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'edu-9', user_profile_id: 'prof-other' }),
       update: jest.fn(),
     };
 

@@ -106,9 +106,14 @@ describe('AnnouncementService', () => {
         audience: { type: AnnouncementTargetType.ALL },
       });
 
-      expect(res).toEqual({ id: 'ann-1', status: AnnouncementStatus.SCHEDULED });
+      expect(res).toEqual({
+        id: 'ann-1',
+        status: AnnouncementStatus.SCHEDULED,
+      });
       expect(searchIndexingService.indexAnnouncement).not.toHaveBeenCalled();
-      expect(announcementNotificationService.notifyPublished).not.toHaveBeenCalled();
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).not.toHaveBeenCalled();
     });
 
     it('creates INSTANT announcement as PUBLISHED, indexes, and notifies resolved audience', async () => {
@@ -124,26 +129,33 @@ describe('AnnouncementService', () => {
         audience: { type: AnnouncementTargetType.ALL },
       });
 
-      expect(res).toEqual({ id: 'ann-1', status: AnnouncementStatus.PUBLISHED });
+      expect(res).toEqual({
+        id: 'ann-1',
+        status: AnnouncementStatus.PUBLISHED,
+      });
       expect(searchIndexingService.indexAnnouncement).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'ann-1' }),
         'ent-1',
         'org-1',
       );
-      expect(qb.where).toHaveBeenCalledWith('u.organization_id = :orgId', { orgId: 'org-1' });
-      expect(qb.andWhere).toHaveBeenCalledWith('u.enterprise_id = :enterpriseId', {
-        enterpriseId: 'ent-1',
+      expect(qb.where).toHaveBeenCalledWith('u.organization_id = :orgId', {
+        orgId: 'org-1',
       });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        'u.enterprise_id = :enterpriseId',
+        {
+          enterpriseId: 'ent-1',
+        },
+      );
       expect(qb.andWhere).toHaveBeenCalledWith('u.status = :status', {
         status: Status.ACTIVE,
       });
-      expect(announcementNotificationService.notifyPublished).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'ann-1' }),
-        [
-          { id: 'emp-1', email: 'emp1@acme.com' },
-          { id: 'emp-2', email: 'emp2@acme.com' },
-        ],
-      );
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).toHaveBeenCalledWith(expect.objectContaining({ id: 'ann-1' }), [
+        { id: 'emp-1', email: 'emp1@acme.com' },
+        { id: 'emp-2', email: 'emp2@acme.com' },
+      ]);
     });
 
     it('filters recipients by department, location, and employee targets when not ALL', async () => {
@@ -153,18 +165,26 @@ describe('AnnouncementService', () => {
         organization_id: 'org-1',
         ann_status: AnnouncementStatus.PUBLISHED,
         targets: [
-          { target_type: AnnouncementTargetType.DEPARTMENT, target_id: 'dept-1' },
+          {
+            target_type: AnnouncementTargetType.DEPARTMENT,
+            target_id: 'dept-1',
+          },
           { target_type: AnnouncementTargetType.LOCATION, target_id: 'loc-1' },
           { target_type: AnnouncementTargetType.EMPLOYEE, target_id: 'emp-9' },
         ],
       });
-      qb.getMany.mockResolvedValueOnce([{ id: 'emp-9', email: 'emp9@acme.com' }]);
+      qb.getMany.mockResolvedValueOnce([
+        { id: 'emp-9', email: 'emp9@acme.com' },
+      ]);
 
       await service.create('ent-1', 'org-1', 'u-1', {
         title: 'Targeted',
         description_html: '<p>Hi</p>',
         publish_type: AnnouncementPublishType.INSTANT,
-        audience: { type: AnnouncementTargetType.DEPARTMENT, department_ids: ['dept-1'] },
+        audience: {
+          type: AnnouncementTargetType.DEPARTMENT,
+          department_ids: ['dept-1'],
+        },
       });
 
       expect(qb.andWhere).toHaveBeenCalledWith(
@@ -175,7 +195,9 @@ describe('AnnouncementService', () => {
           employeeIds: ['emp-9'],
         },
       );
-      expect(announcementNotificationService.notifyPublished).toHaveBeenCalledTimes(1);
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).toHaveBeenCalledTimes(1);
     });
 
     it('skips notifyPublished when targets are empty', async () => {
@@ -194,7 +216,9 @@ describe('AnnouncementService', () => {
         audience: { type: AnnouncementTargetType.EMPLOYEE },
       });
 
-      expect(announcementNotificationService.notifyPublished).not.toHaveBeenCalled();
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).not.toHaveBeenCalled();
     });
   });
 
@@ -227,17 +251,26 @@ describe('AnnouncementService', () => {
         ],
         2,
       ]);
-      announcementRepository.getReadCounts.mockResolvedValueOnce({ 'ann-1': 5 });
+      announcementRepository.getReadCounts.mockResolvedValueOnce({
+        'ann-1': 5,
+      });
       userRepo.findByIds.mockResolvedValueOnce([
         { id: 'u-1', first_name: 'Asha', last_name: 'Rao' },
       ]);
 
-      const res = await service.findAll('ent-1', 'org-1', { page: 2, limit: 10 });
-
-      expect(announcementRepository.findAll).toHaveBeenCalledWith('ent-1', 'org-1', {
+      const res = await service.findAll('ent-1', 'org-1', {
         page: 2,
         limit: 10,
       });
+
+      expect(announcementRepository.findAll).toHaveBeenCalledWith(
+        'ent-1',
+        'org-1',
+        {
+          page: 2,
+          limit: 10,
+        },
+      );
       expect(res.items[0]).toMatchObject({
         id: 'ann-1',
         created_by_name: 'Asha Rao',
@@ -290,7 +323,9 @@ describe('AnnouncementService', () => {
         created_at: new Date(),
         updated_at: new Date(),
       });
-      announcementRepository.getReadCounts.mockResolvedValueOnce({ 'ann-1': 12 });
+      announcementRepository.getReadCounts.mockResolvedValueOnce({
+        'ann-1': 12,
+      });
 
       const res = await service.findOne('ann-1');
 
@@ -310,7 +345,10 @@ describe('AnnouncementService', () => {
     });
 
     it('throws ForbiddenException when announcement is PUBLISHED or ARCHIVED', async () => {
-      const published = { id: 'ann-1', ann_status: AnnouncementStatus.PUBLISHED };
+      const published = {
+        id: 'ann-1',
+        ann_status: AnnouncementStatus.PUBLISHED,
+      };
       announcementRepository.findById.mockResolvedValueOnce(published);
 
       await expect(
@@ -377,7 +415,10 @@ describe('AnnouncementService', () => {
 
       const res = await service.publish('ann-1', 'u-1');
 
-      expect(res).toEqual({ id: 'ann-1', status: AnnouncementStatus.PUBLISHED });
+      expect(res).toEqual({
+        id: 'ann-1',
+        status: AnnouncementStatus.PUBLISHED,
+      });
       expect(announcementRepository.update).not.toHaveBeenCalled();
     });
 
@@ -404,8 +445,13 @@ describe('AnnouncementService', () => {
         'ent-1',
         'org-1',
       );
-      expect(announcementNotificationService.notifyPublished).toHaveBeenCalled();
-      expect(res).toEqual({ id: 'ann-1', status: AnnouncementStatus.PUBLISHED });
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).toHaveBeenCalled();
+      expect(res).toEqual({
+        id: 'ann-1',
+        status: AnnouncementStatus.PUBLISHED,
+      });
     });
 
     it('publishes all due scheduled announcements and returns count', async () => {
@@ -414,7 +460,9 @@ describe('AnnouncementService', () => {
           id: 'ann-1',
           enterprise_id: 'ent-1',
           organization_id: 'org-1',
-          targets: [{ target_type: AnnouncementTargetType.ALL, target_id: null }],
+          targets: [
+            { target_type: AnnouncementTargetType.ALL, target_id: null },
+          ],
         },
         {
           id: 'ann-2',
@@ -431,7 +479,9 @@ describe('AnnouncementService', () => {
       expect(count).toBe(2);
       expect(announcementRepository.update).toHaveBeenCalledTimes(2);
       expect(searchIndexingService.indexAnnouncement).toHaveBeenCalledTimes(2);
-      expect(announcementNotificationService.notifyPublished).toHaveBeenCalledTimes(1);
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -514,7 +564,10 @@ describe('AnnouncementService', () => {
       const res = await service.remove('ann-1', 'u-1');
 
       expect(auditContext.setPreValue).toHaveBeenCalledWith(draft);
-      expect(announcementRepository.softDelete).toHaveBeenCalledWith(draft, 'u-1');
+      expect(announcementRepository.softDelete).toHaveBeenCalledWith(
+        draft,
+        'u-1',
+      );
       expect(res).toEqual({ success: true });
     });
 
@@ -525,24 +578,24 @@ describe('AnnouncementService', () => {
         ann_status: AnnouncementStatus.DRAFT,
       });
 
-      await expect(service.findOne('ann-other', 'org-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-      await expect(service.getReaders('ann-other', 'org-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.findOne('ann-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        service.getReaders('ann-other', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
       await expect(
         service.update('ann-other', 'u-1', { title: 'Hijack' }, 'org-1'),
       ).rejects.toBeInstanceOf(NotFoundException);
-      await expect(service.publish('ann-other', 'u-1', 'org-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-      await expect(service.archive('ann-other', 'u-1', 'org-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-      await expect(service.remove('ann-other', 'u-1', 'org-1')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.publish('ann-other', 'u-1', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        service.archive('ann-other', 'u-1', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        service.remove('ann-other', 'u-1', 'org-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
 
       await expect(
         service.create('ent-1', 'org-1', 'u-1', {

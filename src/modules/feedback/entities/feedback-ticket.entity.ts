@@ -9,9 +9,13 @@ import { FeedbackPriority } from '../enums/feedback-priority.enum';
 @Index('idx_feedback_ticket_org_status', ['organization_id', 'ticket_status'], {
   where: 'deleted_at IS NULL',
 })
-@Index('idx_feedback_ticket_tenant_type_status', ['enterprise_id', 'type', 'ticket_status'], {
-  where: 'deleted_at IS NULL',
-})
+@Index(
+  'idx_feedback_ticket_tenant_type_status',
+  ['enterprise_id', 'type', 'ticket_status'],
+  {
+    where: 'deleted_at IS NULL',
+  },
+)
 @Index('idx_feedback_ticket_submitted_by', ['submitted_by'], {
   where: 'deleted_at IS NULL',
 })
@@ -50,7 +54,9 @@ export class FeedbackTicket extends BaseEntity {
   affected_module: string | null;
 
   @Column({ type: 'jsonb', nullable: true })
-  attachments: { document_id: string; name: string; mime_type: string }[] | null;
+  attachments:
+    | { document_id: string; name: string; mime_type: string }[]
+    | null;
 
   @Column({ type: 'timestamp', nullable: true })
   resolved_at: Date | null;

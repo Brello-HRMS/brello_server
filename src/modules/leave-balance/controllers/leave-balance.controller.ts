@@ -101,7 +101,6 @@ export class LeaveBalanceController {
       limit: query.limit,
       organizationId: user.organizationId,
     });
-
   }
 
   @Get(':id')

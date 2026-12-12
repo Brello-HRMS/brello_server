@@ -12,14 +12,9 @@ import { OrganizationSubscriptionRepository } from '../../plan/repositories/orga
 import { RazorpayService } from './razorpay.service';
 import { InvoiceService } from './invoice.service';
 import { BillingNotificationService } from './billing-notification.service';
-import {
-  Payment,
-  PaymentStatus,
-} from '../entities/payment.entity';
+import { Payment, PaymentStatus } from '../entities/payment.entity';
 import { Invoice, InvoiceStatus } from '../entities/invoice.entity';
-import {
-  SubscriptionStatus,
-} from '../../plan/entities/organization-subscription.entity';
+import { SubscriptionStatus } from '../../plan/entities/organization-subscription.entity';
 import { BillingCycle } from '../../plan/entities/plan.entity';
 import { Status } from 'src/common/enums';
 
@@ -205,7 +200,9 @@ export class PaymentService {
     );
     if (!payment) throw new NotFoundException('Payment record not found');
     if (payment.organization_id !== args.organizationId) {
-      throw new BadRequestException('Payment does not belong to this organization');
+      throw new BadRequestException(
+        'Payment does not belong to this organization',
+      );
     }
 
     return this.completeSuccessfulPayment(payment, args.organizationId, {
@@ -246,7 +243,9 @@ export class PaymentService {
       ));
     if (!payment) throw new NotFoundException('Payment record not found');
     if (payment.organization_id !== args.organizationId) {
-      throw new BadRequestException('Payment does not belong to this organization');
+      throw new BadRequestException(
+        'Payment does not belong to this organization',
+      );
     }
 
     return this.completeSuccessfulPayment(payment, args.organizationId, {
@@ -325,7 +324,8 @@ export class PaymentService {
 
     // Idempotent: a captured payment id we've already marked succeeded → skip.
     if (paymentId) {
-      const existing = await this.paymentRepo.findByRazorpayPaymentId(paymentId);
+      const existing =
+        await this.paymentRepo.findByRazorpayPaymentId(paymentId);
       if (existing?.payment_status === PaymentStatus.SUCCESS) return;
     }
 
@@ -427,7 +427,9 @@ export class PaymentService {
   private async renewSubscriptionForInvoice(
     invoice: Invoice,
   ): Promise<Date | null> {
-    const sub = await this.subscriptionRepo.findOneById(invoice.subscription_id);
+    const sub = await this.subscriptionRepo.findOneById(
+      invoice.subscription_id,
+    );
     if (!sub) return null;
 
     const now = new Date();

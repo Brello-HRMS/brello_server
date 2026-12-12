@@ -29,7 +29,9 @@ interface AuthPayload {
 @UseGuards(JwtAuthGuard, AccessGuard)
 @Controller('admin/reimbursements')
 export class AdminReimbursementController {
-  constructor(private readonly adminReimbursementService: AdminReimbursementService) {}
+  constructor(
+    private readonly adminReimbursementService: AdminReimbursementService,
+  ) {}
 
   @Get()
   @RequirePermission('REIMBURSEMENT', 'view')

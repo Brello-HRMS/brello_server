@@ -13,7 +13,10 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { LetterTemplateService } from '../services/letter-template.service';
-import { CreateLetterTemplateDto, UpdateLetterTemplateDto } from '../dto/letter-template.dto';
+import {
+  CreateLetterTemplateDto,
+  UpdateLetterTemplateDto,
+} from '../dto/letter-template.dto';
 import { TemplateStatus } from '../enums/template-status.enum';
 import { JwtAuthGuard } from '../../../auth/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../../core/guards/access.guard';
@@ -29,11 +32,18 @@ import { AuditAction } from '../../../audit/enums/audit-action.enum';
 export class LetterTemplateController {
   constructor(private readonly templateService: LetterTemplateService) {}
 
-  @AuditLog(AuditLogModule.LETTER_MANAGEMENT, AuditAction.CREATE, 'letter_template')
+  @AuditLog(
+    AuditLogModule.LETTER_MANAGEMENT,
+    AuditAction.CREATE,
+    'letter_template',
+  )
   @Post()
   @RequirePermission('LETTER_TEMPLATES', 'create')
   @HttpCode(HttpStatus.CREATED)
-  create(@LoggedInUser() user: LoggedInUserInterface, @Body() dto: CreateLetterTemplateDto) {
+  create(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body() dto: CreateLetterTemplateDto,
+  ) {
     return this.templateService.create(user, dto);
   }
 
@@ -45,19 +55,29 @@ export class LetterTemplateController {
     @Query('status') status?: TemplateStatus,
     @Query('search') search?: string,
   ) {
-    return this.templateService.findAll(user, { category_id, template_status: status, search });
+    return this.templateService.findAll(user, {
+      category_id,
+      template_status: status,
+      search,
+    });
   }
 
   @Get(':id')
   @RequirePermission('LETTER_TEMPLATES', 'view')
-  findOne(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  findOne(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.templateService.findOne(user, id);
   }
 
   @Post(':id/preview')
   @RequirePermission('LETTER_TEMPLATES', 'view')
   @HttpCode(HttpStatus.OK)
-  preview(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  preview(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.templateService.preview(user, id);
   }
 
@@ -71,35 +91,63 @@ export class LetterTemplateController {
     return this.templateService.update(user, id, dto);
   }
 
-  @AuditLog(AuditLogModule.LETTER_MANAGEMENT, AuditAction.PUBLISH, 'letter_template')
+  @AuditLog(
+    AuditLogModule.LETTER_MANAGEMENT,
+    AuditAction.PUBLISH,
+    'letter_template',
+  )
   @Post(':id/publish')
   @RequirePermission('LETTER_TEMPLATES', 'edit')
   @HttpCode(HttpStatus.OK)
-  publish(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  publish(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.templateService.publish(user, id);
   }
 
-  @AuditLog(AuditLogModule.LETTER_MANAGEMENT, AuditAction.CREATE, 'letter_template')
+  @AuditLog(
+    AuditLogModule.LETTER_MANAGEMENT,
+    AuditAction.CREATE,
+    'letter_template',
+  )
   @Post(':id/duplicate')
   @RequirePermission('LETTER_TEMPLATES', 'create')
   @HttpCode(HttpStatus.CREATED)
-  duplicate(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  duplicate(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.templateService.duplicate(user, id);
   }
 
-  @AuditLog(AuditLogModule.LETTER_MANAGEMENT, AuditAction.ARCHIVE, 'letter_template')
+  @AuditLog(
+    AuditLogModule.LETTER_MANAGEMENT,
+    AuditAction.ARCHIVE,
+    'letter_template',
+  )
   @Delete(':id')
   @RequirePermission('LETTER_TEMPLATES', 'delete')
   @HttpCode(HttpStatus.OK)
-  archive(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  archive(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.templateService.archive(user, id);
   }
 
-  @AuditLog(AuditLogModule.LETTER_MANAGEMENT, AuditAction.UPDATE, 'letter_template')
+  @AuditLog(
+    AuditLogModule.LETTER_MANAGEMENT,
+    AuditAction.UPDATE,
+    'letter_template',
+  )
   @Post(':id/unarchive')
   @RequirePermission('LETTER_TEMPLATES', 'delete')
   @HttpCode(HttpStatus.OK)
-  unarchive(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  unarchive(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.templateService.unarchive(user, id);
   }
 }

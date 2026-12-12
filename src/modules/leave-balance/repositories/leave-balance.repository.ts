@@ -19,7 +19,6 @@ export interface ListBalanceFilters {
   limit?: number;
 }
 
-
 export interface EmployeeListRow {
   employee_id: string;
   first_name: string | null;
@@ -34,9 +33,6 @@ export interface EmployeeListRow {
   total_available: string;
 }
 
-
-
-
 export interface BalanceListRow {
   balance: LeaveBalance;
   employee_first_name: string | null;
@@ -48,7 +44,6 @@ export interface BalanceListRow {
   avatar_bucket: string | null;
   avatar_key: string | null;
 }
-
 
 @Injectable()
 export class LeaveBalanceRepository {
@@ -161,7 +156,6 @@ export class LeaveBalanceRepository {
       .leftJoin('designations', 'ds', 'ds.id = u.designation_id')
       .where('b.organization_id = :orgId', { orgId: filters.organizationId });
 
-
     if (filters.leaveYear) {
       qb.andWhere('b.leave_year = :year', { year: filters.leaveYear });
     }
@@ -213,7 +207,6 @@ export class LeaveBalanceRepository {
       ds_title?: string | null;
       doc_bucket?: string | null;
       doc_key?: string | null;
-
     }
 
     const result = await qb.getRawAndEntities<RawJoin>();
@@ -231,7 +224,6 @@ export class LeaveBalanceRepository {
         designation_name: raw.ds_title ?? null,
         avatar_bucket: raw.doc_bucket ?? null,
         avatar_key: raw.doc_key ?? null,
-
       };
     });
 
@@ -277,7 +269,9 @@ export class LeaveBalanceRepository {
       .leftJoin('document', 'doc', 'doc.id = up.photo_id')
       .where('u.organization_id = :orgId', { orgId: filters.organizationId })
 
-      .andWhere('b.organization_id = :orgId', { orgId: filters.organizationId });
+      .andWhere('b.organization_id = :orgId', {
+        orgId: filters.organizationId,
+      });
 
     if (filters.leaveYear) {
       qb.andWhere('b.leave_year = :year', { year: filters.leaveYear });
@@ -299,7 +293,6 @@ export class LeaveBalanceRepository {
     qb.groupBy(
       'u.id, u.first_name, u.middle_name, u.last_name, u.code, d.name, ds.title, doc.bucket, doc.object_key',
     );
-
 
     const sortMapping: Record<string, string> = {
       employee_name: 'u.first_name',

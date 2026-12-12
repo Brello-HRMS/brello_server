@@ -13,9 +13,7 @@ import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { AttendanceRecordRepository } from '../repositories/attendance-record.repository';
 import { AttendanceRuleRepository } from '../repositories/attendance-rule.repository';
 import { RuleAssignmentRepository } from '../repositories/rule-assignment.repository';
-import {
-  AUDIT_SERVICE_TOKEN,
-} from '../../audit/interfaces/audit-service.interface';
+import { AUDIT_SERVICE_TOKEN } from '../../audit/interfaces/audit-service.interface';
 import type { IAuditService } from '../../audit/interfaces/audit-service.interface';
 import { AuditAction } from '../../audit/enums/audit-action.enum';
 import { AuditLogModule } from '../../audit/enums/audit-log-module.enum';

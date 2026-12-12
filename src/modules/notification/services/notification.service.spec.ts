@@ -1,5 +1,6 @@
 jest.mock('@react-email/render', () => ({
-  render: async (el: any) => require('react-dom/server').renderToStaticMarkup(el),
+  render: async (el: any) =>
+    require('react-dom/server').renderToStaticMarkup(el),
 }));
 
 import { NotificationService } from './notification.service';
@@ -123,8 +124,12 @@ describe('NotificationService & EmailNotificationService', () => {
 
     // u-mgr + u-hr = 2 recipients -> 2 emails
     expect(emailQueue.add).toHaveBeenCalledTimes(2);
-    const emailedAddresses = emailQueue.add.mock.calls.map((c: any[]) => c[1].target_email);
-    expect(emailedAddresses).toEqual(expect.arrayContaining(['mgr@acme.com', 'hr@acme.com']));
+    const emailedAddresses = emailQueue.add.mock.calls.map(
+      (c: any[]) => c[1].target_email,
+    );
+    expect(emailedAddresses).toEqual(
+      expect.arrayContaining(['mgr@acme.com', 'hr@acme.com']),
+    );
   });
 
   it('notifyOrgAdmins broadcasts to all active org ADMIN users', async () => {
@@ -136,8 +141,12 @@ describe('NotificationService & EmailNotificationService', () => {
     });
 
     expect(emailQueue.add).toHaveBeenCalledTimes(2);
-    const emailedAddresses = emailQueue.add.mock.calls.map((c: any[]) => c[1].target_email);
-    expect(emailedAddresses).toEqual(expect.arrayContaining(['mgr@acme.com', 'hr@acme.com']));
+    const emailedAddresses = emailQueue.add.mock.calls.map(
+      (c: any[]) => c[1].target_email,
+    );
+    expect(emailedAddresses).toEqual(
+      expect.arrayContaining(['mgr@acme.com', 'hr@acme.com']),
+    );
   });
 
   it('EmailNotificationService renders branded NotificationEmail HTML for non-specialized templates', async () => {

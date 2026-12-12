@@ -22,7 +22,9 @@ export class RecentSearchRepository {
 
   private getTableName(): string {
     const metadata = this.dataSource.getMetadata(RecentSearch);
-    return metadata.schema ? `"${metadata.schema}"."${metadata.tableName}"` : `"${metadata.tableName}"`;
+    return metadata.schema
+      ? `"${metadata.schema}"."${metadata.tableName}"`
+      : `"${metadata.tableName}"`;
   }
 
   async save(input: SaveRecentSearchInput): Promise<void> {
@@ -41,7 +43,12 @@ export class RecentSearchRepository {
           AND entity_id = $3
           AND entity_type = $4
         `,
-        [input.user_id, input.enterprise_id, input.entity_id, input.entity_type],
+        [
+          input.user_id,
+          input.enterprise_id,
+          input.entity_id,
+          input.entity_type,
+        ],
       );
     } else if (input.query) {
       await this.dataSource.query(

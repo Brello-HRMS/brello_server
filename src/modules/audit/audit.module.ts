@@ -23,10 +23,7 @@ import { AUDIT_SERVICE_TOKEN } from './interfaces/audit-service.interface';
  */
 @Global()
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([SystemAuditLog, User]),
-    RbacModule,
-  ],
+  imports: [TypeOrmModule.forFeature([SystemAuditLog, User]), RbacModule],
   controllers: [AuditController, PlatformAuditController],
   providers: [
     AuditLogRepository,
@@ -43,10 +40,6 @@ import { AUDIT_SERVICE_TOKEN } from './interfaces/audit-service.interface';
       useExisting: AuditInterceptor,
     },
   ],
-  exports: [
-    AUDIT_SERVICE_TOKEN,
-    AuditContextService,
-    AuditInterceptor,
-  ],
+  exports: [AUDIT_SERVICE_TOKEN, AuditContextService, AuditInterceptor],
 })
 export class AuditCoreModule {}

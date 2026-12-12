@@ -48,7 +48,9 @@ describe('RecentSearchRepository', () => {
   it('scopes deleteById and clearAll strictly to user_id and enterprise_id, and skips blank IDs', async () => {
     await repo.deleteById('rs-1', 'user-1', 'ent-1');
     expect(dataSource.query).toHaveBeenCalledWith(
-      expect.stringContaining('WHERE id = $1 AND user_id = $2 AND enterprise_id = $3'),
+      expect.stringContaining(
+        'WHERE id = $1 AND user_id = $2 AND enterprise_id = $3',
+      ),
       ['rs-1', 'user-1', 'ent-1'],
     );
 

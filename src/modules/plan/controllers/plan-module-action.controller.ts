@@ -65,7 +65,11 @@ export class PlanModuleActionController {
     @Param('moduleId', ParseUUIDPipe) moduleId: string,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.planModuleActionService.findByPlanAndModule(planId, moduleId, user);
+    return this.planModuleActionService.findByPlanAndModule(
+      planId,
+      moduleId,
+      user,
+    );
   }
 
   @Get(':id')
@@ -86,7 +90,11 @@ export class PlanModuleActionController {
     @Body() updatePlanModuleActionDto: UpdatePlanModuleActionDto,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.planModuleActionService.update(id, updatePlanModuleActionDto, user);
+    return this.planModuleActionService.update(
+      id,
+      updatePlanModuleActionDto,
+      user,
+    );
   }
 
   @Delete(':id')

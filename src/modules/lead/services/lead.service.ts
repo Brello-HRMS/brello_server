@@ -163,7 +163,9 @@ export class LeadService {
       where: { id: planId, status: Status.ACTIVE },
     });
     if (!plan) {
-      throw new BadRequestException('Selected plan was not found or is inactive');
+      throw new BadRequestException(
+        'Selected plan was not found or is inactive',
+      );
     }
     return plan;
   }
@@ -219,9 +221,13 @@ export class LeadService {
       event_type: 'auth.otp',
       title: 'Verify Your Email',
       message: `Your verification OTP is ${otp}. It will expire in 10 minutes.`,
-      metadata: { template: 'otp', otp, purpose: 'signup', expiresInMinutes: 10 },
+      metadata: {
+        template: 'otp',
+        otp,
+        purpose: 'signup',
+        expiresInMinutes: 10,
+      },
     });
-
   }
 
   private async validateAndConsumeOtp(

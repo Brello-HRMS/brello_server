@@ -24,6 +24,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run ESLint
+        run: npm run lint:check
+
       - name: TypeScript typecheck (all sources & specs)
         run: npx tsc -p tsconfig.json --noEmit
 

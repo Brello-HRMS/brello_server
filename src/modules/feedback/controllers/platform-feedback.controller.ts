@@ -26,7 +26,9 @@ interface AuthPayload {
 @UseGuards(JwtAuthGuard, PlatformAdminGuard)
 @Controller('platform/feedback-tickets')
 export class PlatformFeedbackController {
-  constructor(private readonly platformFeedbackService: PlatformFeedbackService) {}
+  constructor(
+    private readonly platformFeedbackService: PlatformFeedbackService,
+  ) {}
 
   @Get('stats')
   getStats() {

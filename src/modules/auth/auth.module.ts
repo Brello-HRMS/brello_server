@@ -71,4 +71,4 @@ import { AuditCoreModule } from '../audit/audit.module';
   ],
   exports: [AuthService, PlatformAdminAuthService],
 })
-export class AuthModule { }
+export class AuthModule {}

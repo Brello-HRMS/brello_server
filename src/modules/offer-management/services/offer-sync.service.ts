@@ -1,4 +1,9 @@
-import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 import { OfferRepository } from '../repositories/offer.repository';
 import { OfferCandidateRepository } from '../repositories/offer-candidate.repository';
@@ -9,8 +14,15 @@ import { OfferStatus } from '../enums/offer-status.enum';
 import { OfferTimelineEvent } from '../enums/offer-timeline-event.enum';
 import { Status } from '../../../common/enums';
 import { CreateEmployeeDto } from '../../user/dto';
-import { UserType, EmploymentType, WorkLocation } from '../../user/enums/user.enum';
-import { ComponentType, CalculationType } from '../../payroll/enums/payroll.enum';
+import {
+  UserType,
+  EmploymentType,
+  WorkLocation,
+} from '../../user/enums/user.enum';
+import {
+  ComponentType,
+  CalculationType,
+} from '../../payroll/enums/payroll.enum';
 
 // NOTE: no UserRepository / EmployeeSalaryRepository imports here — this service talks to
 // the `user` and `payroll` modules only through their service interfaces (EmployeeService,
@@ -78,7 +90,9 @@ export class OfferSyncService {
       organization_id: offer.organization_id,
       profile: {
         type: UserType.EMPLOYEE,
-        joiningDate: offer.joining_date ? new Date(offer.joining_date).toISOString() : undefined,
+        joiningDate: offer.joining_date
+          ? new Date(offer.joining_date).toISOString()
+          : undefined,
         employmentType: offer.employment_type as unknown as EmploymentType,
         workLocation: offer.work_mode as unknown as WorkLocation,
         noticePeriod: offer.notice_period_days ?? 30,
@@ -95,7 +109,11 @@ export class OfferSyncService {
 
     await this.assignSalaryFromOffer(offer, userId);
     await this.employeeService.onboardEmployee(userId, actorId);
-    await this.finalizeSync(offer, userId, 'Offer synced to create Employee record');
+    await this.finalizeSync(
+      offer,
+      userId,
+      'Offer synced to create Employee record',
+    );
 
     this.logger.log(`Successfully synced offer ${offer.id} -> User ${userId}`);
     return { userId };
@@ -140,20 +158,34 @@ export class OfferSyncService {
       'Offer synced — employee profile completed via onboarding wizard',
     );
 
-    this.logger.log(`Successfully linked offer ${offer.id} -> User ${employeeId}`);
+    this.logger.log(
+      `Successfully linked offer ${offer.id} -> User ${employeeId}`,
+    );
     return { userId: employeeId };
   }
 
   // Always via EmployeeSalaryEngine (payroll's own service), never by importing
   // EmployeeSalaryRepository/SalaryStructureBuilder here directly.
   private async assignSalaryFromOffer(
-    offer: { enterprise_id: string; organization_id: string; salary_components: { name: string; amount: number; type: string }[] | null; ctc_annual: number | null; joining_date: string | Date | null; salary_structure_id: string | null },
+    offer: {
+      enterprise_id: string;
+      organization_id: string;
+      salary_components:
+        | { name: string; amount: number; type: string }[]
+        | null;
+      ctc_annual: number | null;
+      joining_date: string | Date | null;
+      salary_structure_id: string | null;
+    },
     userId: string,
   ): Promise<void> {
-    if (!offer.salary_components || offer.salary_components.length === 0) return;
+    if (!offer.salary_components || offer.salary_components.length === 0)
+      return;
 
     const ctc = Number(offer.ctc_annual ?? 0);
-    const effectiveFromDate = offer.joining_date ? new Date(offer.joining_date) : new Date();
+    const effectiveFromDate = offer.joining_date
+      ? new Date(offer.joining_date)
+      : new Date();
 
     if (offer.salary_structure_id) {
       const overrides: Record<string, number> = {};
@@ -161,13 +193,17 @@ export class OfferSyncService {
         overrides[c.name] = Number(c.amount);
       }
 
-      await this.employeeSalaryEngine.assignSalary(offer.enterprise_id, offer.organization_id, {
-        user_id: userId,
-        template_id: offer.salary_structure_id,
-        ctc,
-        effective_from: effectiveFromDate.toISOString(),
-        overrides,
-      });
+      await this.employeeSalaryEngine.assignSalary(
+        offer.enterprise_id,
+        offer.organization_id,
+        {
+          user_id: userId,
+          template_id: offer.salary_structure_id,
+          ctc,
+          effective_from: effectiveFromDate.toISOString(),
+          overrides,
+        },
+      );
     } else {
       // Offer has no salary template — build a flat component list and assign it ad-hoc.
       const components = offer.salary_components.map((c, i) => ({
@@ -179,12 +215,16 @@ export class OfferSyncService {
         calculation_priority: i + 1,
       }));
 
-      await this.employeeSalaryEngine.assignAdHocSalary(offer.enterprise_id, offer.organization_id, {
-        user_id: userId,
-        ctc,
-        effective_from: effectiveFromDate,
-        components,
-      });
+      await this.employeeSalaryEngine.assignAdHocSalary(
+        offer.enterprise_id,
+        offer.organization_id,
+        {
+          user_id: userId,
+          ctc,
+          effective_from: effectiveFromDate,
+          components,
+        },
+      );
     }
   }
 

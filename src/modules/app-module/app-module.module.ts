@@ -29,7 +29,12 @@ import { RbacModule } from '../rbac/rbac.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([AppModuleEntity, Action, ModuleAccess, UserRoleMap]),
+    TypeOrmModule.forFeature([
+      AppModuleEntity,
+      Action,
+      ModuleAccess,
+      UserRoleMap,
+    ]),
     PlanModule,
     RoleModule,
     RbacModule,

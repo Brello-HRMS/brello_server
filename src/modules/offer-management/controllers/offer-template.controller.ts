@@ -34,7 +34,11 @@ import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interface
 export class OfferTemplateController {
   constructor(private readonly templateService: OfferTemplateService) {}
 
-  @AuditLog(AuditLogModule.OFFER_MANAGEMENT, AuditAction.CREATE, 'offer_template')
+  @AuditLog(
+    AuditLogModule.OFFER_MANAGEMENT,
+    AuditAction.CREATE,
+    'offer_template',
+  )
   @Post()
   @RequirePermission('OFFER_CANDIDATES', 'create')
   @HttpCode(HttpStatus.CREATED)
@@ -73,7 +77,11 @@ export class OfferTemplateController {
     return this.templateService.update(user, id, dto);
   }
 
-  @AuditLog(AuditLogModule.OFFER_MANAGEMENT, AuditAction.PUBLISH, 'offer_template')
+  @AuditLog(
+    AuditLogModule.OFFER_MANAGEMENT,
+    AuditAction.PUBLISH,
+    'offer_template',
+  )
   @Post(':id/publish')
   @RequirePermission('OFFER_CANDIDATES', 'edit')
   @HttpCode(HttpStatus.OK)
@@ -84,7 +92,11 @@ export class OfferTemplateController {
     return this.templateService.publish(user, id);
   }
 
-  @AuditLog(AuditLogModule.OFFER_MANAGEMENT, AuditAction.CREATE, 'offer_template')
+  @AuditLog(
+    AuditLogModule.OFFER_MANAGEMENT,
+    AuditAction.CREATE,
+    'offer_template',
+  )
   @Post(':id/duplicate')
   @RequirePermission('OFFER_CANDIDATES', 'create')
   @HttpCode(HttpStatus.CREATED)
@@ -95,7 +107,11 @@ export class OfferTemplateController {
     return this.templateService.duplicate(user, id);
   }
 
-  @AuditLog(AuditLogModule.OFFER_MANAGEMENT, AuditAction.ARCHIVE, 'offer_template')
+  @AuditLog(
+    AuditLogModule.OFFER_MANAGEMENT,
+    AuditAction.ARCHIVE,
+    'offer_template',
+  )
   @Delete(':id')
   @RequirePermission('OFFER_CANDIDATES', 'delete')
   @HttpCode(HttpStatus.OK)

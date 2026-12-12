@@ -50,11 +50,18 @@ export class GlobalSearchDocumentRepository {
 
   private getTableName(): string {
     const metadata = this.dataSource.getMetadata(GlobalSearchDocument);
-    return metadata.schema ? `"${metadata.schema}"."${metadata.tableName}"` : `"${metadata.tableName}"`;
+    return metadata.schema
+      ? `"${metadata.schema}"."${metadata.tableName}"`
+      : `"${metadata.tableName}"`;
   }
 
   async upsert(input: UpsertSearchDocumentInput): Promise<void> {
-    if (!input.enterprise_id?.trim() || !input.entity_id?.trim() || !input.entity_type?.trim() || !input.title?.trim()) {
+    if (
+      !input.enterprise_id?.trim() ||
+      !input.entity_id?.trim() ||
+      !input.entity_type?.trim() ||
+      !input.title?.trim()
+    ) {
       return;
     }
 
@@ -144,7 +151,9 @@ export class GlobalSearchDocumentRepository {
     const isPlatformAdmin = Boolean(options?.isPlatformAdmin);
     const moduleKey = options?.moduleKey?.trim() || null;
     const safeOrganizationId = organizationId?.trim() || null;
-    const safePermissions = Array.isArray(userPermissions) ? userPermissions : [];
+    const safePermissions = Array.isArray(userPermissions)
+      ? userPermissions
+      : [];
 
     return this.dataSource.query<SearchResult[]>(
       `

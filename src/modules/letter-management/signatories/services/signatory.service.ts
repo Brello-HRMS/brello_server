@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { SignatoryRepository } from '../repositories/signatory.repository';
 import { Signatory } from '../entities/signatory.entity';
 import { CreateSignatoryDto, UpdateSignatoryDto } from '../dto/signatory.dto';
@@ -30,7 +35,9 @@ export class SignatoryService {
     dto: CreateSignatoryDto,
     file: UploadedFile,
   ): Promise<Signatory> {
-    this.logger.log(`Creating signatory: ${dto.name} for org: ${user.organizationId}`);
+    this.logger.log(
+      `Creating signatory: ${dto.name} for org: ${user.organizationId}`,
+    );
 
     const document = await this.documentService.uploadDocument(
       user,
@@ -64,7 +71,10 @@ export class SignatoryService {
   }
 
   async findOne(user: LoggedInUser, id: string): Promise<Signatory> {
-    const signatory = await this.signatoryRepository.findOneByOrg(id, user.organizationId);
+    const signatory = await this.signatoryRepository.findOneByOrg(
+      id,
+      user.organizationId,
+    );
 
     if (!signatory) {
       throw new NotFoundException(`Signatory with ID '${id}' not found`);
@@ -73,14 +83,25 @@ export class SignatoryService {
     return signatory;
   }
 
-  async update(user: LoggedInUser, id: string, dto: UpdateSignatoryDto): Promise<Signatory> {
-    this.logger.log(`Updating signatory: ${id} for org: ${user.organizationId}`);
+  async update(
+    user: LoggedInUser,
+    id: string,
+    dto: UpdateSignatoryDto,
+  ): Promise<Signatory> {
+    this.logger.log(
+      `Updating signatory: ${id} for org: ${user.organizationId}`,
+    );
 
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     if (dto.is_default === true && !existing.is_default) {
-      await this.signatoryRepository.clearDefaultForOrg(user.organizationId, id);
+      await this.signatoryRepository.clearDefaultForOrg(
+        user.organizationId,
+        id,
+      );
     }
 
     const updated = await this.signatoryRepository.update(id, {
@@ -89,17 +110,23 @@ export class SignatoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Signatory with ID '${id}' not found after update`);
+      throw new NotFoundException(
+        `Signatory with ID '${id}' not found after update`,
+      );
     }
 
     return updated;
   }
 
   async setDefault(user: LoggedInUser, id: string): Promise<Signatory> {
-    this.logger.log(`Setting signatory ${id} as default for org: ${user.organizationId}`);
+    this.logger.log(
+      `Setting signatory ${id} as default for org: ${user.organizationId}`,
+    );
 
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     await this.signatoryRepository.clearDefaultForOrg(user.organizationId, id);
 
@@ -109,17 +136,23 @@ export class SignatoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Signatory with ID '${id}' not found after update`);
+      throw new NotFoundException(
+        `Signatory with ID '${id}' not found after update`,
+      );
     }
 
     return updated;
   }
 
   async archive(user: LoggedInUser, id: string): Promise<Signatory> {
-    this.logger.log(`Archiving signatory: ${id} for org: ${user.organizationId}`);
+    this.logger.log(
+      `Archiving signatory: ${id} for org: ${user.organizationId}`,
+    );
 
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     if (existing.is_default) {
       throw new ConflictException(
@@ -133,20 +166,26 @@ export class SignatoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Signatory with ID '${id}' not found after update`);
+      throw new NotFoundException(
+        `Signatory with ID '${id}' not found after update`,
+      );
     }
 
     return updated;
   }
 
   async unarchive(user: LoggedInUser, id: string): Promise<Signatory> {
-    this.logger.log(`Unarchiving signatory: ${id} for org: ${user.organizationId}`);
+    this.logger.log(
+      `Unarchiving signatory: ${id} for org: ${user.organizationId}`,
+    );
 
     const existing = await this.findOne(user, id);
     if (existing.status !== Status.ARCHIVED) {
       throw new ConflictException('Only archived signatories can be restored');
     }
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updated = await this.signatoryRepository.update(id, {
       status: Status.ACTIVE,
@@ -154,7 +193,9 @@ export class SignatoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Signatory with ID '${id}' not found after restore`);
+      throw new NotFoundException(
+        `Signatory with ID '${id}' not found after restore`,
+      );
     }
 
     return updated;

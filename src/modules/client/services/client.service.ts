@@ -50,7 +50,11 @@ export class ClientService {
     };
 
     const client = await this.clientRepository.create(clientData as any);
-    this.searchIndexingService.indexClient(client, user.enterpriseId, user.organizationId);
+    this.searchIndexingService.indexClient(
+      client,
+      user.enterpriseId,
+      user.organizationId,
+    );
     return client;
   }
 
@@ -95,7 +99,9 @@ export class ClientService {
     this.logger.log(`Updating client: ${id}`);
 
     const existing = await this.findOne(id, user);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updatedClient = await this.clientRepository.update(id, {
       ...dto,
@@ -109,7 +115,11 @@ export class ClientService {
       );
     }
 
-    this.searchIndexingService.indexClient(updatedClient, user.enterpriseId, user.organizationId);
+    this.searchIndexingService.indexClient(
+      updatedClient,
+      user.enterpriseId,
+      user.organizationId,
+    );
     return updatedClient;
   }
 

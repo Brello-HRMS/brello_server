@@ -52,7 +52,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
           : HttpStatus[status];
     } else if (exception.name === 'QueryFailedError') {
       // Handle TypeORM/Postgres errors
-      const dbError = exception as any;
+      const dbError = exception;
       switch (dbError.code) {
         case '23505': // Unique Violation
           status = HttpStatus.CONFLICT;
@@ -66,7 +66,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
           break;
         case '22P02': // Invalid Text Representation / Enum
           status = HttpStatus.BAD_REQUEST;
-          message = 'Invalid input format for one or more fields. Check enum values.';
+          message =
+            'Invalid input format for one or more fields. Check enum values.';
           errorCode = 'INVALID_INPUT_FORMAT';
           break;
         case '23503': // Foreign Key Violation

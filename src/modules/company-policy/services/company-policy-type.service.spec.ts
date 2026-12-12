@@ -74,11 +74,14 @@ describe('CompanyPolicyTypeService', () => {
     });
 
     it('throws ConflictException when a policy type with the same name already exists in org', async () => {
-      typeRepository.findByName.mockResolvedValueOnce({ id: 'existing-1', name: 'Travel' });
+      typeRepository.findByName.mockResolvedValueOnce({
+        id: 'existing-1',
+        name: 'Travel',
+      });
 
-      await expect(service.create(user, { name: 'Travel' })).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        service.create(user, { name: 'Travel' }),
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(typeRepository.create).not.toHaveBeenCalled();
     });
   });
@@ -124,7 +127,10 @@ describe('CompanyPolicyTypeService', () => {
         is_system: false,
       };
       typeRepository.findOneById.mockResolvedValueOnce(existing);
-      typeRepository.update.mockResolvedValueOnce({ ...existing, name: 'Expense' });
+      typeRepository.update.mockResolvedValueOnce({
+        ...existing,
+        name: 'Expense',
+      });
 
       const res = await service.update(user, 'type-1', { name: 'Expense' });
 
@@ -170,7 +176,9 @@ describe('CompanyPolicyTypeService', () => {
       });
       policyRepository.countByTypeId.mockResolvedValueOnce(0);
 
-      const res = await service.update(user, 'type-1', { status: Status.INACTIVE });
+      const res = await service.update(user, 'type-1', {
+        status: Status.INACTIVE,
+      });
       expect(res.status).toBe(Status.INACTIVE);
     });
 

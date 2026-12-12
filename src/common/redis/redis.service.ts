@@ -16,10 +16,17 @@ export class RedisService implements OnModuleDestroy {
     const port = this.configService.get<number>('redis.port', 6379);
     const password = this.configService.get<string>('redis.password');
 
-    const client = new Redis({ host, port, ...(password ? { password } : {}), lazyConnect: false });
+    const client = new Redis({
+      host,
+      port,
+      ...(password ? { password } : {}),
+      lazyConnect: false,
+    });
 
     client.on('connect', () => this.logger.log(`Redis ${label} connected`));
-    client.on('error', (err) => this.logger.error(`Redis ${label} error: ${err.message}`));
+    client.on('error', (err) =>
+      this.logger.error(`Redis ${label} error: ${err.message}`),
+    );
 
     return client;
   }

@@ -102,7 +102,13 @@ describe('GlobalSearchDocumentRepository', () => {
     await expect(repo.search('ent-1', 'org-1', '   ', [])).resolves.toEqual([]);
     expect(dataSource.query).not.toHaveBeenCalled();
 
-    await repo.search('ent-1', 'org-1', 'ash', undefined as unknown as string[], -5);
+    await repo.search(
+      'ent-1',
+      'org-1',
+      'ash',
+      undefined as unknown as string[],
+      -5,
+    );
     expect(dataSource.query.mock.calls[0][1][3]).toBe(1);
     expect(dataSource.query.mock.calls[0][1][4]).toEqual([]);
 

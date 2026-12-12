@@ -152,7 +152,11 @@ export class OfferController {
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.syncService.syncToEmployee(id, user.organizationId, user.userId);
+    return this.syncService.syncToEmployee(
+      id,
+      user.organizationId,
+      user.userId,
+    );
   }
 
   /**
@@ -169,6 +173,10 @@ export class OfferController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: LinkEmployeeDto,
   ) {
-    return this.syncService.linkEmployeeAndAssignSalary(id, user.organizationId, dto.employee_id);
+    return this.syncService.linkEmployeeAndAssignSalary(
+      id,
+      user.organizationId,
+      dto.employee_id,
+    );
   }
 }

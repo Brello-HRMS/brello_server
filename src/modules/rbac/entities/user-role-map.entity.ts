@@ -10,7 +10,6 @@ import {
 import { Role } from '../../role/entities/role.entity';
 import { User } from '../../user/entities/user.entity';
 
-
 /**
  * UserRoleMap Entity
  *
@@ -40,7 +39,6 @@ export class UserRoleMap {
   @ManyToOne(() => User, { eager: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user: User;
-
 
   /** Organization scope for this role assignment */
   @Column({ type: 'uuid' })

@@ -1,9 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { PayrollProcessingService } from './payroll-processing.service';
-import {
-  PayrollItemStatus,
-  PayrollRunStatus,
-} from '../enums/payroll.enum';
+import { PayrollItemStatus, PayrollRunStatus } from '../enums/payroll.enum';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 
 const user: LoggedInUser = {
@@ -227,7 +224,11 @@ describe('PayrollProcessingService', () => {
     });
 
     it('locks a completed run, marks reimbursements paid, and freezes it', async () => {
-      const run = { id: 'run1', run_status: PayrollRunStatus.COMPLETED, total_net: 9500 };
+      const run = {
+        id: 'run1',
+        run_status: PayrollRunStatus.COMPLETED,
+        total_net: 9500,
+      };
       runService.getRun.mockResolvedValue(run);
       itemRepo.countByStatus.mockResolvedValue({
         [PayrollItemStatus.PENDING]: 0,
@@ -293,7 +294,9 @@ describe('PayrollProcessingService', () => {
       const item = makeItem({ item_status: PayrollItemStatus.PROCESSED });
       itemRepo.findAllByRun.mockResolvedValue([item]);
 
-      const result = await service.disburse(user, 'run1', { reference: 'UTR-99' });
+      const result = await service.disburse(user, 'run1', {
+        reference: 'UTR-99',
+      });
 
       expect(item.payout_status).toBe('paid');
       expect(item.paid_at).toBeDefined();
@@ -308,13 +311,16 @@ describe('PayrollProcessingService', () => {
         run_status: PayrollRunStatus.COMPLETED,
       });
 
-      await expect(
-        service.disburse(user, 'run1', {}),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.disburse(user, 'run1', {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
 
     it('rejects disburse with 0 processed items, invalid/unprocessed item_ids, duplicate disburse, or negative net pay', async () => {
-      const lockedRun = { id: 'run1', run_status: PayrollRunStatus.LOCKED } as any;
+      const lockedRun = {
+        id: 'run1',
+        run_status: PayrollRunStatus.LOCKED,
+      } as any;
       runService.getRun.mockResolvedValue(lockedRun);
 
       // 0 processed items
@@ -327,7 +333,11 @@ describe('PayrollProcessingService', () => {
 
       // Unknown or error item_id in subset
       itemRepo.findAllByRun.mockResolvedValueOnce([
-        makeItem({ id: 'i1', item_status: PayrollItemStatus.PROCESSED, net: 5000 }),
+        makeItem({
+          id: 'i1',
+          item_status: PayrollItemStatus.PROCESSED,
+          net: 5000,
+        }),
       ]);
       await expect(
         service.disburse(user, 'run1', { item_ids: ['i1', 'missing-id'] }),
@@ -371,7 +381,9 @@ describe('PayrollProcessingService', () => {
       });
       itemRepo.findAllByRun.mockResolvedValueOnce([zeroNetItem]);
 
-      const res = await service.disburse(user, 'run1', { reference: '  ZERO-SETTLE  ' });
+      const res = await service.disburse(user, 'run1', {
+        reference: '  ZERO-SETTLE  ',
+      });
       expect(res.marked_paid).toBe(1);
       expect(res.is_disbursed).toBe(true);
       expect(run.disbursement_reference).toBe('ZERO-SETTLE');
@@ -386,7 +398,10 @@ describe('PayrollProcessingService', () => {
       });
       const item = makeItem();
       itemRepo.findAllByRun.mockResolvedValue([item]);
-      adjustmentRepo.sumForUser.mockResolvedValueOnce({ bonus: 0, deduction: 50000 });
+      adjustmentRepo.sumForUser.mockResolvedValueOnce({
+        bonus: 0,
+        deduction: 50000,
+      });
       calcEngine.calculate.mockResolvedValueOnce({
         gross: 0,
         deductions_total: 0,
@@ -462,7 +477,11 @@ describe('PayrollProcessingService', () => {
         pay_period_to: new Date('2026-06-30T00:00:00Z'),
         total_working_days: 30,
       });
-      const item = makeItem({ total_working_days: 30, present_days: 30, lop_days: 0 });
+      const item = makeItem({
+        total_working_days: 30,
+        present_days: 30,
+        lop_days: 0,
+      });
       itemRepo.findAllByRun.mockResolvedValue([item]);
       calcEngine.calculate.mockResolvedValue({
         ...makeEngineResult(),
@@ -531,7 +550,11 @@ describe('PayrollProcessingService', () => {
         pay_period_to: new Date('2026-06-30T00:00:00Z'),
         total_working_days: 30,
       });
-      const staleItem = makeItem({ total_working_days: 30, present_days: 0, lop_days: 0 });
+      const staleItem = makeItem({
+        total_working_days: 30,
+        present_days: 0,
+        lop_days: 0,
+      });
       itemRepo.findAllByRun.mockResolvedValue([staleItem]);
 
       await liveService.process(user, 'run-zero');

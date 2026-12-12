@@ -39,7 +39,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly cookieService: CookieService,
-  ) { }
+  ) {}
 
   @Post('login')
   @UseGuards(ThrottlerGuard)
@@ -50,7 +50,10 @@ export class AuthController {
     @Res({ passthrough: true }) res: express.Response,
     @Req() req: express.Request,
   ) {
-    const context = { ip: req.ip, userAgent: req.headers['user-agent'] as string };
+    const context = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    };
     const result = await this.authService.loginWithPassword(loginDto, context);
 
     if (result.refresh_token) {
@@ -78,7 +81,10 @@ export class AuthController {
     @Res({ passthrough: true }) res: express.Response,
     @Req() req: express.Request,
   ) {
-    const context = { ip: req.ip, userAgent: req.headers['user-agent'] as string };
+    const context = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    };
     const result = await this.authService.loginWithOtp(dto, context);
 
     if (result.refresh_token) {
@@ -117,8 +123,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: express.Response,
     @Req() req: express.Request,
   ) {
-    const context = { ip: req.ip, userAgent: req.headers['user-agent'] as string };
-    await this.authService.logout(user.sessionId, user.userId, context, user.enterpriseId, user.organizationId);
+    const context = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    };
+    await this.authService.logout(
+      user.sessionId,
+      user.userId,
+      context,
+      user.enterpriseId,
+      user.organizationId,
+    );
     this.cookieService.clearRefreshTokenCookie(res);
   }
 

@@ -69,14 +69,18 @@ export class EmployeeSalaryRepository {
     });
   }
 
-  async findSalaryWithComponents(salaryId: string): Promise<EmployeeSalary | null> {
+  async findSalaryWithComponents(
+    salaryId: string,
+  ): Promise<EmployeeSalary | null> {
     return this.salaryRepo.findOne({
       where: { id: salaryId },
       relations: ['components'],
     });
   }
 
-  async createNewVersion(payload: CreateSalaryVersionPayload): Promise<EmployeeSalary> {
+  async createNewVersion(
+    payload: CreateSalaryVersionPayload,
+  ): Promise<EmployeeSalary> {
     const existing = await this.salaryRepo.findOne({
       where: { user_id: payload.user_id, is_active: true },
     });
@@ -162,7 +166,9 @@ export class EmployeeSalaryRepository {
       .andWhere('profile.type = :type', { type: 'EMPLOYEE' });
 
     if (query.department_id) {
-      qb.andWhere('user.department_id = :deptId', { deptId: query.department_id });
+      qb.andWhere('user.department_id = :deptId', {
+        deptId: query.department_id,
+      });
     }
     if (query.search) {
       qb.andWhere(

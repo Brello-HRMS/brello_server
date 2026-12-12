@@ -69,5 +69,7 @@ export class OfferCandidate extends BaseEntity {
 
   /** Pre-onboarding documents uploaded by the candidate after acceptance. */
   @Column({ type: 'jsonb', nullable: true })
-  onboarding_documents: { name: string; url: string; uploaded_at: string }[] | null;
+  onboarding_documents:
+    | { name: string; url: string; uploaded_at: string }[]
+    | null;
 }

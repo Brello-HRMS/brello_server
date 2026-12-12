@@ -269,7 +269,9 @@ export class LeaveRequestService {
     dto: UpdateLeaveRequestDto,
   ): Promise<{ id: string; status: LeaveRequestStatus }> {
     const request = await this.requireOwn(user, id);
-    this.auditContext.setPreValue(request as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      request as unknown as Record<string, unknown>,
+    );
 
     if (
       request.request_status === LeaveRequestStatus.APPROVED ||
@@ -448,7 +450,9 @@ export class LeaveRequestService {
         `INVALID_STATE: only DRAFT can be deleted (current: ${request.request_status})`,
       );
     }
-    this.auditContext.setPreValue(request as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      request as unknown as Record<string, unknown>,
+    );
     await this.requestRepo.hardDelete(id);
   }
 
@@ -551,7 +555,9 @@ export class LeaveRequestService {
       throw new NotFoundException(`REQUEST_NOT_FOUND: ${id}`);
     }
     if (restrictToEmployee && request.employee_id !== user.userId) {
-      throw new ForbiddenException('You can only view your own leave requests.');
+      throw new ForbiddenException(
+        'You can only view your own leave requests.',
+      );
     }
     const employee = await this.userRepo.findOne({
       where: { id: request.employee_id },
@@ -611,7 +617,9 @@ export class LeaveRequestService {
     const request = await this.requestRepo.findById(id, user.organizationId);
     if (!request) throw new NotFoundException(`REQUEST_NOT_FOUND: ${id}`);
     if (restrictToEmployee && request.employee_id !== user.userId) {
-      throw new ForbiddenException('You can only view history for your own leave requests.');
+      throw new ForbiddenException(
+        'You can only view history for your own leave requests.',
+      );
     }
 
     const entries = await this.historyRepo.findByRequest(id);
@@ -758,27 +766,44 @@ export class LeaveRequestService {
 
       this.logger.log(`Leave request ${id} approved by ${user.userId}`);
 
-      await this.notificationService.broadcastAllChannels({
-        user_id: request.employee_id,
-        organization_id: user.organizationId,
-        title: 'Leave Request Approved',
-        message: `Your leave request from ${request.from_date} to ${request.to_date} (${totalDays} day${totalDays === 1 ? '' : 's'}) has been approved.`,
-        event_type: NotificationEventType.LEAVE_APPROVED,
-        metadata: {
-          category: 'Leave Request',
-          details: [
-            { label: 'Dates', value: `${request.from_date} to ${request.to_date}` },
-            { label: 'Duration', value: `${totalDays} day${totalDays === 1 ? '' : 's'}` },
-            ...(availableAfter !== null
-              ? [{ label: 'Remaining Balance', value: `${availableAfter} day(s)` }]
-              : []),
-          ],
-          highlightText: dto.comment ? `Approver note: ${dto.comment}` : undefined,
-          highlightTone: 'success',
-          ctaLabel: 'View My Leaves',
-          ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
-        },
-      }).catch(err => this.logger.error(`Notification failed: ${err.message}`));
+      await this.notificationService
+        .broadcastAllChannels({
+          user_id: request.employee_id,
+          organization_id: user.organizationId,
+          title: 'Leave Request Approved',
+          message: `Your leave request from ${request.from_date} to ${request.to_date} (${totalDays} day${totalDays === 1 ? '' : 's'}) has been approved.`,
+          event_type: NotificationEventType.LEAVE_APPROVED,
+          metadata: {
+            category: 'Leave Request',
+            details: [
+              {
+                label: 'Dates',
+                value: `${request.from_date} to ${request.to_date}`,
+              },
+              {
+                label: 'Duration',
+                value: `${totalDays} day${totalDays === 1 ? '' : 's'}`,
+              },
+              ...(availableAfter !== null
+                ? [
+                    {
+                      label: 'Remaining Balance',
+                      value: `${availableAfter} day(s)`,
+                    },
+                  ]
+                : []),
+            ],
+            highlightText: dto.comment
+              ? `Approver note: ${dto.comment}`
+              : undefined,
+            highlightTone: 'success',
+            ctaLabel: 'View My Leaves',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
+          },
+        })
+        .catch((err) =>
+          this.logger.error(`Notification failed: ${err.message}`),
+        );
 
       return {
         id,
@@ -858,26 +883,36 @@ export class LeaveRequestService {
 
       this.logger.log(`Leave request ${id} rejected by ${user.userId}`);
 
-      await this.notificationService.broadcastAllChannels({
-        user_id: request.employee_id,
-        organization_id: user.organizationId,
-        title: 'Leave Request Rejected',
-        message: `Your leave request from ${request.from_date} to ${request.to_date} (${Number(request.total_days)} day${Number(request.total_days) === 1 ? '' : 's'}) has been rejected.`,
-        event_type: NotificationEventType.LEAVE_REJECTED,
-        metadata: {
-          category: 'Leave Request',
-          details: [
-            { label: 'Dates', value: `${request.from_date} to ${request.to_date}` },
-            { label: 'Duration', value: `${Number(request.total_days)} day(s)` },
-          ],
-          highlightText: dto.rejection_reason
-            ? `Rejection reason: ${dto.rejection_reason}`
-            : undefined,
-          highlightTone: 'danger',
-          ctaLabel: 'View Leave Requests',
-          ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
-        },
-      }).catch(err => this.logger.error(`Notification failed: ${err.message}`));
+      await this.notificationService
+        .broadcastAllChannels({
+          user_id: request.employee_id,
+          organization_id: user.organizationId,
+          title: 'Leave Request Rejected',
+          message: `Your leave request from ${request.from_date} to ${request.to_date} (${Number(request.total_days)} day${Number(request.total_days) === 1 ? '' : 's'}) has been rejected.`,
+          event_type: NotificationEventType.LEAVE_REJECTED,
+          metadata: {
+            category: 'Leave Request',
+            details: [
+              {
+                label: 'Dates',
+                value: `${request.from_date} to ${request.to_date}`,
+              },
+              {
+                label: 'Duration',
+                value: `${Number(request.total_days)} day(s)`,
+              },
+            ],
+            highlightText: dto.rejection_reason
+              ? `Rejection reason: ${dto.rejection_reason}`
+              : undefined,
+            highlightTone: 'danger',
+            ctaLabel: 'View Leave Requests',
+            ctaUrl: `${this.notificationService.getFrontendUrl()}/leave/me`,
+          },
+        })
+        .catch((err) =>
+          this.logger.error(`Notification failed: ${err.message}`),
+        );
 
       return {
         id,
@@ -938,8 +973,7 @@ export class LeaveRequestService {
       );
     }
 
-    const wasApproved =
-      request.request_status === LeaveRequestStatus.APPROVED;
+    const wasApproved = request.request_status === LeaveRequestStatus.APPROVED;
     if (wasApproved) {
       await this.assertPayrollUnlockedForRange(
         user.organizationId,
@@ -1036,7 +1070,9 @@ export class LeaveRequestService {
     totalDays: number;
     reason?: string | null;
   }): Promise<void> {
-    const emp = await this.notificationService.resolveUserInfo(args.user.userId);
+    const emp = await this.notificationService.resolveUserInfo(
+      args.user.userId,
+    );
     const empName = emp?.name ?? 'An employee';
     await this.notificationService.notifyManagerAndOrgAdmins({
       employeeId: args.user.userId,
@@ -1069,7 +1105,10 @@ export class LeaveRequestService {
     try {
       const days = Number(args.request.total_days);
       const details = [
-        { label: 'Dates', value: `${args.request.from_date} to ${args.request.to_date}` },
+        {
+          label: 'Dates',
+          value: `${args.request.from_date} to ${args.request.to_date}`,
+        },
         { label: 'Duration', value: `${days} day(s)` },
       ];
       if (args.isAdmin) {
@@ -1089,7 +1128,9 @@ export class LeaveRequestService {
           },
         });
       } else {
-        const emp = await this.notificationService.resolveUserInfo(args.request.employee_id);
+        const emp = await this.notificationService.resolveUserInfo(
+          args.request.employee_id,
+        );
         const empName = emp?.name ?? 'An employee';
         await this.notificationService.notifyManagerAndOrgAdmins({
           employeeId: args.request.employee_id,

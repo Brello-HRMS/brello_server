@@ -1,4 +1,10 @@
-import { IsNumber, IsBoolean, IsOptional, Min, IsDateString } from 'class-validator';
+import {
+  IsNumber,
+  IsBoolean,
+  IsOptional,
+  Min,
+  IsDateString,
+} from 'class-validator';
 
 export class UpsertPfConfigDto {
   @IsNumber()

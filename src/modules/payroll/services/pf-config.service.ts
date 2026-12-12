@@ -29,7 +29,9 @@ export class PfConfigService {
     });
 
     if (current) {
-      this.auditContext.setPreValue(current as unknown as Record<string, unknown>);
+      this.auditContext.setPreValue(
+        current as unknown as Record<string, unknown>,
+      );
       const currentFrom = new Date(current.effective_from);
       if (newEffectiveFrom <= currentFrom) {
         throw new BadRequestException(

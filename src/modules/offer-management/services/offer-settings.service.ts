@@ -9,16 +9,23 @@ export class OfferSettingsService {
   constructor(private readonly settingsRepo: OfferSettingsRepository) {}
 
   async getOrCreate(user: LoggedInUser): Promise<OfferSettings> {
-    return this.settingsRepo.findOrCreateByOrg(user.organizationId, user.enterpriseId);
+    return this.settingsRepo.findOrCreateByOrg(
+      user.organizationId,
+      user.enterpriseId,
+    );
   }
 
-  async update(user: LoggedInUser, dto: UpdateOfferSettingsDto): Promise<OfferSettings> {
+  async update(
+    user: LoggedInUser,
+    dto: UpdateOfferSettingsDto,
+  ): Promise<OfferSettings> {
     const settings = await this.getOrCreate(user);
     const updated = await this.settingsRepo.update(settings.id, {
       ...dto,
       modified_by: user.userId,
     });
-    if (!updated) throw new NotFoundException('Offer settings not found after update');
+    if (!updated)
+      throw new NotFoundException('Offer settings not found after update');
     return updated;
   }
 }

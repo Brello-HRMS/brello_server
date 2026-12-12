@@ -18,7 +18,10 @@ export class InAppNotificationService {
   /**
    * Create an in-app notification record in the database.
    */
-  async send(dto: SendNotificationDto, _user?: LoggedInUser): Promise<Notification | null> {
+  async send(
+    dto: SendNotificationDto,
+    _user?: LoggedInUser,
+  ): Promise<Notification | null> {
     if (!dto.user_id) {
       this.logger.error('Cannot create IN_APP notification: missing user_id');
       return null;

@@ -30,7 +30,11 @@ export class PlanAppRepository {
         }
       } else {
         await this.repository.save(
-          this.repository.create({ plan_id: planId, app_id: appId, is_active: true }),
+          this.repository.create({
+            plan_id: planId,
+            app_id: appId,
+            is_active: true,
+          }),
         );
       }
     }

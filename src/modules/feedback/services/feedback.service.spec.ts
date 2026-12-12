@@ -124,7 +124,9 @@ describe('FeedbackService', () => {
       try {
         let IsolatedFeedbackService: typeof FeedbackService;
         jest.isolateModules(() => {
-          ({ FeedbackService: IsolatedFeedbackService } = require('./feedback.service'));
+          ({
+            FeedbackService: IsolatedFeedbackService,
+          } = require('./feedback.service'));
         });
 
         const isolatedService = new IsolatedFeedbackService!(
@@ -140,8 +142,12 @@ describe('FeedbackService', () => {
           ticket_description: 'Cannot sign in',
         });
 
-        expect(notificationService.broadcastAllChannels).toHaveBeenCalledTimes(2);
-        expect(notificationService.broadcastAllChannels).toHaveBeenNthCalledWith(
+        expect(notificationService.broadcastAllChannels).toHaveBeenCalledTimes(
+          2,
+        );
+        expect(
+          notificationService.broadcastAllChannels,
+        ).toHaveBeenNthCalledWith(
           2,
           expect.objectContaining({
             user_id: 'admin-99',
@@ -163,7 +169,10 @@ describe('FeedbackService', () => {
     it('lists tickets scoped to organization and enterprise with pagination', async () => {
       ticketRepo.findByOrg.mockResolvedValueOnce([[{ id: 'tkt-1' }], 1]);
 
-      const res = await service.findAll('org-1', 'ent-1', { page: 2, limit: 15 });
+      const res = await service.findAll('org-1', 'ent-1', {
+        page: 2,
+        limit: 15,
+      });
 
       expect(ticketRepo.findByOrg).toHaveBeenCalledWith('org-1', 'ent-1', {
         page: 2,
@@ -178,15 +187,20 @@ describe('FeedbackService', () => {
     it('throws NotFoundException when ticket is not found in org', async () => {
       ticketRepo.findByIdAndOrg.mockResolvedValueOnce(null);
 
-      await expect(service.findOne('tkt-1', 'org-other')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.findOne('tkt-1', 'org-other'),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(commentRepo.findByTicket).not.toHaveBeenCalled();
     });
 
     it('returns ticket with non-internal comments when found in org', async () => {
-      ticketRepo.findByIdAndOrg.mockResolvedValueOnce({ id: 'tkt-1', title: 'Help' });
-      commentRepo.findByTicket.mockResolvedValueOnce([{ id: 'cmt-1', body: 'Reply' }]);
+      ticketRepo.findByIdAndOrg.mockResolvedValueOnce({
+        id: 'tkt-1',
+        title: 'Help',
+      });
+      commentRepo.findByTicket.mockResolvedValueOnce([
+        { id: 'cmt-1', body: 'Reply' },
+      ]);
 
       const res = await service.findOne('tkt-1', 'org-1');
 
@@ -210,7 +224,10 @@ describe('FeedbackService', () => {
     });
 
     it('creates a non-internal follow-up comment on the org ticket', async () => {
-      ticketRepo.findByIdAndOrg.mockResolvedValueOnce({ id: 'tkt-1', title: 'Bug' });
+      ticketRepo.findByIdAndOrg.mockResolvedValueOnce({
+        id: 'tkt-1',
+        title: 'Bug',
+      });
 
       const res = await service.addComment('tkt-1', 'u-1', 'org-1', {
         body: 'More logs attached',
@@ -236,7 +253,13 @@ describe('FeedbackService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       await expect(
-        service.addComment('tkt-2', 'u-attacker', 'org-1', { body: 'Sneak' }, true),
+        service.addComment(
+          'tkt-2',
+          'u-attacker',
+          'org-1',
+          { body: 'Sneak' },
+          true,
+        ),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });

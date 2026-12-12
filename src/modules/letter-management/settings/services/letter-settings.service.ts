@@ -27,9 +27,14 @@ export class LetterSettingsService {
     });
   }
 
-  async update(user: LoggedInUser, dto: UpdateLetterSettingsDto): Promise<LetterSettings> {
+  async update(
+    user: LoggedInUser,
+    dto: UpdateLetterSettingsDto,
+  ): Promise<LetterSettings> {
     const existing = await this.get(user);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updated = await this.settingsRepository.update(user.organizationId, {
       ...dto,

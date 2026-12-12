@@ -13,7 +13,10 @@ export class LeadRepository {
     private readonly repository: Repository<Lead>,
   ) {}
 
-  async findAll(filters?: { status?: LeadStatus; source?: LeadSource }): Promise<Lead[]> {
+  async findAll(filters?: {
+    status?: LeadStatus;
+    source?: LeadSource;
+  }): Promise<Lead[]> {
     const where: FindOptionsWhere<Lead> = {};
     if (filters?.status) where.lead_status = filters.status;
     if (filters?.source) where.source = filters.source;

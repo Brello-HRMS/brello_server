@@ -21,7 +21,9 @@ export class LeaveTypeDto {
   @Min(0, { message: 'Days must be at least 0' })
   days: number;
 
-  @IsEnum(['none', 'monthly'], { message: 'Accrual must be either none or monthly' })
+  @IsEnum(['none', 'monthly'], {
+    message: 'Accrual must be either none or monthly',
+  })
   accrual: string;
 
   @IsBoolean()

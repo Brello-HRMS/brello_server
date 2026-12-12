@@ -30,7 +30,9 @@ export class OfferTemplateRepository {
       .where('t.organization_id = :organizationId', { organizationId });
 
     if (filters.template_status) {
-      qb.andWhere('t.template_status = :status', { status: filters.template_status });
+      qb.andWhere('t.template_status = :status', {
+        status: filters.template_status,
+      });
     }
     if (filters.search) {
       qb.andWhere('t.name ILIKE :search', { search: `%${filters.search}%` });
@@ -39,21 +41,36 @@ export class OfferTemplateRepository {
     return qb.orderBy('t.updated_at', 'DESC').getMany();
   }
 
-  async findOneByOrg(id: string, organizationId: string): Promise<OfferTemplate | null> {
-    return this.repo.findOne({ where: { id, organization_id: organizationId } });
+  async findOneByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<OfferTemplate | null> {
+    return this.repo.findOne({
+      where: { id, organization_id: organizationId },
+    });
   }
 
   async findById(id: string): Promise<OfferTemplate | null> {
     return this.repo.findOne({ where: { id } });
   }
 
-  async findPublishedByOrg(id: string, organizationId: string): Promise<OfferTemplate | null> {
+  async findPublishedByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<OfferTemplate | null> {
     return this.repo.findOne({
-      where: { id, organization_id: organizationId, template_status: OfferTemplateStatus.PUBLISHED },
+      where: {
+        id,
+        organization_id: organizationId,
+        template_status: OfferTemplateStatus.PUBLISHED,
+      },
     });
   }
 
-  async update(id: string, data: Partial<OfferTemplate>): Promise<OfferTemplate | null> {
+  async update(
+    id: string,
+    data: Partial<OfferTemplate>,
+  ): Promise<OfferTemplate | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });
   }

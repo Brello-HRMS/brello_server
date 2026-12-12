@@ -83,6 +83,8 @@ export class PayrollRun extends BaseEntity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   disbursement_reference: string | null;
 
-  @OneToMany(() => PayrollRunItem, (item) => item.payroll_run, { cascade: false })
+  @OneToMany(() => PayrollRunItem, (item) => item.payroll_run, {
+    cascade: false,
+  })
   items: PayrollRunItem[];
 }

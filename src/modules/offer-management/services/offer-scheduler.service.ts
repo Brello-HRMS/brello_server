@@ -65,9 +65,14 @@ export class OfferSchedulerService {
 
     const allSettings = await this.settingsRepo.findAll();
     const reminderDaysByOrg = new Map<string, number[]>(
-      allSettings.map((s) => [s.organization_id, s.reminder_days_before_expiry]),
+      allSettings.map((s) => [
+        s.organization_id,
+        s.reminder_days_before_expiry,
+      ]),
     );
-    const distinctDays = [...new Set(allSettings.flatMap((s) => s.reminder_days_before_expiry))];
+    const distinctDays = [
+      ...new Set(allSettings.flatMap((s) => s.reminder_days_before_expiry)),
+    ];
 
     await this.processRemindersForDays(distinctDays, reminderDaysByOrg);
   }
@@ -83,7 +88,9 @@ export class OfferSchedulerService {
       );
 
       for (const { offer, candidate, activeVersion } of records) {
-        const orgReminderDays = reminderDaysByOrg.get(offer.organization_id) ?? [3, 1];
+        const orgReminderDays = reminderDaysByOrg.get(
+          offer.organization_id,
+        ) ?? [3, 1];
         if (!orgReminderDays.includes(daysBefore)) continue;
 
         if (!candidate) continue;

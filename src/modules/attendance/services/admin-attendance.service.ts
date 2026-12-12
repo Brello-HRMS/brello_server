@@ -211,7 +211,11 @@ export class AdminAttendanceService {
       user.organizationId,
     );
     if (!record) throw new NotFoundException('Attendance record not found');
-    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+    await assertPayrollUnlocked(
+      this.dataSource,
+      user.organizationId,
+      record.date,
+    );
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
 
     const { rule, shift } = await this.ruleResolver.resolveForEmployee(
@@ -285,7 +289,10 @@ export class AdminAttendanceService {
         if (!s.check_out_at && newCheckOut >= new Date(s.check_in_at)) {
           const sMins = Math.max(
             0,
-            Math.round((newCheckOut.getTime() - new Date(s.check_in_at).getTime()) / 60000),
+            Math.round(
+              (newCheckOut.getTime() - new Date(s.check_in_at).getTime()) /
+                60000,
+            ),
           );
           await this.sessionRepo.update(s.id, {
             check_out_at: newCheckOut,
@@ -305,7 +312,11 @@ export class AdminAttendanceService {
       user.organizationId,
     );
     if (!record) throw new NotFoundException('Attendance record not found');
-    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+    await assertPayrollUnlocked(
+      this.dataSource,
+      user.organizationId,
+      record.date,
+    );
 
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
     await this.sessionRepo.deleteByRecord(record.id);

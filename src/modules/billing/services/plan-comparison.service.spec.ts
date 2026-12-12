@@ -59,7 +59,12 @@ describe('PlanComparisonService & BillingOverviewService', () => {
       findCurrent: jest.fn(async () => null),
     };
 
-    comparison = new PlanComparisonService(planRepo, subRepo, employeeCount, gst);
+    comparison = new PlanComparisonService(
+      planRepo,
+      subRepo,
+      employeeCount,
+      gst,
+    );
     overview = new BillingOverviewService(
       subRepo,
       planRepo,

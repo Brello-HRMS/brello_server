@@ -25,7 +25,9 @@ export class SearchCleanupService {
 
     const deleted = Array.isArray(result) ? result.length : 0;
     if (deleted > 0) {
-      this.logger.log(`Cleanup: removed ${deleted} recent search entries older than ${this.RECENT_SEARCH_TTL_DAYS} days`);
+      this.logger.log(
+        `Cleanup: removed ${deleted} recent search entries older than ${this.RECENT_SEARCH_TTL_DAYS} days`,
+      );
     }
   }
 

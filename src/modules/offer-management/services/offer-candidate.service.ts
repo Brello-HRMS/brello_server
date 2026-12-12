@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { OfferCandidateRepository } from '../repositories/offer-candidate.repository';
 import { OfferCandidate } from '../entities/offer-candidate.entity';
 import {
@@ -12,7 +16,10 @@ import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interfac
 export class OfferCandidateService {
   constructor(private readonly candidateRepo: OfferCandidateRepository) {}
 
-  async create(user: LoggedInUser, dto: CreateOfferCandidateDto): Promise<OfferCandidate> {
+  async create(
+    user: LoggedInUser,
+    dto: CreateOfferCandidateDto,
+  ): Promise<OfferCandidate> {
     await this.assertEmailUnique(dto.email, user.organizationId);
     return this.candidateRepo.create({
       ...dto,
@@ -22,12 +29,18 @@ export class OfferCandidateService {
     });
   }
 
-  async findAll(user: LoggedInUser, filters: FilterCandidatesDto): Promise<OfferCandidate[]> {
+  async findAll(
+    user: LoggedInUser,
+    filters: FilterCandidatesDto,
+  ): Promise<OfferCandidate[]> {
     return this.candidateRepo.findAllByOrg(user.organizationId, filters);
   }
 
   async findOne(user: LoggedInUser, id: string): Promise<OfferCandidate> {
-    const candidate = await this.candidateRepo.findOneByOrg(id, user.organizationId);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      id,
+      user.organizationId,
+    );
     if (!candidate) throw new NotFoundException(`Candidate "${id}" not found`);
     return candidate;
   }
@@ -47,14 +60,23 @@ export class OfferCandidateService {
       ...dto,
       modified_by: user.userId,
     });
-    if (!updated) throw new NotFoundException(`Candidate "${id}" not found after update`);
+    if (!updated)
+      throw new NotFoundException(`Candidate "${id}" not found after update`);
     return updated;
   }
 
-  private async assertEmailUnique(email: string, organizationId: string): Promise<void> {
-    const existing = await this.candidateRepo.findByEmailAndOrg(email, organizationId);
+  private async assertEmailUnique(
+    email: string,
+    organizationId: string,
+  ): Promise<void> {
+    const existing = await this.candidateRepo.findByEmailAndOrg(
+      email,
+      organizationId,
+    );
     if (existing) {
-      throw new ConflictException(`A candidate with email "${email}" already exists`);
+      throw new ConflictException(
+        `A candidate with email "${email}" already exists`,
+      );
     }
   }
 }

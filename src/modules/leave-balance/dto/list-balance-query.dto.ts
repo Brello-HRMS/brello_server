@@ -26,7 +26,12 @@ export class ListBalanceQueryDto {
   department_id?: string;
 
   @IsOptional()
-  @IsEnum(['employee_name', 'department_name', 'total_available', 'total_allocated'])
+  @IsEnum([
+    'employee_name',
+    'department_name',
+    'total_available',
+    'total_allocated',
+  ])
   sort_by?: string = 'employee_name';
 
   @IsOptional()
@@ -45,5 +50,3 @@ export class ListBalanceQueryDto {
   @Min(1)
   limit?: number = 20;
 }
-
-

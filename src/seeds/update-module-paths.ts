@@ -79,7 +79,9 @@ async function run() {
   await c.query(`SET search_path TO ${SCHEMA}`);
   await c.query('BEGIN');
 
-  await c.query('UPDATE modules SET path = NULL, updated_at = NOW() WHERE deleted_at IS NULL');
+  await c.query(
+    'UPDATE modules SET path = NULL, updated_at = NOW() WHERE deleted_at IS NULL',
+  );
 
   let updated = 0;
   const missing: string[] = [];
@@ -108,7 +110,8 @@ async function run() {
 
   await c.query('COMMIT');
   console.log(`Updated ${updated} module rows.`);
-  if (missing.length) console.warn(`No module found for codes: ${missing.join(', ')}`);
+  if (missing.length)
+    console.warn(`No module found for codes: ${missing.join(', ')}`);
   await c.end();
 }
 

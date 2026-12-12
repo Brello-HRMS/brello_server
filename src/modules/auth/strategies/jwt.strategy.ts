@@ -56,7 +56,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         session.logout_time ||
         (session.expires_at && new Date() > new Date(session.expires_at))
       ) {
-        throw new UnauthorizedException('Session is expired or has been logged out');
+        throw new UnauthorizedException(
+          'Session is expired or has been logged out',
+        );
       }
     }
 

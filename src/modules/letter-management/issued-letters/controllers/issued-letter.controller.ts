@@ -72,14 +72,20 @@ export class IssuedLetterController {
   @Get('issued-letters/:id')
   @UseGuards(JwtAuthGuard, AccessGuard)
   @RequirePermission('LETTER_ISSUED', 'view')
-  findOne(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  findOne(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.issuedLetterService.findOne(user, id);
   }
 
   @Get('issued-letters/:id/download')
   @UseGuards(JwtAuthGuard, AccessGuard)
   @RequirePermission('LETTER_ISSUED', 'view')
-  download(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  download(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.issuedLetterService.download(user, id);
   }
 
@@ -93,13 +99,19 @@ export class IssuedLetterController {
 
   @Get('me/:id')
   @UseGuards(JwtAuthGuard)
-  findMineById(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  findMineById(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.issuedLetterService.findMineById(user, id);
   }
 
   @Get('me/:id/download')
   @UseGuards(JwtAuthGuard)
-  downloadMine(@LoggedInUser() user: LoggedInUserInterface, @Param('id', ParseUUIDPipe) id: string) {
+  downloadMine(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.issuedLetterService.downloadMine(user, id);
   }
 

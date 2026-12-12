@@ -137,7 +137,9 @@ describe('DesignationService', () => {
     });
 
     it('throws NotFoundException when organization check fails', async () => {
-      organizationService.findOne.mockRejectedValueOnce(new NotFoundException());
+      organizationService.findOne.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
 
       await expect(service.findAll('org-missing', {})).rejects.toBeInstanceOf(
         NotFoundException,

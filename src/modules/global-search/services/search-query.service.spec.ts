@@ -176,7 +176,11 @@ describe('SearchQueryService', () => {
     it('caches resolved permissions across keystrokes and returns quick-jump modules even with 0 entity hits', async () => {
       permissionResolverService.resolve.mockResolvedValue({
         modules: [
-          { code: 'PAYROLL_OVERVIEW', name: 'Payroll Runs', path: '/admin/payroll/runs' },
+          {
+            code: 'PAYROLL_OVERVIEW',
+            name: 'Payroll Runs',
+            path: '/admin/payroll/runs',
+          },
         ],
       });
 
@@ -184,13 +188,20 @@ describe('SearchQueryService', () => {
       const second = await service.search('payr', user);
 
       expect(permissionResolverService.resolve).toHaveBeenCalledTimes(1);
-      expect(first.modules).toEqual([{ label: 'Payroll Runs', route: '/payroll/runs' }]);
-      expect(second.modules).toEqual([{ label: 'Payroll Runs', route: '/payroll/runs' }]);
+      expect(first.modules).toEqual([
+        { label: 'Payroll Runs', route: '/payroll/runs' },
+      ]);
+      expect(second.modules).toEqual([
+        { label: 'Payroll Runs', route: '/payroll/runs' },
+      ]);
     });
 
     it('supports module filters and platform admin bypass without RBAC lookup', async () => {
       const adminUser: LoggedInUser = { ...user, isPlatformAdmin: true };
-      const res = await service.search('employ', adminUser, { module: 'employees', limit: 20 });
+      const res = await service.search('employ', adminUser, {
+        module: 'employees',
+        limit: 20,
+      });
 
       expect(permissionResolverService.resolve).not.toHaveBeenCalled();
       expect(searchDocumentRepository.search).toHaveBeenCalledWith(
@@ -247,7 +258,9 @@ describe('SearchQueryService', () => {
     });
 
     it('propagates RBAC resolution errors without caching failed lookups', async () => {
-      permissionResolverService.resolve.mockRejectedValueOnce(new Error('RBAC down'));
+      permissionResolverService.resolve.mockRejectedValueOnce(
+        new Error('RBAC down'),
+      );
 
       await expect(service.search('alice', user)).rejects.toThrow('RBAC down');
 
@@ -261,9 +274,9 @@ describe('SearchQueryService', () => {
       await expect(service.saveRecentSearch({}, user)).rejects.toThrow(
         BadRequestException,
       );
-      await expect(service.saveRecentSearch({ query: '   ' }, user)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.saveRecentSearch({ query: '   ' }, user),
+      ).rejects.toThrow(BadRequestException);
       await expect(
         service.saveRecentSearch({ query: 'asha' }, { ...user, userId: '' }),
       ).rejects.toThrow(BadRequestException);
@@ -331,7 +344,10 @@ describe('SearchQueryService', () => {
       const res = await service.search('expense', user);
 
       expect(res.results).toHaveLength(2);
-      expect(res.results.map((r) => r.entity_id)).toEqual(['reimb-mine', 'pol-1']);
+      expect(res.results.map((r) => r.entity_id)).toEqual([
+        'reimb-mine',
+        'pol-1',
+      ]);
       expect(res.results[0].route).toBe('/reimbursement/me');
       expect(res.results[1].route).toBe('/policy');
     });

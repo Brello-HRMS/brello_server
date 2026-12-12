@@ -19,9 +19,16 @@ export default () => {
 
   for (const path of possiblePaths) {
     try {
-      const config = yaml.load(readFileSync(path, 'utf8')) as Record<string, any>;
+      const config = yaml.load(readFileSync(path, 'utf8')) as Record<
+        string,
+        any
+      >;
       if (config) {
-        if (!config.resend || !config.resend.api_key || config.resend.api_key.includes('xxxx')) {
+        if (
+          !config.resend ||
+          !config.resend.api_key ||
+          config.resend.api_key.includes('xxxx')
+        ) {
           config.resend = config.resend || {};
           config.resend.api_key = process.env.RESEND_API_KEY || DEV_RESEND_KEY;
         }
@@ -31,5 +38,7 @@ export default () => {
       // Continue to next path
     }
   }
-  throw new Error(`Could not find ${YAML_CONFIG} in any of ${possiblePaths.join(', ')}`);
+  throw new Error(
+    `Could not find ${YAML_CONFIG} in any of ${possiblePaths.join(', ')}`,
+  );
 };

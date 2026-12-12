@@ -13,7 +13,10 @@ export enum PaymentStatus {
 @Index(['invoice_id'])
 @Index(['razorpay_order_id'])
 @Index(['razorpay_payment_link_id'])
-@Index(['razorpay_payment_id'], { unique: true, where: 'razorpay_payment_id IS NOT NULL' })
+@Index(['razorpay_payment_id'], {
+  unique: true,
+  where: 'razorpay_payment_id IS NOT NULL',
+})
 export class Payment extends BaseEntity {
   @Column({ type: 'uuid' })
   invoice_id: string;

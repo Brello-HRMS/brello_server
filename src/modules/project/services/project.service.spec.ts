@@ -51,7 +51,11 @@ describe('ProjectService', () => {
     await expect(
       service.create(
         'cli-1',
-        { name: 'Beta', start_date: '2026-06-10', end_date: '2026-06-01' } as any,
+        {
+          name: 'Beta',
+          start_date: '2026-06-10',
+          end_date: '2026-06-01',
+        } as any,
         user,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -60,7 +64,11 @@ describe('ProjectService', () => {
   it('creates project, indexes for search, and 404s missing projects', async () => {
     const project = await service.create(
       'cli-1',
-      { name: 'Portal', start_date: '2026-06-01', end_date: '2026-07-01' } as any,
+      {
+        name: 'Portal',
+        start_date: '2026-06-01',
+        end_date: '2026-07-01',
+      } as any,
       user,
     );
 

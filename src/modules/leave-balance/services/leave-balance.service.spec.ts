@@ -166,7 +166,10 @@ describe('LeaveBalanceService', () => {
       is_unlimited: true,
     });
     await expect(
-      service.updateBalance(user, 'b-unlim', { allocated_days: 5, reason: 'Bad' }),
+      service.updateBalance(user, 'b-unlim', {
+        allocated_days: 5,
+        reason: 'Bad',
+      }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
 
     // Employee already used 6 days; reducing allocated_days to 3 pushes available negative
@@ -181,7 +184,10 @@ describe('LeaveBalanceService', () => {
       pending_days: '0.00',
     });
     await expect(
-      service.updateBalance(user, 'b-used', { allocated_days: 3, reason: 'Cut' }),
+      service.updateBalance(user, 'b-used', {
+        allocated_days: 3,
+        reason: 'Cut',
+      }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 });

@@ -64,7 +64,9 @@ export class OrganizationService {
     actor?: LoggedInUser,
   ): Promise<AuthResponseDto> {
     if (actor && !actor.isPlatformAdmin && actor.userId !== dto.user_id) {
-      throw new ForbiddenException('You can only complete setup for your own account');
+      throw new ForbiddenException(
+        'You can only complete setup for your own account',
+      );
     }
     const userId = dto.user_id;
 
@@ -437,18 +439,19 @@ export class OrganizationService {
   ): Promise<void> {
     if (!planAppIds.length) return;
 
-    const [modules, actions, planModules, planModuleActions] = await Promise.all([
-      manager.find(AppModule, {
-        where: { app_id: In(planAppIds), status: Status.ACTIVE },
-      }),
-      manager.find(Action, { where: { status: Status.ACTIVE } }),
-      manager.find(PlanModule, {
-        where: { plan_id: planId, status: Status.ACTIVE },
-      }),
-      manager.find(PlanModuleAction, {
-        where: { plan_id: planId, status: Status.ACTIVE },
-      }),
-    ]);
+    const [modules, actions, planModules, planModuleActions] =
+      await Promise.all([
+        manager.find(AppModule, {
+          where: { app_id: In(planAppIds), status: Status.ACTIVE },
+        }),
+        manager.find(Action, { where: { status: Status.ACTIVE } }),
+        manager.find(PlanModule, {
+          where: { plan_id: planId, status: Status.ACTIVE },
+        }),
+        manager.find(PlanModuleAction, {
+          where: { plan_id: planId, status: Status.ACTIVE },
+        }),
+      ]);
 
     if (!modules.length || !actions.length) return;
 
@@ -476,7 +479,9 @@ export class OrganizationService {
       const targetActionIds =
         modulePlanActions.length > 0
           ? modulePlanActions
-              .filter((pma) => pma.enabled && activeActionIds.has(pma.action_id))
+              .filter(
+                (pma) => pma.enabled && activeActionIds.has(pma.action_id),
+              )
               .map((pma) => pma.action_id)
           : actions.map((a) => a.id);
 
@@ -501,10 +506,14 @@ export class OrganizationService {
     this.logger.log('Fetching organizations');
     if (user && !user.isPlatformAdmin) {
       if (user.enterpriseId) {
-        return this.organizationRepository.findByEnterpriseId(user.enterpriseId);
+        return this.organizationRepository.findByEnterpriseId(
+          user.enterpriseId,
+        );
       }
       if (user.organizationId) {
-        const org = await this.organizationRepository.findById(user.organizationId);
+        const org = await this.organizationRepository.findById(
+          user.organizationId,
+        );
         return org ? [org] : [];
       }
       return [];
@@ -528,7 +537,9 @@ export class OrganizationService {
       const sameOrg =
         Boolean(user.organizationId) && organization.id === user.organizationId;
       if (!sameEnterprise && !sameOrg) {
-        throw new ForbiddenException('You do not have access to this organization');
+        throw new ForbiddenException(
+          'You do not have access to this organization',
+        );
       }
     }
 
@@ -566,7 +577,9 @@ export class OrganizationService {
     this.logger.log(`Updating organization: ${id}`);
 
     const existing = await this.findOne(id, user);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     if (updateOrganizationDto.enterprise_id) {
       await this.enterpriseService.findOneById(
@@ -594,7 +607,9 @@ export class OrganizationService {
     this.logger.log(`Deleting organization: ${id}`);
 
     const existing = await this.findOne(id, user);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const deleted = await this.organizationRepository.delete(id);
 
@@ -606,7 +621,10 @@ export class OrganizationService {
 
     this.logger.log(`Organization deleted successfully: ${id}`);
   }
-  async getStats(id: string, user?: LoggedInUser): Promise<{ employee_count: number }> {
+  async getStats(
+    id: string,
+    user?: LoggedInUser,
+  ): Promise<{ employee_count: number }> {
     await this.findOne(id, user);
     const employee_count = await this.dataSource
       .getRepository(User)

@@ -69,7 +69,7 @@ export class PlanComparisonService {
         : null;
 
     const currentPlan = effectiveSub
-      ? plans.find((p) => p.id === effectiveSub.plan_id) ?? null
+      ? (plans.find((p) => p.id === effectiveSub.plan_id) ?? null)
       : null;
 
     const rows = plans.map((p) =>

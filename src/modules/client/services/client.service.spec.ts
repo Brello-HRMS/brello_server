@@ -141,7 +141,12 @@ describe('ClientService', () => {
       clientRepository.getQueryBuilder.mockReturnValueOnce(qb);
 
       const res = await service.findAll(
-        { search: 'Acme', status: 'ACTIVE', page: 1, limit: 10 } as ListClientsDto,
+        {
+          search: 'Acme',
+          status: 'ACTIVE',
+          page: 1,
+          limit: 10,
+        } as ListClientsDto,
         user,
       );
 

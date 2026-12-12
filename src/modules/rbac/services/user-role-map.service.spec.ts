@@ -3,7 +3,11 @@ import { UserRoleMapService } from './user-role-map.service';
 
 describe('UserRoleMapService', () => {
   it('blocks assigning roles for another organization when caller is not platform admin', async () => {
-    const mapRepo = { checkExists: jest.fn(), create: jest.fn(), save: jest.fn() };
+    const mapRepo = {
+      checkExists: jest.fn(),
+      create: jest.fn(),
+      save: jest.fn(),
+    };
     const userRepo = { findOne: jest.fn() };
     const roleRepo = { findOne: jest.fn() };
 

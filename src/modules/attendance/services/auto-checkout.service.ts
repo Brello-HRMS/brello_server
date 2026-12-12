@@ -1,4 +1,10 @@
-import { ConflictException, Injectable, Logger, Inject, Optional } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Inject,
+  Optional,
+} from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
@@ -11,9 +17,7 @@ import { AttendanceRecordRepository } from '../repositories/attendance-record.re
 import { ShiftRepository } from '../repositories/shift.repository';
 import { AttendanceRuleRepository } from '../repositories/attendance-rule.repository';
 import { AttendanceService } from './attendance.service';
-import {
-  AUDIT_SERVICE_TOKEN,
-} from '../../audit/interfaces/audit-service.interface';
+import { AUDIT_SERVICE_TOKEN } from '../../audit/interfaces/audit-service.interface';
 import type { IAuditService } from '../../audit/interfaces/audit-service.interface';
 import { AuditAction } from '../../audit/enums/audit-action.enum';
 import { AuditLogModule } from '../../audit/enums/audit-log-module.enum';

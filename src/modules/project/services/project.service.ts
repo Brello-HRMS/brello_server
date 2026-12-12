@@ -148,7 +148,9 @@ export class ProjectService {
       .innerJoin('project.team', 'ptmFilter', 'ptmFilter.user_id = :userId', {
         userId: user.userId,
       })
-      .where('project.organization_id = :orgId', { orgId: user.organizationId });
+      .where('project.organization_id = :orgId', {
+        orgId: user.organizationId,
+      });
 
     const status = query?.status || query?.project_status;
     if (status) {
@@ -181,7 +183,9 @@ export class ProjectService {
     if (requireTeamMembership) {
       const isMember = project.team?.some((m) => m.user_id === user.userId);
       if (!isMember) {
-        throw new ForbiddenException('You can only view projects assigned to you.');
+        throw new ForbiddenException(
+          'You can only view projects assigned to you.',
+        );
       }
     }
 
@@ -309,11 +313,7 @@ export class ProjectService {
     });
   }
 
-  async getTeam(
-    id: string,
-    user: LoggedInUser,
-    requireTeamMembership = false,
-  ) {
+  async getTeam(id: string, user: LoggedInUser, requireTeamMembership = false) {
     this.logger.log(`Fetching team for project: ${id}`);
     await this.findOne(id, user, requireTeamMembership);
     return this.projectRepository.getTeam(id);

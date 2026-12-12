@@ -30,22 +30,69 @@ const SCHEMA = getSchema();
 
 // Fixed ids so re-runs are clean.
 const EMPLOYEES = [
-  { id: '11111111-1111-4111-8111-000000000001', first: 'Asha', last: 'Rao', code: 'PRT-001', ctc: 720000,
-    components: [['Basic', 'earning', 30000], ['HRA', 'earning', 15000], ['Special Allowance', 'earning', 13000], ['Professional Tax', 'deduction', 200]] },
-  { id: '11111111-1111-4111-8111-000000000002', first: 'Vikram', last: 'Singh', code: 'PRT-002', ctc: 600000,
-    components: [['Basic', 'earning', 25000], ['HRA', 'earning', 12500], ['Special Allowance', 'earning', 12300], ['Professional Tax', 'deduction', 200]] },
-  { id: '11111111-1111-4111-8111-000000000003', first: 'Neha', last: 'Patel', code: 'PRT-003', ctc: 900000,
-    components: [['Basic', 'earning', 37500], ['HRA', 'earning', 18750], ['Special Allowance', 'earning', 18550], ['Professional Tax', 'deduction', 200]] },
-  { id: '11111111-1111-4111-8111-000000000004', first: 'Imran', last: 'Khan', code: 'PRT-004', ctc: 540000,
-    components: [['Basic', 'earning', 22500], ['HRA', 'earning', 11250], ['Special Allowance', 'earning', 11050], ['Professional Tax', 'deduction', 200]] },
+  {
+    id: '11111111-1111-4111-8111-000000000001',
+    first: 'Asha',
+    last: 'Rao',
+    code: 'PRT-001',
+    ctc: 720000,
+    components: [
+      ['Basic', 'earning', 30000],
+      ['HRA', 'earning', 15000],
+      ['Special Allowance', 'earning', 13000],
+      ['Professional Tax', 'deduction', 200],
+    ],
+  },
+  {
+    id: '11111111-1111-4111-8111-000000000002',
+    first: 'Vikram',
+    last: 'Singh',
+    code: 'PRT-002',
+    ctc: 600000,
+    components: [
+      ['Basic', 'earning', 25000],
+      ['HRA', 'earning', 12500],
+      ['Special Allowance', 'earning', 12300],
+      ['Professional Tax', 'deduction', 200],
+    ],
+  },
+  {
+    id: '11111111-1111-4111-8111-000000000003',
+    first: 'Neha',
+    last: 'Patel',
+    code: 'PRT-003',
+    ctc: 900000,
+    components: [
+      ['Basic', 'earning', 37500],
+      ['HRA', 'earning', 18750],
+      ['Special Allowance', 'earning', 18550],
+      ['Professional Tax', 'deduction', 200],
+    ],
+  },
+  {
+    id: '11111111-1111-4111-8111-000000000004',
+    first: 'Imran',
+    last: 'Khan',
+    code: 'PRT-004',
+    ctc: 540000,
+    components: [
+      ['Basic', 'earning', 22500],
+      ['HRA', 'earning', 11250],
+      ['Special Allowance', 'earning', 11050],
+      ['Professional Tax', 'deduction', 200],
+    ],
+  },
 ] as const;
 
-const PROFILE_IDS = EMPLOYEES.map((_, i) => `22222222-2222-4222-8222-00000000000${i + 1}`);
+const PROFILE_IDS = EMPLOYEES.map(
+  (_, i) => `22222222-2222-4222-8222-00000000000${i + 1}`,
+);
 
 function parseMonth(): { year: number; monthIndex: number; label: string } {
   const raw = process.env.PAYROLL_MONTH ?? '2026-05';
   const [y, m] = raw.split('-').map(Number);
-  if (!y || !m || m < 1 || m > 12) throw new Error(`Invalid PAYROLL_MONTH "${raw}" (expected YYYY-MM)`);
+  if (!y || !m || m < 1 || m > 12)
+    throw new Error(`Invalid PAYROLL_MONTH "${raw}" (expected YYYY-MM)`);
   return { year: y, monthIndex: m - 1, label: raw };
 }
 
@@ -72,7 +119,10 @@ async function main(): Promise<void> {
           ORDER BY c DESC
           LIMIT 1`,
       );
-      if (!rows.length) throw new Error('No organizations with users found. Set PAYROLL_ORG_ID / PAYROLL_ENTERPRISE_ID.');
+      if (!rows.length)
+        throw new Error(
+          'No organizations with users found. Set PAYROLL_ORG_ID / PAYROLL_ENTERPRISE_ID.',
+        );
       enterpriseId = rows[0].enterprise_id;
       organizationId = rows[0].organization_id;
     }
@@ -89,9 +139,17 @@ async function main(): Promise<void> {
         WHERE employee_salary_id IN (SELECT id FROM employee_salary WHERE user_id = ANY($1))`,
       [ids],
     );
-    await client.query(`DELETE FROM employee_salary WHERE user_id = ANY($1)`, [ids]);
-    await client.query(`DELETE FROM attendance_records WHERE employee_id = ANY($1)`, [ids]);
-    await client.query(`DELETE FROM reimbursement WHERE employee_id = ANY($1)`, [ids]);
+    await client.query(`DELETE FROM employee_salary WHERE user_id = ANY($1)`, [
+      ids,
+    ]);
+    await client.query(
+      `DELETE FROM attendance_records WHERE employee_id = ANY($1)`,
+      [ids],
+    );
+    await client.query(
+      `DELETE FROM reimbursement WHERE employee_id = ANY($1)`,
+      [ids],
+    );
 
     // 3. Employees: profile + user (upsert by id).
     for (let i = 0; i < EMPLOYEES.length; i++) {
@@ -129,7 +187,15 @@ async function main(): Promise<void> {
         await client.query(
           `INSERT INTO employee_salary_components (id, employee_salary_id, component_name, component_type, value, calculation_type, is_residual, calculation_priority, enterprise_id, organization_id, status, created_at, updated_at)
            VALUES (gen_random_uuid(), $1, $2, $3, $4, 'fixed', false, $5, $6, $7, 'ACTIVE', now(), now())`,
-          [salaryId, name, type, value, priority++, enterpriseId, organizationId],
+          [
+            salaryId,
+            name,
+            type,
+            value,
+            priority++,
+            enterpriseId,
+            organizationId,
+          ],
         );
       }
     }
@@ -161,14 +227,24 @@ async function main(): Promise<void> {
         let status = dow === 0 || dow === 6 ? 'WEEKLY_OFF' : 'PRESENT';
 
         // Inject a couple of exceptions to exercise LOP / half-day.
-        if (i === 1 && (d === 3 || d === 4) && status === 'PRESENT') status = 'ABSENT';
+        if (i === 1 && (d === 3 || d === 4) && status === 'PRESENT')
+          status = 'ABSENT';
         if (i === 2 && d === 5 && status === 'PRESENT') status = 'HALF_DAY';
 
-        const worked = status === 'PRESENT' ? 480 : status === 'HALF_DAY' ? 240 : 0;
+        const worked =
+          status === 'PRESENT' ? 480 : status === 'HALF_DAY' ? 240 : 0;
         await client.query(
           `INSERT INTO attendance_records (id, employee_id, date, attendance_status, worked_minutes, is_half_day, source, is_deleted, enterprise_id, organization_id, status, created_at, updated_at)
            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'WEB', false, $6, $7, 'ACTIVE', now(), now())`,
-          [e.id, date, status, worked, status === 'HALF_DAY', enterpriseId, organizationId],
+          [
+            e.id,
+            date,
+            status,
+            worked,
+            status === 'HALF_DAY',
+            enterpriseId,
+            organizationId,
+          ],
         );
         attRows++;
       }
@@ -183,7 +259,14 @@ async function main(): Promise<void> {
       await client.query(
         `INSERT INTO reimbursement (id, employee_id, title, expense_date, amount, currency, reimb_status, is_paid, created_by, version, enterprise_id, organization_id, status, created_at, updated_at)
          VALUES (gen_random_uuid(), $1, $2, $3, $4, 'INR', 'Approved', false, $1, 1, $5, $6, 'ACTIVE', now(), now())`,
-        [EMPLOYEES[0].id, title, `${year}-${pad(monthIndex + 1)}-10`, amount, enterpriseId, organizationId],
+        [
+          EMPLOYEES[0].id,
+          title,
+          `${year}-${pad(monthIndex + 1)}-10`,
+          amount,
+          enterpriseId,
+          organizationId,
+        ],
       );
     }
 
@@ -194,7 +277,9 @@ async function main(): Promise<void> {
     console.log(`   Attendance: ${attRows} rows for ${label}`);
     console.log(`   Reimburse : 2 approved (employee Asha Rao)`);
     console.log('\nNext — test the flow:');
-    console.log(`   POST /payroll/runs            { "month": "${monthName(monthIndex)}", "year": ${year} }`);
+    console.log(
+      `   POST /payroll/runs            { "month": "${monthName(monthIndex)}", "year": ${year} }`,
+    );
     console.log(`   POST /payroll/runs/:id/prepare`);
     console.log(`   GET  /payroll/runs/:id/validation`);
     console.log(`   POST /payroll/runs/:id/process`);
@@ -209,7 +294,20 @@ async function main(): Promise<void> {
 }
 
 function monthName(idx: number): string {
-  return ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][idx];
+  return [
+    'jan',
+    'feb',
+    'mar',
+    'apr',
+    'may',
+    'jun',
+    'jul',
+    'aug',
+    'sep',
+    'oct',
+    'nov',
+    'dec',
+  ][idx];
 }
 
 main().catch((err) => {

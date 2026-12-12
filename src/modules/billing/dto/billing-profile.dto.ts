@@ -1,9 +1,4 @@
-import {
-  IsOptional,
-  IsString,
-  IsEmail,
-  MaxLength,
-} from 'class-validator';
+import { IsOptional, IsString, IsEmail, MaxLength } from 'class-validator';
 
 export class UpsertBillingProfileDto {
   @IsOptional()

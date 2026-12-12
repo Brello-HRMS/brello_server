@@ -7,7 +7,11 @@ describe('PlatformAuditController', () => {
     const controller = new PlatformAuditController(auditService as any);
 
     expect(() =>
-      controller.getEntityHistory('', 'offer', '11111111-1111-1111-1111-111111111111'),
+      controller.getEntityHistory(
+        '',
+        'offer',
+        '11111111-1111-1111-1111-111111111111',
+      ),
     ).toThrow(BadRequestException);
     expect(auditService.getEntityHistory).not.toHaveBeenCalled();
   });

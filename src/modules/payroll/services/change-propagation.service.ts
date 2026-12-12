@@ -27,7 +27,11 @@ export class ChangePropagationService {
     componentId: string,
   ): Promise<{ affected_templates: number; affected_employees: number }> {
     const component = await this.componentRepository.findOne({
-      where: { id: componentId, enterprise_id: enterpriseId, organization_id: organizationId },
+      where: {
+        id: componentId,
+        enterprise_id: enterpriseId,
+        organization_id: organizationId,
+      },
     });
     if (!component) throw new NotFoundException('Component not found.');
 
@@ -65,7 +69,11 @@ export class ChangePropagationService {
     }
 
     const component = await this.componentRepository.findOne({
-      where: { id: dto.component_id, enterprise_id: enterpriseId, organization_id: organizationId },
+      where: {
+        id: dto.component_id,
+        enterprise_id: enterpriseId,
+        organization_id: organizationId,
+      },
     });
     if (!component) throw new NotFoundException('Component not found.');
 
@@ -86,14 +94,22 @@ export class ChangePropagationService {
     for (const snap of affectedSnapshots) {
       const salary = (snap as any).employee_salary ?? snap['employee_salary'];
       const userId: string = salary?.user_id;
-      if (!userId) { skipped++; continue; }
+      if (!userId) {
+        skipped++;
+        continue;
+      }
 
-      if (targetUserIds && !targetUserIds.has(userId)) { skipped++; continue; }
+      if (targetUserIds && !targetUserIds.has(userId)) {
+        skipped++;
+        continue;
+      }
 
-      const existing = await this.employeeSalaryRepository.findSalaryWithComponents(
-        salary.id,
-      );
-      if (!existing) { skipped++; continue; }
+      const existing =
+        await this.employeeSalaryRepository.findSalaryWithComponents(salary.id);
+      if (!existing) {
+        skipped++;
+        continue;
+      }
 
       const updatedComponents = (existing.components ?? []).map((c) => {
         if (c.component_name !== component.name) {
@@ -120,7 +136,9 @@ export class ChangePropagationService {
 
       // Recalculate residual if present
       const totalEarnings = updatedComponents
-        .filter((c) => c.component_type === ComponentType.EARNING && !c.is_residual)
+        .filter(
+          (c) => c.component_type === ComponentType.EARNING && !c.is_residual,
+        )
         .reduce((sum, c) => sum + c.value, 0);
       for (const c of updatedComponents) {
         if (c.is_residual) {

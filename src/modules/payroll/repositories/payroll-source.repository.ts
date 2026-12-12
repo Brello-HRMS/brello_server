@@ -86,7 +86,9 @@ export class PayrollSourceRepository {
       .where('user.enterprise_id = :enterpriseId', { enterpriseId })
       .andWhere('user.organization_id = :organizationId', { organizationId })
       .andWhere('user.status = :activeStatus', { activeStatus: Status.ACTIVE })
-      .andWhere('profile.status = :activeStatus', { activeStatus: Status.ACTIVE })
+      .andWhere('profile.status = :activeStatus', {
+        activeStatus: Status.ACTIVE,
+      })
       .andWhere('profile.type = :type', { type: 'EMPLOYEE' })
       .getRawMany<EligibleEmployee>();
 
@@ -185,7 +187,8 @@ export class PayrollSourceRepository {
       if (PRESENT_STATUSES.includes(row.status)) present += count;
       if (row.status === AttendanceStatus.ABSENT) absent += count;
       if (row.status === AttendanceStatus.HALF_DAY) halfDays += count;
-      if (row.status === AttendanceStatus.PENDING_APPROVAL) pendingApproval += count;
+      if (row.status === AttendanceStatus.PENDING_APPROVAL)
+        pendingApproval += count;
     }
 
     let overtimeMultiplier = 1;

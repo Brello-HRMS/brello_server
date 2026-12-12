@@ -23,7 +23,9 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 @Controller('platform-admin/designations')
 @UseGuards(JwtAuthGuard, PlatformAdminGuard)
 export class PlatformDesignationController {
-  constructor(private readonly platformDesignationService: PlatformDesignationService) {}
+  constructor(
+    private readonly platformDesignationService: PlatformDesignationService,
+  ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -31,14 +33,22 @@ export class PlatformDesignationController {
     return this.platformDesignationService.findAll();
   }
 
-  @AuditLog(AuditLogModule.PLATFORM_SETUP, AuditAction.CREATE, 'platform_designation')
+  @AuditLog(
+    AuditLogModule.PLATFORM_SETUP,
+    AuditAction.CREATE,
+    'platform_designation',
+  )
   @Post()
   @HttpCode(HttpStatus.CREATED)
   create(@Body() createDesignationDto: CreatePlatformDesignationDto) {
     return this.platformDesignationService.create(createDesignationDto);
   }
 
-  @AuditLog(AuditLogModule.PLATFORM_SETUP, AuditAction.UPDATE, 'platform_designation')
+  @AuditLog(
+    AuditLogModule.PLATFORM_SETUP,
+    AuditAction.UPDATE,
+    'platform_designation',
+  )
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   update(
@@ -48,7 +58,11 @@ export class PlatformDesignationController {
     return this.platformDesignationService.update(id, updateDesignationDto);
   }
 
-  @AuditLog(AuditLogModule.PLATFORM_SETUP, AuditAction.DELETE, 'platform_designation')
+  @AuditLog(
+    AuditLogModule.PLATFORM_SETUP,
+    AuditAction.DELETE,
+    'platform_designation',
+  )
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseUUIDPipe) id: string) {

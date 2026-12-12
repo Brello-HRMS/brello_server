@@ -27,7 +27,7 @@ export class PlatformAdminAuthController {
   constructor(
     private readonly platformAdminAuthService: PlatformAdminAuthService,
     private readonly cookieService: CookieService,
-  ) { }
+  ) {}
 
   // 1. Register Platform Admin (Sends OTP)
   @Post('register')

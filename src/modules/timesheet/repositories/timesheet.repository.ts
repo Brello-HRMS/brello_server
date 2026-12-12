@@ -234,10 +234,7 @@ export class TimesheetRepository {
   ): Promise<AssignedProjectRow[]> {
     const raw = await this.projectTeamRepo
       .createQueryBuilder('ptm')
-      .select([
-        'p.id   AS project_id',
-        'p.name AS project_name',
-      ])
+      .select(['p.id   AS project_id', 'p.name AS project_name'])
       .innerJoin('ptm.project', 'p')
       .where('ptm.user_id = :userId', { userId })
       .andWhere('p.organization_id = :orgId', { orgId: organizationId })
@@ -292,7 +289,9 @@ export class TimesheetRepository {
       qb.andWhere('t.user_id = :userId', { userId: filters.userId });
     }
     if (filters.projectId) {
-      qb.andWhere('t.project_id = :projectId', { projectId: filters.projectId });
+      qb.andWhere('t.project_id = :projectId', {
+        projectId: filters.projectId,
+      });
     }
     if (filters.fromDate) {
       qb.andWhere('t.entry_date >= :fromDate', { fromDate: filters.fromDate });

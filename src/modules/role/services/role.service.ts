@@ -62,7 +62,11 @@ export class RoleService {
       is_system_role: is_system_defined || false,
     });
     this.logger.log(`Role created successfully: ${role.id}`);
-    this.searchIndexingService.indexRole(role, user.enterpriseId, user.organizationId);
+    this.searchIndexingService.indexRole(
+      role,
+      user.enterpriseId,
+      user.organizationId,
+    );
 
     return role;
   }
@@ -121,7 +125,9 @@ export class RoleService {
     enterpriseId: string,
     user: LoggedInUser,
   ): Promise<Role[]> {
-    const targetOrg = user.isPlatformAdmin ? organizationId : user.organizationId;
+    const targetOrg = user.isPlatformAdmin
+      ? organizationId
+      : user.organizationId;
     const targetEnt = user.isPlatformAdmin ? enterpriseId : user.enterpriseId;
     this.logger.log(
       `Fetching roles for org: ${targetOrg}, enterprise: ${targetEnt}`,
@@ -163,7 +169,9 @@ export class RoleService {
     this.logger.log(`Updating role: ${id}`);
 
     const existingRole = await this.findOne(id, user);
-    this.auditContext.setPreValue(existingRole as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existingRole as unknown as Record<string, unknown>,
+    );
 
     if (existingRole.is_system_role) {
       this.validateSystemRoleAccess(user, true, existingRole.organization_id);
@@ -202,7 +210,11 @@ export class RoleService {
     }
 
     this.logger.log(`Role updated successfully: ${id}`);
-    this.searchIndexingService.indexRole(updatedRole, user.enterpriseId, user.organizationId);
+    this.searchIndexingService.indexRole(
+      updatedRole,
+      user.enterpriseId,
+      user.organizationId,
+    );
     return updatedRole;
   }
 
@@ -227,7 +239,9 @@ export class RoleService {
 
   async findPlatformRoles(user: LoggedInUser): Promise<Role[]> {
     if (!user.isPlatformAdmin) {
-      throw new ForbiddenException('Only platform administrators can view platform roles');
+      throw new ForbiddenException(
+        'Only platform administrators can view platform roles',
+      );
     }
     const roles = await this.roleRepository.findPlatformSystemRoles();
     for (const role of roles) {
@@ -236,9 +250,14 @@ export class RoleService {
     return roles;
   }
 
-  async createPlatformRole(createRoleDto: CreateRoleDto, user: LoggedInUser): Promise<Role> {
+  async createPlatformRole(
+    createRoleDto: CreateRoleDto,
+    user: LoggedInUser,
+  ): Promise<Role> {
     if (!user.isPlatformAdmin) {
-      throw new ForbiddenException('Only platform administrators can manage platform roles');
+      throw new ForbiddenException(
+        'Only platform administrators can manage platform roles',
+      );
     }
     const role = await this.roleRepository.create({
       name: createRoleDto.name.trim(),
@@ -261,18 +280,27 @@ export class RoleService {
     return role;
   }
 
-  async updatePlatformRole(id: string, dto: UpdateRoleDto, user: LoggedInUser): Promise<Role> {
+  async updatePlatformRole(
+    id: string,
+    dto: UpdateRoleDto,
+    user: LoggedInUser,
+  ): Promise<Role> {
     if (!user.isPlatformAdmin) {
-      throw new ForbiddenException('Only platform administrators can manage platform roles');
+      throw new ForbiddenException(
+        'Only platform administrators can manage platform roles',
+      );
     }
     const role = await this.roleRepository.findPlatformRoleById(id);
-    if (!role) throw new NotFoundException(`Platform role with ID '${id}' not found`);
+    if (!role)
+      throw new NotFoundException(`Platform role with ID '${id}' not found`);
 
     const updated = await this.roleRepository.update(id, {
       ...(dto.name && { name: dto.name.trim() }),
       ...(dto.description !== undefined && { description: dto.description }),
       ...(dto.code !== undefined && { code: dto.code }),
-      ...(dto.is_system_defined !== undefined && { is_default: dto.is_system_defined }),
+      ...(dto.is_system_defined !== undefined && {
+        is_default: dto.is_system_defined,
+      }),
     });
 
     if (dto.app_ids?.length) {
@@ -286,10 +314,13 @@ export class RoleService {
 
   async deletePlatformRole(id: string, user: LoggedInUser): Promise<void> {
     if (!user.isPlatformAdmin) {
-      throw new ForbiddenException('Only platform administrators can manage platform roles');
+      throw new ForbiddenException(
+        'Only platform administrators can manage platform roles',
+      );
     }
     const role = await this.roleRepository.findPlatformRoleById(id);
-    if (!role) throw new NotFoundException(`Platform role with ID '${id}' not found`);
+    if (!role)
+      throw new NotFoundException(`Platform role with ID '${id}' not found`);
     await this.roleAppRepository.deleteByRoleId(id);
     await this.roleRepository.softDelete(id);
     this.logger.log(`Platform role deleted: ${id}`);

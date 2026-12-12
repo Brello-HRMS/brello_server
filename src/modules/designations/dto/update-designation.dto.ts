@@ -10,4 +10,4 @@ import { CreateDesignationDto } from './create-designation.dto';
  * but the service layer explicitly ignores them on update requests
  * to enforce the PRD rule: "code is immutable after creation".
  */
-export class UpdateDesignationDto extends PartialType(CreateDesignationDto) { }
+export class UpdateDesignationDto extends PartialType(CreateDesignationDto) {}

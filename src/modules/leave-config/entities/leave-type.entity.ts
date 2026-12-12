@@ -26,7 +26,9 @@ export class LeaveType extends BaseEntity {
   @Column({ type: 'uuid' })
   config_id: string;
 
-  @ManyToOne(() => LeaveConfig, (config) => config.leave_types, { onDelete: 'CASCADE' })
+  @ManyToOne(() => LeaveConfig, (config) => config.leave_types, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'config_id' })
   leave_config: LeaveConfig;
 }

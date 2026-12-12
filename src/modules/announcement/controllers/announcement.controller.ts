@@ -90,7 +90,12 @@ export class AnnouncementController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAnnouncementDto,
   ) {
-    return this.announcementService.update(id, user.userId, dto, user.organizationId);
+    return this.announcementService.update(
+      id,
+      user.userId,
+      dto,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.DELETE, 'announcement')
@@ -101,7 +106,11 @@ export class AnnouncementController {
     @CurrentUser() user: AuthPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.announcementService.remove(id, user.userId, user.organizationId);
+    return this.announcementService.remove(
+      id,
+      user.userId,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.PUBLISH, 'announcement')
@@ -112,7 +121,11 @@ export class AnnouncementController {
     @CurrentUser() user: AuthPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.announcementService.publish(id, user.userId, user.organizationId);
+    return this.announcementService.publish(
+      id,
+      user.userId,
+      user.organizationId,
+    );
   }
 
   @AuditLog(AuditLogModule.ANNOUNCEMENT, AuditAction.ARCHIVE, 'announcement')
@@ -123,6 +136,10 @@ export class AnnouncementController {
     @CurrentUser() user: AuthPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.announcementService.archive(id, user.userId, user.organizationId);
+    return this.announcementService.archive(
+      id,
+      user.userId,
+      user.organizationId,
+    );
   }
 }

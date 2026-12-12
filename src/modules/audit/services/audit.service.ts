@@ -3,7 +3,10 @@ import { AuditLogRepository } from '../repositories/audit-log.repository';
 import { AuditActorResolver } from './audit-actor-resolver.service';
 import { AuditContextService } from './audit-context.service';
 import { CreateAuditLogDto } from '../dto/create-audit-log.dto';
-import { AuditLogQueryDto, PlatformAuditLogQueryDto } from '../dto/audit-log-query.dto';
+import {
+  AuditLogQueryDto,
+  PlatformAuditLogQueryDto,
+} from '../dto/audit-log-query.dto';
 import { IAuditService } from '../interfaces/audit-service.interface';
 
 @Injectable()
@@ -42,7 +45,10 @@ export class AuditService implements IAuditService {
   // ── Query methods (called only from AuditController / PlatformAuditController) ──
 
   async findByOrg(organizationId: string, query: AuditLogQueryDto) {
-    const { items, total } = await this.auditRepo.findByOrg(organizationId, query);
+    const { items, total } = await this.auditRepo.findByOrg(
+      organizationId,
+      query,
+    );
     return { items, pagination: this.buildPagination(query, total) };
   }
 
@@ -51,11 +57,23 @@ export class AuditService implements IAuditService {
     return { items, pagination: this.buildPagination(query, total) };
   }
 
-  async findEntityHistory(organizationId: string, entityType: string, entityId: string) {
-    return this.auditRepo.findEntityHistory(organizationId, entityType, entityId);
+  async findEntityHistory(
+    organizationId: string,
+    entityType: string,
+    entityId: string,
+  ) {
+    return this.auditRepo.findEntityHistory(
+      organizationId,
+      entityType,
+      entityId,
+    );
   }
 
-  async getStatsByOrg(organizationId: string, dateFrom?: string, dateTo?: string) {
+  async getStatsByOrg(
+    organizationId: string,
+    dateFrom?: string,
+    dateTo?: string,
+  ) {
     return this.auditRepo.getStatsByOrg(organizationId, dateFrom, dateTo);
   }
 

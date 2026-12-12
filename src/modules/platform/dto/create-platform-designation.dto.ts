@@ -1,4 +1,11 @@
-import { IsString, IsNotEmpty, IsOptional, IsEnum, Length, Matches } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsEnum,
+  Length,
+  Matches,
+} from 'class-validator';
 import { Status } from '../../../common/enums';
 
 export class CreatePlatformDesignationDto {
@@ -10,7 +17,9 @@ export class CreatePlatformDesignationDto {
   @IsString()
   @IsNotEmpty()
   @Length(1, 50)
-  @Matches(/^[A-Z0-9_-]+$/, { message: 'Code must be uppercase alphanumeric (A-Z, 0-9, -, _)' })
+  @Matches(/^[A-Z0-9_-]+$/, {
+    message: 'Code must be uppercase alphanumeric (A-Z, 0-9, -, _)',
+  })
   code: string;
 
   @IsString()

@@ -1,5 +1,13 @@
-import { Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
-import { OrganizationSubscription } from '../entities/organization-subscription.entity';
+import {
+  Injectable,
+  BadRequestException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  OrganizationSubscription,
+  SubscriptionStatus,
+} from '../entities/organization-subscription.entity';
 import { OrganizationSubscriptionRepository } from '../repositories/organization-subscription.repository';
 import {
   CreateOrganizationSubscriptionDto,
@@ -13,7 +21,7 @@ import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 @Injectable()
 export class OrganizationSubscriptionService {
   private readonly logger = new Logger(OrganizationSubscriptionService.name);
- 
+
   constructor(
     private readonly orgSubRepository: OrganizationSubscriptionRepository,
     private readonly organizationService: OrganizationService,
@@ -31,7 +39,7 @@ export class OrganizationSubscriptionService {
       dto.organization_id,
     );
 
-    if (existingActive && dto.sub_status === 'Active') {
+    if (existingActive && dto.sub_status === SubscriptionStatus.ACTIVE) {
       throw new BadRequestException(
         'Organization Already has an Active Subscription. Please Cancel or Expire it first.',
       );
@@ -71,7 +79,10 @@ export class OrganizationSubscriptionService {
     return this.orgSubRepository.findAll();
   }
 
-  async findOne(id: string, user?: LoggedInUser): Promise<OrganizationSubscription> {
+  async findOne(
+    id: string,
+    user?: LoggedInUser,
+  ): Promise<OrganizationSubscription> {
     const sub = await this.orgSubRepository.findOneById(id);
     if (!sub) {
       throw new NotFoundException(`Subscription with ID "${id}" not found`);

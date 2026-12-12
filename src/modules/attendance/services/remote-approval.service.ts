@@ -122,7 +122,10 @@ export class RemoteApprovalService {
             category: 'Remote Attendance',
             details: [
               { label: 'Date', value: String(record.date) },
-              { label: 'Attendance Status', value: String(computed.attendance_status) },
+              {
+                label: 'Attendance Status',
+                value: String(computed.attendance_status),
+              },
             ],
             highlightTone: 'success',
             ctaLabel: 'View Attendance',

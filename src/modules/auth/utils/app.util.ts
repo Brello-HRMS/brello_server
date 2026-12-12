@@ -37,7 +37,12 @@ async function getUserAvailableApps(
     );
   }
 
-  const params = { userId, orgId: organizationId, roleStatus: Status.ACTIVE, appStatus: Status.ACTIVE };
+  const params = {
+    userId,
+    orgId: organizationId,
+    roleStatus: Status.ACTIVE,
+    appStatus: Status.ACTIVE,
+  };
 
   // Query 1: apps via role.app_id (primary)
   const primaryApps: { id: string; name: string; priority: number }[] =
@@ -96,10 +101,17 @@ async function getUserAvailableApps(
       .distinct(true)
       .getRawMany();
 
-  const appMap = new Map<string, { id: string; name: string; priority: number }>();
+  const appMap = new Map<
+    string,
+    { id: string; name: string; priority: number }
+  >();
   for (const row of [...primaryApps, ...extraApps, ...templateApps]) {
     if (!appMap.has(row.id)) {
-      appMap.set(row.id, { id: row.id, name: row.name, priority: Number(row.priority) });
+      appMap.set(row.id, {
+        id: row.id,
+        name: row.name,
+        priority: Number(row.priority),
+      });
     }
   }
 

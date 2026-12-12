@@ -20,7 +20,10 @@ export class LetterSettingsController {
 
   @Patch()
   @RequirePermission('LETTER_TEMPLATES', 'edit')
-  update(@LoggedInUser() user: LoggedInUserInterface, @Body() dto: UpdateLetterSettingsDto) {
+  update(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body() dto: UpdateLetterSettingsDto,
+  ) {
     return this.settingsService.update(user, dto);
   }
 }

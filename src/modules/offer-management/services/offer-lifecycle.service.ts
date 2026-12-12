@@ -19,7 +19,14 @@ import { OfferTimelineEvent } from '../enums/offer-timeline-event.enum';
 import { Offer } from '../entities/offer.entity';
 import { OfferVersion } from '../entities/offer-version.entity';
 import { OfferTimeline } from '../entities/offer-timeline.entity';
-import { CreateOfferDto, UpdateOfferDto, SendOfferDto, WithdrawOfferDto, ExtendExpiryDto, FilterOffersDto } from '../dto/offer.dto';
+import {
+  CreateOfferDto,
+  UpdateOfferDto,
+  SendOfferDto,
+  WithdrawOfferDto,
+  ExtendExpiryDto,
+  FilterOffersDto,
+} from '../dto/offer.dto';
 import type { PaginatedResponse } from '../../../common/dto/pagination.dto';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { buildPortalLink } from '../utils/offer-portal.util';
@@ -65,7 +72,9 @@ export class OfferLifecycleService {
       user.organizationId,
     );
     if (!candidate) {
-      throw new NotFoundException(`Candidate "${dto.candidate_id}" not found in your organization`);
+      throw new NotFoundException(
+        `Candidate "${dto.candidate_id}" not found in your organization`,
+      );
     }
 
     await this.assertNoDuplicateOffer(dto.candidate_id, user.organizationId);
@@ -93,7 +102,11 @@ export class OfferLifecycleService {
     return offer;
   }
 
-  async updateDraft(user: LoggedInUser, id: string, dto: UpdateOfferDto): Promise<Offer> {
+  async updateDraft(
+    user: LoggedInUser,
+    id: string,
+    dto: UpdateOfferDto,
+  ): Promise<Offer> {
     const offer = await this.findEditable(user, id);
 
     await this.dataSource.transaction(async (manager) => {
@@ -106,7 +119,10 @@ export class OfferLifecycleService {
       const timeline = manager.create(OfferTimeline, {
         offer_id: id,
         event: OfferTimelineEvent.DRAFT_UPDATED,
-        label: offer.offer_status === OfferStatus.DRAFT ? 'Offer draft updated' : 'Offer revised — ready to resend',
+        label:
+          offer.offer_status === OfferStatus.DRAFT
+            ? 'Offer draft updated'
+            : 'Offer revised — ready to resend',
         actor_id: user.userId,
         organization_id: user.organizationId,
         enterprise_id: user.enterpriseId,
@@ -115,11 +131,16 @@ export class OfferLifecycleService {
     });
 
     const updated = await this.offerRepo.findById(id);
-    if (!updated) throw new NotFoundException(`Offer "${id}" not found after update`);
+    if (!updated)
+      throw new NotFoundException(`Offer "${id}" not found after update`);
     return updated;
   }
 
-  async sendOffer(user: LoggedInUser, id: string, dto: SendOfferDto): Promise<Offer> {
+  async sendOffer(
+    user: LoggedInUser,
+    id: string,
+    dto: SendOfferDto,
+  ): Promise<Offer> {
     const offer = await this.findByOrg(user, id);
     this.assertSendable(offer);
 
@@ -130,7 +151,11 @@ export class OfferLifecycleService {
 
     // Generate offer number on first send
     const offerNumber =
-      offer.offer_number ?? (await this.numberService.generate(user.organizationId, user.enterpriseId));
+      offer.offer_number ??
+      (await this.numberService.generate(
+        user.organizationId,
+        user.enterpriseId,
+      ));
 
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + settings.offer_expiry_days);
@@ -140,10 +165,19 @@ export class OfferLifecycleService {
     const newVersionNumber = (offer.current_version ?? 0) + 1;
     const token = randomUUID();
 
-    const pdfUrl = await this.offerPdfService.generateAndUploadPdf(user, offer, settings, newVersionNumber);
+    const pdfUrl = await this.offerPdfService.generateAndUploadPdf(
+      user,
+      offer,
+      settings,
+      newVersionNumber,
+    );
 
     await this.dataSource.transaction(async (manager) => {
-      await manager.update(OfferVersion, { offer_id: id }, { is_active: false });
+      await manager.update(
+        OfferVersion,
+        { offer_id: id },
+        { is_active: false },
+      );
 
       const version = manager.create(OfferVersion, {
         offer_id: id,
@@ -168,13 +202,18 @@ export class OfferLifecycleService {
       });
 
       const event =
-        newVersionNumber === 1 ? OfferTimelineEvent.OFFER_SENT : OfferTimelineEvent.NEW_VERSION_CREATED;
+        newVersionNumber === 1
+          ? OfferTimelineEvent.OFFER_SENT
+          : OfferTimelineEvent.NEW_VERSION_CREATED;
 
       const timeline = manager.create(OfferTimeline, {
         offer_id: id,
         offer_version_id: version.id,
         event,
-        label: newVersionNumber === 1 ? `Offer sent (v${newVersionNumber})` : `New version sent (v${newVersionNumber})`,
+        label:
+          newVersionNumber === 1
+            ? `Offer sent (v${newVersionNumber})`
+            : `New version sent (v${newVersionNumber})`,
         actor_id: user.userId,
         organization_id: user.organizationId,
         enterprise_id: user.enterpriseId,
@@ -183,10 +222,14 @@ export class OfferLifecycleService {
     });
 
     const updatedOffer = await this.offerRepo.findById(id);
-    if (!updatedOffer) throw new NotFoundException(`Offer "${id}" not found after send`);
+    if (!updatedOffer)
+      throw new NotFoundException(`Offer "${id}" not found after send`);
 
     // Notify candidate by email
-    const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, user.organizationId);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      user.organizationId,
+    );
     if (candidate) {
       const portalLink = buildPortalLink(token);
       await this.notificationService.sendOfferEmail({
@@ -201,7 +244,11 @@ export class OfferLifecycleService {
     return updatedOffer;
   }
 
-  async withdrawOffer(user: LoggedInUser, id: string, dto: WithdrawOfferDto): Promise<Offer> {
+  async withdrawOffer(
+    user: LoggedInUser,
+    id: string,
+    dto: WithdrawOfferDto,
+  ): Promise<Offer> {
     const offer = await this.findByOrg(user, id);
     this.assertWithdrawable(offer);
 
@@ -212,7 +259,8 @@ export class OfferLifecycleService {
       withdrawn_at: new Date(),
       modified_by: user.userId,
     });
-    if (!updated) throw new NotFoundException(`Offer "${id}" not found after withdrawal`);
+    if (!updated)
+      throw new NotFoundException(`Offer "${id}" not found after withdrawal`);
 
     await this.timelineRepo.record({
       offer_id: id,
@@ -224,7 +272,10 @@ export class OfferLifecycleService {
       enterprise_id: user.enterpriseId,
     });
 
-    const candidate = await this.candidateRepo.findOneByOrg(offer.candidate_id, user.organizationId);
+    const candidate = await this.candidateRepo.findOneByOrg(
+      offer.candidate_id,
+      user.organizationId,
+    );
     if (candidate) {
       await this.notificationService.sendWithdrawEmail({
         candidate,
@@ -236,7 +287,11 @@ export class OfferLifecycleService {
     return updated;
   }
 
-  async extendExpiry(user: LoggedInUser, id: string, dto: ExtendExpiryDto): Promise<Offer> {
+  async extendExpiry(
+    user: LoggedInUser,
+    id: string,
+    dto: ExtendExpiryDto,
+  ): Promise<Offer> {
     const offer = await this.findByOrg(user, id);
 
     if (offer.offer_status === OfferStatus.EXPIRED) {
@@ -253,9 +308,14 @@ export class OfferLifecycleService {
       offer_status: OfferStatus.SENT,
       modified_by: user.userId,
     });
-    if (!updated) throw new NotFoundException(`Offer "${id}" not found after expiry extension`);
+    if (!updated)
+      throw new NotFoundException(
+        `Offer "${id}" not found after expiry extension`,
+      );
 
-    if (typeof (this.versionRepo as any).extendActiveTokenExpiry === 'function') {
+    if (
+      typeof (this.versionRepo as any).extendActiveTokenExpiry === 'function'
+    ) {
       await (this.versionRepo as any).extendActiveTokenExpiry(id, newExpiry);
     }
 
@@ -272,17 +332,26 @@ export class OfferLifecycleService {
     return updated;
   }
 
-  async findAll(user: LoggedInUser, filters: FilterOffersDto): Promise<PaginatedResponse<Offer>> {
+  async findAll(
+    user: LoggedInUser,
+    filters: FilterOffersDto,
+  ): Promise<PaginatedResponse<Offer>> {
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 10;
 
     const { data, total } = await this.offerRepo.findAllByOrg(
       user.organizationId,
-      { offer_status: filters.offer_status as OfferStatus, candidate_id: filters.candidate_id },
+      {
+        offer_status: filters.offer_status as OfferStatus,
+        candidate_id: filters.candidate_id,
+      },
       { page, limit },
     );
 
-    return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    return {
+      data,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   async findOne(user: LoggedInUser, id: string): Promise<Offer> {
@@ -307,8 +376,14 @@ export class OfferLifecycleService {
     return offer;
   }
 
-  private async assertNoDuplicateOffer(candidateId: string, organizationId: string): Promise<void> {
-    const existing = await this.offerRepo.findByCandidateAndOrg(candidateId, organizationId);
+  private async assertNoDuplicateOffer(
+    candidateId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const existing = await this.offerRepo.findByCandidateAndOrg(
+      candidateId,
+      organizationId,
+    );
     if (existing) {
       throw new ConflictException('An offer already exists for this candidate');
     }
@@ -316,16 +391,25 @@ export class OfferLifecycleService {
 
   private assertSendable(offer: Offer): void {
     if (NON_EDITABLE_STATUSES.has(offer.offer_status)) {
-      throw new ConflictException(`Cannot send an offer with status: ${offer.offer_status}`);
+      throw new ConflictException(
+        `Cannot send an offer with status: ${offer.offer_status}`,
+      );
     }
-    if (offer.requires_approval && offer.offer_status !== OfferStatus.APPROVED) {
-      throw new ConflictException('Offer must be fully approved before sending');
+    if (
+      offer.requires_approval &&
+      offer.offer_status !== OfferStatus.APPROVED
+    ) {
+      throw new ConflictException(
+        'Offer must be fully approved before sending',
+      );
     }
   }
 
   private assertWithdrawable(offer: Offer): void {
     if (TERMINAL_STATUSES.has(offer.offer_status)) {
-      throw new ConflictException(`Cannot withdraw an offer with status: ${offer.offer_status}`);
+      throw new ConflictException(
+        `Cannot withdraw an offer with status: ${offer.offer_status}`,
+      );
     }
     if (offer.offer_status === OfferStatus.WITHDRAWN) {
       throw new ConflictException('Offer is already withdrawn');
@@ -333,13 +417,34 @@ export class OfferLifecycleService {
   }
 
   private isSent(offer: Offer): boolean {
-    return [OfferStatus.SENT, OfferStatus.VIEWED, OfferStatus.NEGOTIATING].includes(offer.offer_status);
+    return [
+      OfferStatus.SENT,
+      OfferStatus.VIEWED,
+      OfferStatus.NEGOTIATING,
+    ].includes(offer.offer_status);
   }
 
   private flattenDetails(dto: {
     template_id?: string;
-    details?: { position?: string; department_id?: string; designation_id?: string; employment_type?: any; joining_date?: string; reporting_manager_id?: string; work_mode?: any; work_location?: string; office_address?: string; probation_days?: number; notice_period_days?: number };
-    compensation?: { salary_structure_id?: string; ctc_annual?: number; monthly_take_home?: number; salary_components?: any[] };
+    details?: {
+      position?: string;
+      department_id?: string;
+      designation_id?: string;
+      employment_type?: any;
+      joining_date?: string;
+      reporting_manager_id?: string;
+      work_mode?: any;
+      work_location?: string;
+      office_address?: string;
+      probation_days?: number;
+      notice_period_days?: number;
+    };
+    compensation?: {
+      salary_structure_id?: string;
+      ctc_annual?: number;
+      monthly_take_home?: number;
+      salary_components?: any[];
+    };
     policy_ids?: string[];
     custom_letter_html?: string;
   }): Partial<Offer> {

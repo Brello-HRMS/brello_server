@@ -36,7 +36,10 @@ async function run() {
   const adminApp =
     apps.find((a) => a.name === 'Admin App') ??
     apps.find((a) => a.name.toLowerCase().includes('admin'));
-  if (!adminApp) throw new Error(`No admin app found. Available: ${apps.map((a) => a.name).join(', ')}`);
+  if (!adminApp)
+    throw new Error(
+      `No admin app found. Available: ${apps.map((a) => a.name).join(', ')}`,
+    );
   console.log(`Using app: ${adminApp.name} (${adminApp.id})`);
 
   // ── 2. Find ORGANISATION parent module ────────────────────────────────────
@@ -44,7 +47,8 @@ async function run() {
     `SELECT id FROM ${SCHEMA}.modules WHERE app_id = $1 AND code = $2 AND deleted_at IS NULL`,
     [adminApp.id, PARENT_CODE],
   );
-  if (!parentMod) throw new Error(`Parent module '${PARENT_CODE}' not found for admin app`);
+  if (!parentMod)
+    throw new Error(`Parent module '${PARENT_CODE}' not found for admin app`);
   console.log(`Parent module: ${PARENT_CODE} (${parentMod.id})`);
 
   // ── 3. Upsert the ORG_PROFILE sub-module ──────────────────────────────────
@@ -110,7 +114,11 @@ async function run() {
   console.log('\nAction IDs:', actionIdMap);
 
   // ── 5. Grant access to all SUPER_ADMIN roles in the admin app ─────────────
-  const superAdminRoles = await query<{ id: string; name: string; organization_id: string }>(
+  const superAdminRoles = await query<{
+    id: string;
+    name: string;
+    organization_id: string;
+  }>(
     `SELECT r.id, r.name, r.organization_id
      FROM ${SCHEMA}.role r
      WHERE r.app_id = $1
@@ -153,7 +161,9 @@ async function run() {
   }
 
   console.log(`\nPermissions: ${granted} granted, ${skipped} already existed`);
-  console.log('\nSeed complete. Restart the server for RequireAccess changes to take effect.');
+  console.log(
+    '\nSeed complete. Restart the server for RequireAccess changes to take effect.',
+  );
 }
 
 run()

@@ -89,6 +89,10 @@ export class ReimbursementController {
     @CurrentUser() user: AuthPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.reimbursementService.remove(user.userId, id, user.organizationId);
+    return this.reimbursementService.remove(
+      user.userId,
+      id,
+      user.organizationId,
+    );
   }
 }

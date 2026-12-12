@@ -1,8 +1,18 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, Queue, Worker } from 'bullmq';
 
-import { DEFAULT_JOB_OPTIONS, QUEUE_NAMES, QUEUE_TOKENS } from '../../queue/queue.constants';
+import {
+  DEFAULT_JOB_OPTIONS,
+  QUEUE_NAMES,
+  QUEUE_TOKENS,
+} from '../../queue/queue.constants';
 import { SendNotificationDto } from '../dto/send-notification.dto';
 import { PushNotificationService } from '../services/push-notification.service';
 
@@ -27,7 +37,8 @@ export class PushWorker implements OnModuleInit, OnModuleDestroy {
         connection: {
           host: this.configService.get<string>('redis.host', 'localhost'),
           port: this.configService.get<number>('redis.port', 6379),
-          password: this.configService.get<string>('redis.password') || undefined,
+          password:
+            this.configService.get<string>('redis.password') || undefined,
         },
       },
     );
@@ -40,21 +51,27 @@ export class PushWorker implements OnModuleInit, OnModuleDestroy {
       this.logger.error(`PushWorker error: ${err.message}`);
     });
 
-    this.worker.on('failed', async (job, err) => {
-      const maxAttempts = DEFAULT_JOB_OPTIONS.attempts;
-      if (job && job.attemptsMade >= maxAttempts) {
-        this.logger.warn(`Push job ${job.id} dead-lettered after ${job.attemptsMade} attempts`);
-        try {
-          await this.dlq.add('dead', {
-            originalJob: job.name,
-            data: job.data,
-            error: err.message,
-            failedAt: new Date().toISOString(),
-          });
-        } catch (dlqErr) {
-          this.logger.error(`Failed to enqueue dead-letter push job ${job.id}: ${(dlqErr as Error).message}`);
+    this.worker.on('failed', (job, err) => {
+      void (async () => {
+        const maxAttempts = DEFAULT_JOB_OPTIONS.attempts;
+        if (job && job.attemptsMade >= maxAttempts) {
+          this.logger.warn(
+            `Push job ${job.id} dead-lettered after ${job.attemptsMade} attempts`,
+          );
+          try {
+            await this.dlq.add('dead', {
+              originalJob: job.name,
+              data: job.data,
+              error: err.message,
+              failedAt: new Date().toISOString(),
+            });
+          } catch (dlqErr) {
+            this.logger.error(
+              `Failed to enqueue dead-letter push job ${job.id}: ${(dlqErr as Error).message}`,
+            );
+          }
         }
-      }
+      })();
     });
 
     this.logger.log('PushWorker started');

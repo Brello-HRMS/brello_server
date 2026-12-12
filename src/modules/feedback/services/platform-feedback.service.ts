@@ -28,7 +28,9 @@ export class PlatformFeedbackService {
   async findAll(query: PlatformQueryFeedbackDto) {
     const [items, total] = await this.ticketRepo.findAll(query);
 
-    const orgIds = [...new Set(items.map((t) => t.organization_id).filter(Boolean))];
+    const orgIds = [
+      ...new Set(items.map((t) => t.organization_id).filter(Boolean)),
+    ];
     let orgNameMap: Record<string, string> = {};
     if (orgIds.length > 0) {
       const orgs = await this.dataSource.getRepository(Organization).find({
@@ -39,7 +41,10 @@ export class PlatformFeedbackService {
     }
 
     return {
-      items: items.map((t) => ({ ...t, organization_name: orgNameMap[t.organization_id] ?? null })),
+      items: items.map((t) => ({
+        ...t,
+        organization_name: orgNameMap[t.organization_id] ?? null,
+      })),
       pagination: { page: query.page ?? 1, limit: query.limit ?? 20, total },
     };
   }
@@ -72,11 +77,28 @@ export class PlatformFeedbackService {
     await this.dataSource.transaction(async (manager) => {
       if (dto.status) {
         const oldStatus = ticket.ticket_status;
-        await this.ticketRepo.updateStatus(ticket, dto.status, adminId, manager);
-        await this.statusLogRepo.log(id, adminId, oldStatus, dto.status, dto.note ?? undefined, manager);
+        await this.ticketRepo.updateStatus(
+          ticket,
+          dto.status,
+          adminId,
+          manager,
+        );
+        await this.statusLogRepo.log(
+          id,
+          adminId,
+          oldStatus,
+          dto.status,
+          dto.note ?? undefined,
+          manager,
+        );
       }
       if (dto.priority) {
-        await this.ticketRepo.updatePriority(ticket, dto.priority, adminId, manager);
+        await this.ticketRepo.updatePriority(
+          ticket,
+          dto.priority,
+          adminId,
+          manager,
+        );
       }
     });
 

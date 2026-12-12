@@ -25,7 +25,9 @@ export class LeaveRules extends BaseEntity {
   @Column({ type: 'uuid' })
   config_id: string;
 
-  @OneToOne(() => LeaveConfig, (config) => config.rules, { onDelete: 'CASCADE' })
+  @OneToOne(() => LeaveConfig, (config) => config.rules, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'config_id' })
   leave_config: LeaveConfig;
 }

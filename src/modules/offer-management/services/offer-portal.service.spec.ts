@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { OfferPortalService } from './offer-portal.service';
 import { OfferStatus } from '../enums/offer-status.enum';
 
@@ -127,7 +124,10 @@ describe('OfferPortalService', () => {
       service.reject({ access_token: 'tok-ok', reason: 'Other job' } as any),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service.requestChanges({ access_token: 'tok-ok', comments: 'Edit' } as any),
+      service.requestChanges({
+        access_token: 'tok-ok',
+        comments: 'Edit',
+      } as any),
     ).rejects.toBeInstanceOf(BadRequestException);
 
     offerRepo.findOneByOrg.mockResolvedValueOnce({
@@ -138,7 +138,9 @@ describe('OfferPortalService', () => {
       offer_status: OfferStatus.SENT,
     });
     await expect(
-      service.uploadOnboardingDocument('tok-ok', 'PAN', { buffer: Buffer.from('x') }),
+      service.uploadOnboardingDocument('tok-ok', 'PAN', {
+        buffer: Buffer.from('x'),
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

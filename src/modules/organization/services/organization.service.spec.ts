@@ -64,29 +64,64 @@ describe('OrganizationService', () => {
   it('validates user presence, prior org setup, plan assignment, subdomain, and org name uniqueness in setupCompany', async () => {
     userRepo.findById.mockResolvedValueOnce(null);
     await expect(
-      service.setupCompany({ user_id: 'missing', name: 'Acme', subdomain: 'acme' } as any),
+      service.setupCompany({
+        user_id: 'missing',
+        name: 'Acme',
+        subdomain: 'acme',
+      } as any),
     ).rejects.toBeInstanceOf(NotFoundException);
 
-    userRepo.findById.mockResolvedValueOnce({ id: 'u-1', organization_id: 'org-1' });
+    userRepo.findById.mockResolvedValueOnce({
+      id: 'u-1',
+      organization_id: 'org-1',
+    });
     await expect(
-      service.setupCompany({ user_id: 'u-1', name: 'Acme', subdomain: 'acme' } as any),
+      service.setupCompany({
+        user_id: 'u-1',
+        name: 'Acme',
+        subdomain: 'acme',
+      } as any),
     ).rejects.toBeInstanceOf(BadRequestException);
 
-    userRepo.findById.mockResolvedValueOnce({ id: 'u-1', organization_id: null, plan_id: null });
+    userRepo.findById.mockResolvedValueOnce({
+      id: 'u-1',
+      organization_id: null,
+      plan_id: null,
+    });
     await expect(
-      service.setupCompany({ user_id: 'u-1', name: 'Acme', subdomain: 'acme' } as any),
+      service.setupCompany({
+        user_id: 'u-1',
+        name: 'Acme',
+        subdomain: 'acme',
+      } as any),
     ).rejects.toBeInstanceOf(BadRequestException);
 
-    userRepo.findById.mockResolvedValueOnce({ id: 'u-1', organization_id: null, plan_id: 'p-1' });
+    userRepo.findById.mockResolvedValueOnce({
+      id: 'u-1',
+      organization_id: null,
+      plan_id: 'p-1',
+    });
     orgRepo.findBySubdomain.mockResolvedValueOnce([{ id: 'existing-sub' }]);
     await expect(
-      service.setupCompany({ user_id: 'u-1', name: 'Acme', subdomain: 'acme' } as any),
+      service.setupCompany({
+        user_id: 'u-1',
+        name: 'Acme',
+        subdomain: 'acme',
+      } as any),
     ).rejects.toThrow(/Subdomain is already taken/);
 
-    userRepo.findById.mockResolvedValueOnce({ id: 'u-1', organization_id: null, plan_id: 'p-1' });
+    userRepo.findById.mockResolvedValueOnce({
+      id: 'u-1',
+      organization_id: null,
+      plan_id: 'p-1',
+    });
     orgRepo.findByName.mockResolvedValueOnce({ id: 'existing-name' });
     await expect(
-      service.setupCompany({ user_id: 'u-1', name: 'Acme', subdomain: 'acme-new' } as any),
+      service.setupCompany({
+        user_id: 'u-1',
+        name: 'Acme',
+        subdomain: 'acme-new',
+      } as any),
     ).rejects.toThrow(/Organization name is already taken/);
   });
 
@@ -124,8 +159,18 @@ describe('OrganizationService', () => {
         }
         if (entity === App) {
           return [
-            { id: 'app-admin', name: 'ADMIN', priority: 1, status: Status.ACTIVE },
-            { id: 'app-emp', name: 'EMPLOYEE', priority: 2, status: Status.ACTIVE },
+            {
+              id: 'app-admin',
+              name: 'ADMIN',
+              priority: 1,
+              status: Status.ACTIVE,
+            },
+            {
+              id: 'app-emp',
+              name: 'EMPLOYEE',
+              priority: 2,
+              status: Status.ACTIVE,
+            },
           ];
         }
         if (entity === EnterpriseApp) return [];
@@ -173,14 +218,42 @@ describe('OrganizationService', () => {
         }
         if (entity === PlanModuleAction) {
           return [
-            { plan_id: 'plan-std', module_id: 'mod-dash', action_id: 'act-view', enabled: true },
-            { plan_id: 'plan-std', module_id: 'mod-dash', action_id: 'act-delete', enabled: true },
-            { plan_id: 'plan-std', module_id: 'mod-payroll', action_id: 'act-view', enabled: true },
-            { plan_id: 'plan-std', module_id: 'mod-payroll', action_id: 'act-delete', enabled: false },
-            { plan_id: 'plan-std', module_id: 'mod-emp', action_id: 'act-view', enabled: true },
+            {
+              plan_id: 'plan-std',
+              module_id: 'mod-dash',
+              action_id: 'act-view',
+              enabled: true,
+            },
+            {
+              plan_id: 'plan-std',
+              module_id: 'mod-dash',
+              action_id: 'act-delete',
+              enabled: true,
+            },
+            {
+              plan_id: 'plan-std',
+              module_id: 'mod-payroll',
+              action_id: 'act-view',
+              enabled: true,
+            },
+            {
+              plan_id: 'plan-std',
+              module_id: 'mod-payroll',
+              action_id: 'act-delete',
+              enabled: false,
+            },
+            {
+              plan_id: 'plan-std',
+              module_id: 'mod-emp',
+              action_id: 'act-view',
+              enabled: true,
+            },
           ];
         }
-        if (entity === ModuleAccess) return [{ module_id: 'mod-emp', action_id: 'act-view', access_flag: true }];
+        if (entity === ModuleAccess)
+          return [
+            { module_id: 'mod-emp', action_id: 'act-view', access_flag: true },
+          ];
         if (entity === RoleApp) return [];
         if (entity === Department || entity === Designation) return [];
         return [];
@@ -265,7 +338,9 @@ describe('OrganizationService', () => {
 
     // OWNER covers all apps in the chosen plan
     expect(
-      savedRoleApps.filter((ra) => ra.role_id === ownerRole.id).map((ra) => ra.app_id),
+      savedRoleApps
+        .filter((ra) => ra.role_id === ownerRole.id)
+        .map((ra) => ra.app_id),
     ).toEqual(['app-admin', 'app-emp']);
 
     // OWNER receives full access to plan-enabled modules & actions, excluding disabled modules/actions

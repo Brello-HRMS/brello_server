@@ -10,9 +10,13 @@ import { AnnouncementRead } from './announcement-read.entity';
 import { AnnouncementAttachment } from './announcement-attachment.entity';
 
 @Entity('announcements')
-@Index('idx_announcement_tenant_status', ['enterprise_id', 'organization_id', 'status'], {
-  where: 'deleted_at IS NULL',
-})
+@Index(
+  'idx_announcement_tenant_status',
+  ['enterprise_id', 'organization_id', 'status'],
+  {
+    where: 'deleted_at IS NULL',
+  },
+)
 @Index('idx_announcement_scheduled_at', ['scheduled_at'])
 @Index('idx_announcement_published_at', ['published_at'])
 export class Announcement extends BaseEntity {
@@ -69,6 +73,8 @@ export class Announcement extends BaseEntity {
   @OneToMany(() => AnnouncementRead, (r) => r.announcement)
   reads: AnnouncementRead[];
 
-  @OneToMany(() => AnnouncementAttachment, (a) => a.announcement, { cascade: true })
+  @OneToMany(() => AnnouncementAttachment, (a) => a.announcement, {
+    cascade: true,
+  })
   attachments: AnnouncementAttachment[];
 }

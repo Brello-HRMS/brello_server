@@ -7,7 +7,9 @@ import { ReimbursementAttachment } from './reimbursement-attachment.entity';
 @Index('idx_reimbursement_tenant', ['enterprise_id', 'organization_id'], {
   where: 'deleted_at IS NULL',
 })
-@Index('idx_reimbursement_employee', ['employee_id'], { where: 'deleted_at IS NULL' })
+@Index('idx_reimbursement_employee', ['employee_id'], {
+  where: 'deleted_at IS NULL',
+})
 @Index('idx_reimbursement_status', ['reimb_status'])
 @Index('idx_reimbursement_is_paid', ['is_paid'])
 export class Reimbursement extends BaseEntity {
@@ -61,6 +63,8 @@ export class Reimbursement extends BaseEntity {
   @Column({ type: 'integer', default: 1 })
   version: number;
 
-  @OneToMany(() => ReimbursementAttachment, (a) => a.reimbursement, { cascade: true })
+  @OneToMany(() => ReimbursementAttachment, (a) => a.reimbursement, {
+    cascade: true,
+  })
   attachments: ReimbursementAttachment[];
 }

@@ -95,8 +95,8 @@ export class AttendanceService {
       hasLat &&
       (!Number.isFinite(latitude) ||
         !Number.isFinite(longitude) ||
-        latitude! < -90 ||
-        latitude! > 90 ||
+        latitude < -90 ||
+        latitude > 90 ||
         longitude! < -180 ||
         longitude! > 180)
     ) {
@@ -147,12 +147,12 @@ export class AttendanceService {
       rule.allow_multiple_checkins || shift.allow_multiple_checkins;
     const isPreMaterializedNonWorked = Boolean(
       existing &&
-        !existing.first_check_in_at &&
-        [
-          AttendanceStatus.ABSENT,
-          AttendanceStatus.HOLIDAY,
-          AttendanceStatus.WEEKLY_OFF,
-        ].includes(existing.attendance_status),
+      !existing.first_check_in_at &&
+      [
+        AttendanceStatus.ABSENT,
+        AttendanceStatus.HOLIDAY,
+        AttendanceStatus.WEEKLY_OFF,
+      ].includes(existing.attendance_status),
     );
     const hasPriorCheckIn = Boolean(existing && !isPreMaterializedNonWorked);
     if (existing && hasPriorCheckIn && !allowMultiple) {
@@ -297,7 +297,9 @@ export class AttendanceService {
         ...(attendanceMode === AttendanceMode.REMOTE_IN
           ? {
               attendance_mode: attendanceMode,
-              ...(trimmedRemoteReason ? { remote_reason: trimmedRemoteReason } : {}),
+              ...(trimmedRemoteReason
+                ? { remote_reason: trimmedRemoteReason }
+                : {}),
             }
           : {}),
         modified_by: user.userId,
@@ -345,7 +347,9 @@ export class AttendanceService {
       if (approvalCreated && this.notificationService) {
         const dateStr = String(record.date);
         void (async () => {
-          const emp = await this.notificationService!.resolveUserInfo(user.userId);
+          const emp = await this.notificationService!.resolveUserInfo(
+            user.userId,
+          );
           const empName = emp?.name ?? 'An employee';
           await this.notificationService!.notifyManagerAndOrgAdmins({
             employeeId: user.userId,
@@ -359,10 +363,17 @@ export class AttendanceService {
                 { label: 'Employee', value: empName },
                 { label: 'Date', value: dateStr },
                 ...(distanceMeters !== null
-                  ? [{ label: 'Distance from Office', value: `${Math.round(distanceMeters)}m` }]
+                  ? [
+                      {
+                        label: 'Distance from Office',
+                        value: `${Math.round(distanceMeters)}m`,
+                      },
+                    ]
                   : []),
               ],
-              highlightText: trimmedRemoteReason ? `Reason: ${trimmedRemoteReason}` : undefined,
+              highlightText: trimmedRemoteReason
+                ? `Reason: ${trimmedRemoteReason}`
+                : undefined,
               highlightTone: 'info',
               ctaLabel: 'Review Remote Requests',
               ctaUrl: `${this.notificationService!.getFrontendUrl()}/attendance`,
@@ -556,7 +567,11 @@ export class AttendanceService {
     if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
-    await assertPayrollUnlocked(this.dataSource, user.organizationId, record.date);
+    await assertPayrollUnlocked(
+      this.dataSource,
+      user.organizationId,
+      record.date,
+    );
     this.auditContext.setPreValue(record as unknown as Record<string, unknown>);
 
     let rule: AttendanceRule;
@@ -683,7 +698,9 @@ export class AttendanceService {
         sessionUpdate,
       );
       if (!claimed) {
-        throw new ConflictException('Attendance session was already checked out');
+        throw new ConflictException(
+          'Attendance session was already checked out',
+        );
       }
     } else {
       await this.sessionRepo.update(session.id, sessionUpdate);
@@ -785,7 +802,11 @@ export class AttendanceService {
         date,
       );
     }
-    if (!record && openSession && typeof this.recordRepo.findById === 'function') {
+    if (
+      !record &&
+      openSession &&
+      typeof this.recordRepo.findById === 'function'
+    ) {
       record = await this.recordRepo.findById(
         openSession.attendance_record_id,
         user.organizationId,
@@ -850,7 +871,10 @@ export class AttendanceService {
       const openSessionStart = new Date(openSession.check_in_at);
       const sessionSeconds = isNaN(openSessionStart.getTime())
         ? 0
-        : Math.max(0, Math.floor((Date.now() - openSessionStart.getTime()) / 1000));
+        : Math.max(
+            0,
+            Math.floor((Date.now() - openSessionStart.getTime()) / 1000),
+          );
       totalWorkedSeconds = closedWorkedMinutes * 60 + sessionSeconds;
 
       const liveMinutes = Math.floor(totalWorkedSeconds / 60);
@@ -899,9 +923,7 @@ export class AttendanceService {
     ];
 
     const peers = rows
-      .filter((r) =>
-        activeStatuses.includes(r.record.attendance_status as AttendanceStatus),
-      )
+      .filter((r) => activeStatuses.includes(r.record.attendance_status))
       .filter((r) => r.record.employee_id !== user.userId)
       .map((r) => {
         const nameParts = [r.first_name, r.middle_name, r.last_name].filter(
@@ -979,10 +1001,7 @@ export class AttendanceService {
       const avatar = u.user_profile?.photo_id ?? null;
       const rec = recordMap.get(u.id);
 
-      if (
-        rec &&
-        activeStatuses.includes(rec.attendance_status as AttendanceStatus)
-      ) {
+      if (rec && activeStatuses.includes(rec.attendance_status)) {
         loggedIn.push({
           id: u.id,
           name,
@@ -1079,14 +1098,24 @@ export class AttendanceService {
         const lastSession = rSessions[rSessions.length - 1];
 
         let checkInLoc: string | null = null;
-        if (firstSession?.check_in_latitude && firstSession?.check_in_longitude) {
+        if (
+          firstSession?.check_in_latitude &&
+          firstSession?.check_in_longitude
+        ) {
           const lat = Number(firstSession.check_in_latitude).toFixed(4);
           const lng = Number(firstSession.check_in_longitude).toFixed(4);
-          checkInLoc = r.office_name ? `${r.office_name} (${lat}, ${lng})` : `Lat: ${lat}, Lng: ${lng}`;
+          checkInLoc = r.office_name
+            ? `${r.office_name} (${lat}, ${lng})`
+            : `Lat: ${lat}, Lng: ${lng}`;
         } else if (r.office_name) {
           checkInLoc = r.office_name;
-        } else if (r.remote_reason || r.attendance_mode === AttendanceMode.REMOTE_IN) {
-          checkInLoc = r.remote_reason ? `Remote (${r.remote_reason})` : 'Remote (WFH)';
+        } else if (
+          r.remote_reason ||
+          r.attendance_mode === AttendanceMode.REMOTE_IN
+        ) {
+          checkInLoc = r.remote_reason
+            ? `Remote (${r.remote_reason})`
+            : 'Remote (WFH)';
         } else if (firstSession?.check_in_ip) {
           checkInLoc = `IP: ${firstSession.check_in_ip}`;
         } else if (r.first_check_in_at) {
@@ -1094,13 +1123,21 @@ export class AttendanceService {
         }
 
         let checkOutLoc: string | null = null;
-        if (lastSession?.check_out_latitude && lastSession?.check_out_longitude) {
+        if (
+          lastSession?.check_out_latitude &&
+          lastSession?.check_out_longitude
+        ) {
           const lat = Number(lastSession.check_out_latitude).toFixed(4);
           const lng = Number(lastSession.check_out_longitude).toFixed(4);
-          checkOutLoc = r.office_name ? `${r.office_name} (${lat}, ${lng})` : `Lat: ${lat}, Lng: ${lng}`;
+          checkOutLoc = r.office_name
+            ? `${r.office_name} (${lat}, ${lng})`
+            : `Lat: ${lat}, Lng: ${lng}`;
         } else if (r.office_name) {
           checkOutLoc = r.office_name;
-        } else if (r.remote_reason || r.attendance_mode === AttendanceMode.REMOTE_IN) {
+        } else if (
+          r.remote_reason ||
+          r.attendance_mode === AttendanceMode.REMOTE_IN
+        ) {
           checkOutLoc = 'Remote (WFH)';
         } else if (lastSession?.check_out_ip) {
           checkOutLoc = `IP: ${lastSession.check_out_ip}`;

@@ -61,7 +61,10 @@ export class OfferNotificationService {
   }
 
   async sendOfferEmail(
-    payload: CandidateEmailPayload & { isRevision?: boolean; changeSummary?: string | null },
+    payload: CandidateEmailPayload & {
+      isRevision?: boolean;
+      changeSummary?: string | null;
+    },
   ): Promise<void> {
     const versionNum = payload.offer.current_version ?? 1;
     const isRevision = payload.isRevision ?? versionNum > 1;
@@ -135,8 +138,13 @@ export class OfferNotificationService {
         ].join('\n')
       : `Thank you for accepting! We're looking forward to welcoming you.`;
 
-    const attachments = payload.acceptedPdfUrl 
-      ? [{ filename: `Signed_Offer_${payload.offer.offer_number}.pdf`, url: payload.acceptedPdfUrl }]
+    const attachments = payload.acceptedPdfUrl
+      ? [
+          {
+            filename: `Signed_Offer_${payload.offer.offer_number}.pdf`,
+            url: payload.acceptedPdfUrl,
+          },
+        ]
       : undefined;
 
     await this.notificationService.send({
@@ -145,12 +153,16 @@ export class OfferNotificationService {
       message,
       type: NotificationType.EMAIL,
       event_type: NotificationEventType.OFFER_ACCEPTED,
-      metadata: payload.acceptedPdfUrl ? { accepted_pdf_url: payload.acceptedPdfUrl } : undefined,
+      metadata: payload.acceptedPdfUrl
+        ? { accepted_pdf_url: payload.acceptedPdfUrl }
+        : undefined,
       attachments,
     });
   }
 
-  async sendRejectionConfirmationEmail(payload: CandidateEmailPayload): Promise<void> {
+  async sendRejectionConfirmationEmail(
+    payload: CandidateEmailPayload,
+  ): Promise<void> {
     await this.notificationService.send({
       target_email: payload.candidate.email,
       title: 'Your Response Has Been Received',
@@ -160,7 +172,9 @@ export class OfferNotificationService {
     });
   }
 
-  async sendChangeRequestConfirmationEmail(payload: CandidateEmailPayload): Promise<void> {
+  async sendChangeRequestConfirmationEmail(
+    payload: CandidateEmailPayload,
+  ): Promise<void> {
     await this.notificationService.send({
       target_email: payload.candidate.email,
       title: 'Your Request Has Been Received',
@@ -175,7 +189,10 @@ export class OfferNotificationService {
    * revise and resend — the candidate already responded, so the reminder that
    * matters here goes to HR, not another "please respond" nudge to the candidate.
    */
-  async notifyHrNegotiationExpiringSoon(payload: HrNotificationPayload, daysBefore: number): Promise<void> {
+  async notifyHrNegotiationExpiringSoon(
+    payload: HrNotificationPayload,
+    daysBefore: number,
+  ): Promise<void> {
     await this.notificationService.send({
       user_id: payload.hrUserId,
       title: 'Negotiation Expiring Soon',
@@ -186,7 +203,9 @@ export class OfferNotificationService {
   }
 
   /** Fires when the acceptance-proof PDF fails to generate — so HR notices before a candidate asks for their copy. */
-  async notifyHrAcceptanceProofFailed(payload: HrNotificationPayload): Promise<void> {
+  async notifyHrAcceptanceProofFailed(
+    payload: HrNotificationPayload,
+  ): Promise<void> {
     await this.notificationService.send({
       user_id: payload.hrUserId,
       title: 'Acceptance Proof Not Generated',

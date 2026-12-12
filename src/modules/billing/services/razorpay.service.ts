@@ -31,7 +31,8 @@ export class RazorpayService {
 
   constructor(private readonly config: ConfigService) {
     this.keyId = this.config.get<string>('billing.RAZORPAY_KEY_ID') ?? '';
-    this.keySecret = this.config.get<string>('billing.RAZORPAY_KEY_SECRET') ?? '';
+    this.keySecret =
+      this.config.get<string>('billing.RAZORPAY_KEY_SECRET') ?? '';
     this.webhookSecret =
       this.config.get<string>('billing.RAZORPAY_WEBHOOK_SECRET') ?? '';
 
@@ -103,8 +104,8 @@ export class RazorpayService {
 
       const link = await this.client.paymentLink.create(payload as never);
       return {
-        id: link.id as string,
-        short_url: link.short_url as string,
+        id: link.id,
+        short_url: link.short_url,
         status: link.status as string,
       };
     } catch (err) {

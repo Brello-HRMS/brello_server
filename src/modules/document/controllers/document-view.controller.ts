@@ -51,7 +51,10 @@ export class DocumentViewController {
 
     res.setHeader('Content-Type', mimeType);
     if (download === '1' || download === 'true') {
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${fileName}"`,
+      );
     } else {
       res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
     }

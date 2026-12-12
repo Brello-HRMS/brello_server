@@ -6,7 +6,10 @@ import { PayrollReminderCron } from '../../payroll/services/payroll-reminder.cro
 import { PayrollAutoRunCron } from '../../payroll/services/payroll-auto-run.cron';
 import { EmployeeSalaryEngine } from '../../payroll/services/employee-salary.service';
 import { PayrollProcessingService } from '../../payroll/services/payroll-processing.service';
-import { PayrollItemStatus, PayrollRunStatus } from '../../payroll/enums/payroll.enum';
+import {
+  PayrollItemStatus,
+  PayrollRunStatus,
+} from '../../payroll/enums/payroll.enum';
 import { IssuedLetterService } from '../../letter-management/issued-letters/services/issued-letter.service';
 import { IssuedLetterDeliveryStatus } from '../../letter-management/issued-letters/enums/issued-letter-delivery-status.enum';
 import { OfferApprovalService } from '../../offer-management/services/offer-approval.service';
@@ -50,8 +53,12 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
         { find: jest.fn(async () => [setting]) } as any,
         { count: jest.fn(async () => 2) } as any,
         {
-          findEmployeesWithPendingAttendance: jest.fn(async () => [{ id: 'a1' }]),
-          findEmployeesWithPendingCorrections: jest.fn(async () => [{ id: 'c1' }]),
+          findEmployeesWithPendingAttendance: jest.fn(async () => [
+            { id: 'a1' },
+          ]),
+          findEmployeesWithPendingCorrections: jest.fn(async () => [
+            { id: 'c1' },
+          ]),
         } as any,
         notificationService as any,
       );
@@ -120,7 +127,12 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
             [PayrollItemStatus.ERROR]: 0,
           })),
           findAllByRun: jest.fn(async () => [
-            { id: 'item-1', user_id: 'u-1', item_status: PayrollItemStatus.PROCESSED, net: 55000 },
+            {
+              id: 'item-1',
+              user_id: 'u-1',
+              item_status: PayrollItemStatus.PROCESSED,
+              net: 55000,
+            },
           ]),
         } as any,
         {} as any,
@@ -130,26 +142,39 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
         { getRun: jest.fn(async () => run) } as any,
         {
           generateForRun: jest.fn(async () => undefined),
-          getDownloadUrl: jest.fn(async () => ({ url: 'https://s3.local/payslip.pdf' })),
+          getDownloadUrl: jest.fn(async () => ({
+            url: 'https://s3.local/payslip.pdf',
+          })),
         } as any,
         { setPreValue: jest.fn() } as any,
         notificationService as any,
       );
 
-      await proc.lock({ userId: 'admin-1', organizationId: 'org-1' } as any, 'run-1');
+      await proc.lock(
+        { userId: 'admin-1', organizationId: 'org-1' } as any,
+        'run-1',
+      );
       await new Promise((r) => setTimeout(r, 0));
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'u-1',
           organization_id: 'org-1',
           event_type: NotificationEventType.PAYROLL_LOCKED,
-          attachments: [{ filename: 'Payslip_NOV_2026.pdf', url: 'https://s3.local/payslip.pdf' }],
+          attachments: [
+            {
+              filename: 'Payslip_NOV_2026.pdf',
+              url: 'https://s3.local/payslip.pdf',
+            },
+          ],
         }),
       );
 
       const salaryEngine = new EmployeeSalaryEngine(
         {
-          findActiveSalary: jest.fn(async () => ({ id: 'sal-1', ctc: 1200000 })),
+          findActiveSalary: jest.fn(async () => ({
+            id: 'sal-1',
+            ctc: 1200000,
+          })),
           findSalaryWithComponents: jest.fn(async () => ({
             id: 'sal-1',
             ctc: 1200000,
@@ -162,10 +187,15 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
         notificationService as any,
       );
 
-      await salaryEngine.updateEmployeeSalaryStructure('ent-1', 'org-1', 'u-1', {
-        effective_from: '2026-12-01',
-        components: [],
-      } as any);
+      await salaryEngine.updateEmployeeSalaryStructure(
+        'ent-1',
+        'org-1',
+        'u-1',
+        {
+          effective_from: '2026-12-01',
+          components: [],
+        } as any,
+      );
       await new Promise((r) => setTimeout(r, 0));
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -214,12 +244,22 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
           getSalaryTable: jest.fn(async () => null),
           getSignatory: jest.fn(async () => null),
         } as any,
-        { build: jest.fn(() => ({ heading: '', paragraphs: [], bulletList: [], salaryTable: null, signatory: null })) } as any,
+        {
+          build: jest.fn(() => ({
+            heading: '',
+            paragraphs: [],
+            bulletList: [],
+            salaryTable: null,
+            signatory: null,
+          })),
+        } as any,
         { build: jest.fn(async () => Buffer.from('%PDF')) } as any,
         { reserveNumber: jest.fn(async () => 'LTR-2026-0001') } as any,
         {
           uploadDocument: jest.fn(async () => ({ id: 'doc-1' })),
-          getSignedUrl: jest.fn(async () => ({ url: 'https://s3.local/letter.pdf' })),
+          getSignedUrl: jest.fn(async () => ({
+            url: 'https://s3.local/letter.pdf',
+          })),
         } as any,
         notificationService as any,
         {} as any,
@@ -227,20 +267,33 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
       );
 
       await service.generate(
-        { userId: 'hr-1', organizationId: 'org-1', enterpriseId: 'ent-1' } as any,
+        {
+          userId: 'hr-1',
+          organizationId: 'org-1',
+          enterpriseId: 'ent-1',
+        } as any,
         { employee_id: 'u-1', template_id: 'tpl-1', custom_values: {} } as any,
       );
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'u-1',
           event_type: NotificationEventType.LETTER_ISSUED,
-          attachments: [{ filename: 'LTR-2026-0001.pdf', url: 'https://s3.local/letter.pdf' }],
+          attachments: [
+            {
+              filename: 'LTR-2026-0001.pdf',
+              url: 'https://s3.local/letter.pdf',
+            },
+          ],
         }),
       );
 
       letterEntity.delivery_status = IssuedLetterDeliveryStatus.VIEWED;
       await service.acknowledgeMine(
-        { userId: 'u-1', organizationId: 'org-1', enterpriseId: 'ent-1' } as any,
+        {
+          userId: 'u-1',
+          organizationId: 'org-1',
+          enterpriseId: 'ent-1',
+        } as any,
         'let-1',
       );
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledWith(
@@ -255,11 +308,17 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
   describe('Offer Management emails', () => {
     it('sends offer revision, approver, approval-completed, and expired emails', async () => {
       const notificationService = makeMockNotificationService();
-      const offerNotif = new OfferNotificationService(notificationService as any);
+      const offerNotif = new OfferNotificationService(
+        notificationService as any,
+      );
 
       // Revised offer email uses OFFER_UPDATED
       await offerNotif.sendOfferEmail({
-        candidate: { first_name: 'Sam', last_name: 'Lee', email: 'sam@example.com' } as any,
+        candidate: {
+          first_name: 'Sam',
+          last_name: 'Lee',
+          email: 'sam@example.com',
+        } as any,
         offer: {
           id: 'off-1',
           organization_id: 'org-1',
@@ -283,7 +342,12 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
       const approvalService = new OfferApprovalService(
         {
           find: jest.fn(async () => [
-            { id: 'st-1', step_order: 1, approver_id: 'app-1', role_name: 'VP Eng' },
+            {
+              id: 'st-1',
+              step_order: 1,
+              approver_id: 'app-1',
+              role_name: 'VP Eng',
+            },
           ]),
           update: jest.fn(async () => undefined),
         } as any,
@@ -302,7 +366,11 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
       );
 
       await approvalService.approve(
-        { userId: 'app-1', organizationId: 'org-1', enterpriseId: 'ent-1' } as any,
+        {
+          userId: 'app-1',
+          organizationId: 'org-1',
+          enterpriseId: 'ent-1',
+        } as any,
         'off-1',
         { comment: 'LGTM' },
       );

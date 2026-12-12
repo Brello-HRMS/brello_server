@@ -1,4 +1,11 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../../../core/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../core/guards/access.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
@@ -34,7 +41,11 @@ export class AuditController {
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
   ) {
-    return this.auditService.getStatsByOrg(user.organizationId, dateFrom, dateTo);
+    return this.auditService.getStatsByOrg(
+      user.organizationId,
+      dateFrom,
+      dateTo,
+    );
   }
 
   @Get('entity/:entityType/:entityId')
@@ -44,6 +55,10 @@ export class AuditController {
     @Param('entityType') entityType: string,
     @Param('entityId', ParseUUIDPipe) entityId: string,
   ) {
-    return this.auditService.findEntityHistory(user.organizationId, entityType, entityId);
+    return this.auditService.findEntityHistory(
+      user.organizationId,
+      entityType,
+      entityId,
+    );
   }
 }

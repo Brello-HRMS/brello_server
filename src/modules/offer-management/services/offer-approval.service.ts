@@ -13,7 +13,11 @@ import { OfferNotificationService } from './offer-notification.service';
 import { OfferStatus } from '../enums/offer-status.enum';
 import { OfferApprovalStatus } from '../enums/offer-approval-status.enum';
 import { OfferTimelineEvent } from '../enums/offer-timeline-event.enum';
-import { ApproveOfferStepDto, RejectOfferStepDto, AddApprovalStepDto } from '../dto/offer-approval.dto';
+import {
+  ApproveOfferStepDto,
+  RejectOfferStepDto,
+  AddApprovalStepDto,
+} from '../dto/offer-approval.dto';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 
 @Injectable()
@@ -26,7 +30,10 @@ export class OfferApprovalService {
     private readonly notificationService: OfferNotificationService,
   ) {}
 
-  async getSteps(user: LoggedInUser, offerId: string): Promise<OfferApprovalStep[]> {
+  async getSteps(
+    user: LoggedInUser,
+    offerId: string,
+  ): Promise<OfferApprovalStep[]> {
     await this.findOffer(user, offerId);
     return this.stepRepo.find({
       where: { offer_id: offerId },
@@ -34,7 +41,9 @@ export class OfferApprovalService {
     });
   }
 
-  async getPendingForApprover(user: LoggedInUser): Promise<{ step: OfferApprovalStep, offer: any }[]> {
+  async getPendingForApprover(
+    user: LoggedInUser,
+  ): Promise<{ step: OfferApprovalStep; offer: any }[]> {
     const steps = await this.stepRepo.find({
       where: {
         approver_id: user.userId,
@@ -42,7 +51,7 @@ export class OfferApprovalService {
         approval_status: OfferApprovalStatus.PENDING,
       },
       relations: ['offer', 'offer.candidate'],
-      order: { created_at: 'DESC' }
+      order: { created_at: 'DESC' },
     });
 
     // Only return steps where the offer is actually pending this specific step
@@ -57,10 +66,16 @@ export class OfferApprovalService {
       .map((s) => ({ step: s, offer: s.offer }));
   }
 
-  async addStep(user: LoggedInUser, offerId: string, dto: AddApprovalStepDto): Promise<OfferApprovalStep> {
+  async addStep(
+    user: LoggedInUser,
+    offerId: string,
+    dto: AddApprovalStepDto,
+  ): Promise<OfferApprovalStep> {
     const offer = await this.findOffer(user, offerId);
     if (offer.offer_status !== OfferStatus.DRAFT) {
-      throw new ConflictException('Approval steps can only be added to draft offers');
+      throw new ConflictException(
+        'Approval steps can only be added to draft offers',
+      );
     }
 
     const existingSteps = await this.getSteps(user, offerId);
@@ -85,12 +100,16 @@ export class OfferApprovalService {
   async submitForApproval(user: LoggedInUser, offerId: string): Promise<void> {
     const offer = await this.findOffer(user, offerId);
     if (offer.offer_status !== OfferStatus.DRAFT) {
-      throw new ConflictException('Only draft offers can be submitted for approval');
+      throw new ConflictException(
+        'Only draft offers can be submitted for approval',
+      );
     }
 
     const steps = await this.getSteps(user, offerId);
     if (steps.length === 0) {
-      throw new ConflictException('No approval steps configured for this offer');
+      throw new ConflictException(
+        'No approval steps configured for this offer',
+      );
     }
 
     await this.offerRepo.update(offerId, {
@@ -116,7 +135,11 @@ export class OfferApprovalService {
     );
   }
 
-  async approve(user: LoggedInUser, offerId: string, dto: ApproveOfferStepDto): Promise<void> {
+  async approve(
+    user: LoggedInUser,
+    offerId: string,
+    dto: ApproveOfferStepDto,
+  ): Promise<void> {
     const { step, offer } = await this.findCurrentStep(user, offerId);
 
     await this.stepRepo.update(step.id, {
@@ -129,7 +152,9 @@ export class OfferApprovalService {
     const nextStep = allSteps.find((s) => s.step_order === step.step_order + 1);
 
     if (nextStep) {
-      await this.offerRepo.update(offerId, { current_approval_step: nextStep.step_order });
+      await this.offerRepo.update(offerId, {
+        current_approval_step: nextStep.step_order,
+      });
       await this.notificationService.notifyApprover(
         nextStep.approver_id,
         offer.offer_number ?? offerId,
@@ -161,7 +186,11 @@ export class OfferApprovalService {
     });
   }
 
-  async reject(user: LoggedInUser, offerId: string, dto: RejectOfferStepDto): Promise<void> {
+  async reject(
+    user: LoggedInUser,
+    offerId: string,
+    dto: RejectOfferStepDto,
+  ): Promise<void> {
     const { step, offer } = await this.findCurrentStep(user, offerId);
 
     await this.stepRepo.update(step.id, {
@@ -197,7 +226,10 @@ export class OfferApprovalService {
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   private async findOffer(user: LoggedInUser, offerId: string) {
-    const offer = await this.offerRepo.findOneByOrg(offerId, user.organizationId);
+    const offer = await this.offerRepo.findOneByOrg(
+      offerId,
+      user.organizationId,
+    );
     if (!offer) throw new NotFoundException(`Offer "${offerId}" not found`);
     return offer;
   }
@@ -209,11 +241,15 @@ export class OfferApprovalService {
     }
 
     const steps = await this.getSteps(user, offerId);
-    const step = steps.find((s) => s.step_order === offer.current_approval_step);
+    const step = steps.find(
+      (s) => s.step_order === offer.current_approval_step,
+    );
     if (!step) throw new NotFoundException('Approval step not found');
 
     if (step.approver_id !== user.userId) {
-      throw new ForbiddenException('You are not the assigned approver for this step');
+      throw new ForbiddenException(
+        'You are not the assigned approver for this step',
+      );
     }
 
     return { step, offer };

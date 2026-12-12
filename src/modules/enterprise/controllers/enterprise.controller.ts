@@ -29,7 +29,11 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 export class EnterpriseController {
   constructor(private readonly enterpriseService: EnterpriseService) {}
 
-  @AuditLog(AuditLogModule.PLATFORM_ENTERPRISE, AuditAction.CREATE, 'enterprise')
+  @AuditLog(
+    AuditLogModule.PLATFORM_ENTERPRISE,
+    AuditAction.CREATE,
+    'enterprise',
+  )
   @Post()
   @RequirePermission('ENTERPRISE', 'create')
   @HttpCode(HttpStatus.CREATED)
@@ -57,7 +61,11 @@ export class EnterpriseController {
     return this.enterpriseService.findOneById(id, user);
   }
 
-  @AuditLog(AuditLogModule.PLATFORM_ENTERPRISE, AuditAction.UPDATE, 'enterprise')
+  @AuditLog(
+    AuditLogModule.PLATFORM_ENTERPRISE,
+    AuditAction.UPDATE,
+    'enterprise',
+  )
   @Patch(':id')
   @RequirePermission('ENTERPRISE', 'update')
   @HttpCode(HttpStatus.OK)
@@ -69,7 +77,11 @@ export class EnterpriseController {
     return this.enterpriseService.update(id, dto, user);
   }
 
-  @AuditLog(AuditLogModule.PLATFORM_ENTERPRISE, AuditAction.DELETE, 'enterprise')
+  @AuditLog(
+    AuditLogModule.PLATFORM_ENTERPRISE,
+    AuditAction.DELETE,
+    'enterprise',
+  )
   @Delete(':id')
   @RequirePermission('ENTERPRISE', 'delete')
   @HttpCode(HttpStatus.NO_CONTENT)

@@ -1,7 +1,15 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
 import { LetterCategoryRepository } from '../repositories/letter-category.repository';
 import { LetterCategory } from '../entities/letter-category.entity';
-import { CreateLetterCategoryDto, UpdateLetterCategoryDto } from '../dto/letter-category.dto';
+import {
+  CreateLetterCategoryDto,
+  UpdateLetterCategoryDto,
+} from '../dto/letter-category.dto';
 import { LoggedInUser } from '../../../auth/interfaces/logged-in-user.interface';
 import { Status } from '../../../../common/enums';
 import { AuditContextService } from '../../../audit/services/audit-context.service';
@@ -15,10 +23,18 @@ export class LetterCategoryService {
     private readonly auditContext: AuditContextService,
   ) {}
 
-  async create(user: LoggedInUser, dto: CreateLetterCategoryDto): Promise<LetterCategory> {
-    this.logger.log(`User ${user.userId} is creating letter category: ${dto.name}`);
+  async create(
+    user: LoggedInUser,
+    dto: CreateLetterCategoryDto,
+  ): Promise<LetterCategory> {
+    this.logger.log(
+      `User ${user.userId} is creating letter category: ${dto.name}`,
+    );
 
-    const existing = await this.categoryRepository.findByName(user.organizationId, dto.name);
+    const existing = await this.categoryRepository.findByName(
+      user.organizationId,
+      dto.name,
+    );
     if (existing) {
       throw new ConflictException(
         `Letter category with name '${dto.name}' already exists in this organization`,
@@ -43,7 +59,10 @@ export class LetterCategoryService {
   }
 
   async findOne(user: LoggedInUser, id: string): Promise<LetterCategory> {
-    const category = await this.categoryRepository.findOneByOrg(id, user.organizationId);
+    const category = await this.categoryRepository.findOneByOrg(
+      id,
+      user.organizationId,
+    );
 
     if (!category) {
       throw new NotFoundException(`Letter category with ID '${id}' not found`);
@@ -58,7 +77,9 @@ export class LetterCategoryService {
     dto: UpdateLetterCategoryDto,
   ): Promise<LetterCategory> {
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updated = await this.categoryRepository.update(id, {
       ...dto,
@@ -66,7 +87,9 @@ export class LetterCategoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Letter category with ID '${id}' not found after update`);
+      throw new NotFoundException(
+        `Letter category with ID '${id}' not found after update`,
+      );
     }
 
     return updated;
@@ -74,9 +97,12 @@ export class LetterCategoryService {
 
   async archive(user: LoggedInUser, id: string): Promise<LetterCategory> {
     const existing = await this.findOne(user, id);
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
-    const publishedCount = await this.categoryRepository.countPublishedTemplatesByCategory(id);
+    const publishedCount =
+      await this.categoryRepository.countPublishedTemplatesByCategory(id);
     if (publishedCount > 0) {
       throw new ConflictException(
         'Cannot archive a category with published templates. Archive or reassign its templates first.',
@@ -89,7 +115,9 @@ export class LetterCategoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Letter category with ID '${id}' not found after archive`);
+      throw new NotFoundException(
+        `Letter category with ID '${id}' not found after archive`,
+      );
     }
 
     return updated;
@@ -100,7 +128,9 @@ export class LetterCategoryService {
     if (existing.status !== Status.ARCHIVED) {
       throw new ConflictException('Only archived categories can be restored');
     }
-    this.auditContext.setPreValue(existing as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
 
     const updated = await this.categoryRepository.update(id, {
       status: Status.ACTIVE,
@@ -108,7 +138,9 @@ export class LetterCategoryService {
     });
 
     if (!updated) {
-      throw new NotFoundException(`Letter category with ID '${id}' not found after restore`);
+      throw new NotFoundException(
+        `Letter category with ID '${id}' not found after restore`,
+      );
     }
 
     return updated;

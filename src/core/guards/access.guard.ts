@@ -78,7 +78,9 @@ export class AccessGuard implements CanActivate {
     const { moduleCode, actionName } = requirement;
     const rawCodes = Array.isArray(moduleCode) ? moduleCode : [moduleCode];
     const moduleCodes = Array.from(
-      new Set(rawCodes.flatMap((c) => [c, ...(LEGACY_MODULE_ALIASES[c] ?? [])])),
+      new Set(
+        rawCodes.flatMap((c) => [c, ...(LEGACY_MODULE_ALIASES[c] ?? [])]),
+      ),
     );
 
     let allowed = false;

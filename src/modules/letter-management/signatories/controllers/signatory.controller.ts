@@ -39,7 +39,12 @@ export class SignatoryController {
       limits: { fileSize: 2 * 1024 * 1024 },
       fileFilter: (_req, file, cb) => {
         const ok = /^image\/(png|jpeg|jpg|webp|svg\+xml)$/i.test(file.mimetype);
-        cb(ok ? null : new BadRequestException('Only PNG/JPEG/WEBP/SVG images allowed'), ok);
+        cb(
+          ok
+            ? null
+            : new BadRequestException('Only PNG/JPEG/WEBP/SVG images allowed'),
+          ok,
+        );
       },
     }),
   )

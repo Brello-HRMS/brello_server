@@ -37,7 +37,9 @@ export class SseController {
 
       subscriber.subscribe(channel, (err) => {
         if (err) {
-          this.logger.error(`Failed to subscribe to ${channel}: ${err.message}`);
+          this.logger.error(
+            `Failed to subscribe to ${channel}: ${err.message}`,
+          );
           observer.error(err);
           subscriber.quit();
         }

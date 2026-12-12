@@ -31,7 +31,11 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 export class MyCorrectionRequestController {
   constructor(private readonly service: CorrectionRequestService) {}
 
-  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.CREATE, 'attendance-correction')
+  @AuditLog(
+    AuditLogModule.ATTENDANCE,
+    AuditAction.CREATE,
+    'attendance-correction',
+  )
   @Post()
   @HttpCode(HttpStatus.CREATED)
   submit(
@@ -82,7 +86,12 @@ export class AdminCorrectionRequestController {
     return this.service.getOne(user, id);
   }
 
-  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.APPROVE, 'attendance-correction', { entityIdParam: 'id' })
+  @AuditLog(
+    AuditLogModule.ATTENDANCE,
+    AuditAction.APPROVE,
+    'attendance-correction',
+    { entityIdParam: 'id' },
+  )
   @Post(':id/approve')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ATTENDANCE', 'approve')
@@ -93,7 +102,12 @@ export class AdminCorrectionRequestController {
     return this.service.approve(user, id);
   }
 
-  @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.REJECT, 'attendance-correction', { entityIdParam: 'id' })
+  @AuditLog(
+    AuditLogModule.ATTENDANCE,
+    AuditAction.REJECT,
+    'attendance-correction',
+    { entityIdParam: 'id' },
+  )
   @Post(':id/reject')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ATTENDANCE', 'approve')

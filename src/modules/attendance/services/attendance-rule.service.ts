@@ -128,7 +128,9 @@ export class AttendanceRuleService {
     dto: UpdateAttendanceRuleDto,
   ): Promise<AttendanceRule> {
     const existingRule = await this.findOne(user, id);
-    this.auditContext.setPreValue(existingRule as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existingRule as unknown as Record<string, unknown>,
+    );
 
     if (dto.shift_id || dto.weekly_off_id) {
       await this.validateReferences(user, {

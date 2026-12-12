@@ -81,7 +81,11 @@ export class SearchIndexingService {
   ) {}
 
   private index(input: UpsertSearchDocumentInput): void {
-    if (!input.enterprise_id?.trim() || !input.entity_id?.trim() || !input.title?.trim()) {
+    if (
+      !input.enterprise_id?.trim() ||
+      !input.entity_id?.trim() ||
+      !input.title?.trim()
+    ) {
       this.logger.warn(
         `Skipped search indexing due to missing required fields [${input.entity_type}:${input.entity_id}]`,
       );
@@ -118,7 +122,11 @@ export class SearchIndexingService {
     enterpriseId: string,
     organizationId: string,
   ): void {
-    const fullName = [employee.first_name, employee.middle_name, employee.last_name]
+    const fullName = [
+      employee.first_name,
+      employee.middle_name,
+      employee.last_name,
+    ]
       .map((part) => part?.trim())
       .filter(Boolean)
       .join(' ');
@@ -210,7 +218,9 @@ export class SearchIndexingService {
       module_key: 'clients',
       title: client.name,
       subtitle: client.poc_name ?? client.poc_email ?? '',
-      keywords: [client.name, client.poc_name, client.poc_email].filter(Boolean).join(' '),
+      keywords: [client.name, client.poc_name, client.poc_email]
+        .filter(Boolean)
+        .join(' '),
       route: `/project/clients/${client.id}`,
       permissions: ['PROJECT_CLIENTS'],
       is_active: true,

@@ -19,8 +19,16 @@ import { NotificationPreferenceRepository } from '../repositories/notification-p
 import { PushNotificationService } from '../services/push-notification.service';
 import { PushSubscriptionRepository } from '../repositories/push-subscription.repository';
 import { UpdatePreferenceDto } from '../dto/update-preference.dto';
-import { SubscribePushDto, UnsubscribePushDto } from '../dto/subscribe-push.dto';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  SubscribePushDto,
+  UnsubscribePushDto,
+} from '../dto/subscribe-push.dto';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
 @ApiTags('Notifications')
 @ApiBearerAuth()
@@ -35,7 +43,9 @@ export class NotificationController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get all active in-app notifications for the current user' })
+  @ApiOperation({
+    summary: 'Get all active in-app notifications for the current user',
+  })
   @ApiResponse({ status: 200, description: 'List of in-app notifications' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getAll(@LoggedInUser() user: LoggedInUserInterface) {
@@ -43,8 +53,14 @@ export class NotificationController {
   }
 
   @Get('unread-count')
-  @ApiOperation({ summary: 'Get unread in-app notification count for the current user' })
-  @ApiResponse({ status: 200, description: 'Unread notification count', schema: { example: { count: 3 } } })
+  @ApiOperation({
+    summary: 'Get unread in-app notification count for the current user',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Unread notification count',
+    schema: { example: { count: 3 } },
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getUnreadCount(@LoggedInUser() user: LoggedInUserInterface) {
     const count = await this.inAppNotificationService.getUnreadCount(user);
@@ -52,8 +68,13 @@ export class NotificationController {
   }
 
   @Get('unread')
-  @ApiOperation({ summary: 'Get unread in-app notifications for the current user' })
-  @ApiResponse({ status: 200, description: 'List of unread in-app notifications' })
+  @ApiOperation({
+    summary: 'Get unread in-app notifications for the current user',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'List of unread in-app notifications',
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getUnread(@LoggedInUser() user: LoggedInUserInterface) {
     return this.inAppNotificationService.getUnread(user);
@@ -61,7 +82,11 @@ export class NotificationController {
 
   @Patch('read-all')
   @ApiOperation({ summary: 'Mark all notifications as read' })
-  @ApiResponse({ status: 200, description: 'All notifications marked as read', schema: { example: { success: true } } })
+  @ApiResponse({
+    status: 200,
+    description: 'All notifications marked as read',
+    schema: { example: { success: true } },
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async markAllAsRead(@LoggedInUser() user: LoggedInUserInterface) {
     await this.inAppNotificationService.markAllAsRead(user);
@@ -70,7 +95,11 @@ export class NotificationController {
 
   @Patch(':id/read')
   @ApiOperation({ summary: 'Mark a specific notification as read' })
-  @ApiResponse({ status: 200, description: 'Notification marked as read', schema: { example: { success: true } } })
+  @ApiResponse({
+    status: 200,
+    description: 'Notification marked as read',
+    schema: { example: { success: true } },
+  })
   @ApiResponse({ status: 400, description: 'Invalid UUID' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async markAsRead(
@@ -82,8 +111,13 @@ export class NotificationController {
   }
 
   @Get('preferences')
-  @ApiOperation({ summary: 'Get all notification preferences for the current user' })
-  @ApiResponse({ status: 200, description: 'List of saved notification preferences' })
+  @ApiOperation({
+    summary: 'Get all notification preferences for the current user',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'List of saved notification preferences',
+  })
   async getPreferences(@LoggedInUser() user: LoggedInUserInterface) {
     return this.preferenceRepository.findAll(user.userId);
   }
@@ -95,18 +129,33 @@ export class NotificationController {
     @LoggedInUser() user: LoggedInUserInterface,
     @Body() dto: UpdatePreferenceDto,
   ) {
-    return this.preferenceRepository.upsert(user.userId, dto.channel, dto.event_type, dto.enabled);
+    return this.preferenceRepository.upsert(
+      user.userId,
+      dto.channel,
+      dto.event_type,
+      dto.enabled,
+    );
   }
 
   @Get('vapid-public-key')
-  @ApiOperation({ summary: 'Get the VAPID public key for web push subscription' })
-  @ApiResponse({ status: 200, description: 'VAPID public key', schema: { example: { publicKey: 'BCtYb8RU...' } } })
+  @ApiOperation({
+    summary: 'Get the VAPID public key for web push subscription',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'VAPID public key',
+    schema: { example: { publicKey: 'BCtYb8RU...' } },
+  })
   getVapidPublicKey() {
-    return { publicKey: this.pushNotificationService.getVapidPublicKey() ?? null };
+    return {
+      publicKey: this.pushNotificationService.getVapidPublicKey() ?? null,
+    };
   }
 
   @Post('push-subscription')
-  @ApiOperation({ summary: 'Register a browser push subscription for the current user' })
+  @ApiOperation({
+    summary: 'Register a browser push subscription for the current user',
+  })
   @ApiResponse({ status: 201, description: 'Subscription registered' })
   async subscribePush(
     @LoggedInUser() user: LoggedInUserInterface,
@@ -123,13 +172,22 @@ export class NotificationController {
   }
 
   @Delete('push-subscription')
-  @ApiOperation({ summary: 'Remove a browser push subscription for the current user' })
-  @ApiResponse({ status: 200, description: 'Subscription removed', schema: { example: { success: true } } })
+  @ApiOperation({
+    summary: 'Remove a browser push subscription for the current user',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Subscription removed',
+    schema: { example: { success: true } },
+  })
   async unsubscribePush(
     @LoggedInUser() user: LoggedInUserInterface,
     @Body() dto: UnsubscribePushDto,
   ) {
-    await this.pushSubRepository.deleteByUserAndEndpoint(user.userId, dto.endpoint);
+    await this.pushSubRepository.deleteByUserAndEndpoint(
+      user.userId,
+      dto.endpoint,
+    );
     return { success: true };
   }
 }

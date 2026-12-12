@@ -1,4 +1,8 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { Designation } from '../../designations/entities/designation.entity';
@@ -27,7 +31,9 @@ export class PlatformDesignationService {
       where: { id, is_default: true, is_deleted: false },
     });
     if (!designation) {
-      throw new NotFoundException(`Default designation with id '${id}' not found`);
+      throw new NotFoundException(
+        `Default designation with id '${id}' not found`,
+      );
     }
     return designation;
   }
@@ -42,7 +48,9 @@ export class PlatformDesignationService {
       },
     });
     if (existingDesignation) {
-      throw new ConflictException(`A default designation with code '${createDto.code}' already exists`);
+      throw new ConflictException(
+        `A default designation with code '${createDto.code}' already exists`,
+      );
     }
 
     const newDesignation = this.designationRepository.create({
@@ -56,16 +64,23 @@ export class PlatformDesignationService {
     return this.designationRepository.save(newDesignation);
   }
 
-  async update(id: string, updateDto: UpdatePlatformDesignationDto): Promise<Designation> {
+  async update(
+    id: string,
+    updateDto: UpdatePlatformDesignationDto,
+  ): Promise<Designation> {
     const designation = await this.findOne(id);
-    this.auditContext.setPreValue(designation as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      designation as unknown as Record<string, unknown>,
+    );
     Object.assign(designation, updateDto);
     return this.designationRepository.save(designation);
   }
 
   async remove(id: string): Promise<void> {
     const designation = await this.findOne(id);
-    this.auditContext.setPreValue(designation as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      designation as unknown as Record<string, unknown>,
+    );
     designation.is_deleted = true;
     designation.status = Status.DELETED;
     await this.designationRepository.save(designation);

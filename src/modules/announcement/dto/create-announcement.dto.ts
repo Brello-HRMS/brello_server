@@ -73,7 +73,9 @@ export class CreateAnnouncementDto {
   publish_type: AnnouncementPublishType;
 
   @ValidateIf((o) => o.publish_type === AnnouncementPublishType.SCHEDULED)
-  @IsNotEmpty({ message: 'scheduled_at is required when publish_type is SCHEDULED' })
+  @IsNotEmpty({
+    message: 'scheduled_at is required when publish_type is SCHEDULED',
+  })
   @IsDateString()
   scheduled_at?: string;
 

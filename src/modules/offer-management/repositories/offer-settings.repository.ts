@@ -22,8 +22,13 @@ export class OfferSettingsRepository {
     private readonly repo: Repository<OfferSettings>,
   ) {}
 
-  async findOrCreateByOrg(organizationId: string, enterpriseId: string): Promise<OfferSettings> {
-    const existing = await this.repo.findOne({ where: { organization_id: organizationId } });
+  async findOrCreateByOrg(
+    organizationId: string,
+    enterpriseId: string,
+  ): Promise<OfferSettings> {
+    const existing = await this.repo.findOne({
+      where: { organization_id: organizationId },
+    });
     if (existing) return existing;
 
     const settings = this.repo.create({
@@ -40,7 +45,10 @@ export class OfferSettingsRepository {
     return this.repo.find();
   }
 
-  async update(id: string, data: Partial<OfferSettings>): Promise<OfferSettings | null> {
+  async update(
+    id: string,
+    data: Partial<OfferSettings>,
+  ): Promise<OfferSettings | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });
   }

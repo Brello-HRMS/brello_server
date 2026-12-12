@@ -29,7 +29,9 @@ export class CreateOfferTemplateDto {
   include_salary_table?: boolean;
 }
 
-export class UpdateOfferTemplateDto extends PartialType(CreateOfferTemplateDto) {}
+export class UpdateOfferTemplateDto extends PartialType(
+  CreateOfferTemplateDto,
+) {}
 
 export class FilterOfferTemplatesDto {
   @IsEnum(OfferTemplateStatus)

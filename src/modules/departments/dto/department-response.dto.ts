@@ -8,15 +8,15 @@ import { Status } from '../../../common/enums';
  * like is_deleted or raw DB metadata.
  */
 export class DepartmentResponseDto {
-    id: string;
-    organization_id: string;
-    enterprise_id: string;
-    code: string;
-    name: string;
-    status: Status;
-    description: string | null;
-    icon: string | null;
-    modified_by: string | null;
-    created_at: Date;
-    updated_at: Date;
+  id: string;
+  organization_id: string;
+  enterprise_id: string;
+  code: string;
+  name: string;
+  status: Status;
+  description: string | null;
+  icon: string | null;
+  modified_by: string | null;
+  created_at: Date;
+  updated_at: Date;
 }

@@ -31,7 +31,9 @@ export class SignatoryRepository {
     }
 
     if (search) {
-      queryBuilder.andWhere('signatory.name ILIKE :search', { search: `%${search}%` });
+      queryBuilder.andWhere('signatory.name ILIKE :search', {
+        search: `%${search}%`,
+      });
     }
 
     queryBuilder.orderBy('signatory.name', 'ASC');
@@ -39,7 +41,10 @@ export class SignatoryRepository {
     return queryBuilder.getMany();
   }
 
-  async findOneByOrg(id: string, organizationId: string): Promise<Signatory | null> {
+  async findOneByOrg(
+    id: string,
+    organizationId: string,
+  ): Promise<Signatory | null> {
     return this.repo.findOne({
       where: {
         id,
@@ -52,7 +57,10 @@ export class SignatoryRepository {
     return this.repo.findOne({ where: { id } });
   }
 
-  async update(id: string, data: Partial<Signatory>): Promise<Signatory | null> {
+  async update(
+    id: string,
+    data: Partial<Signatory>,
+  ): Promise<Signatory | null> {
     await this.repo.update(id, data);
     return this.repo.findOne({ where: { id } });
   }
@@ -72,7 +80,10 @@ export class SignatoryRepository {
    * optionally excluding one id (typically the record about to become
    * the new default).
    */
-  async clearDefaultForOrg(organizationId: string, exceptId?: string): Promise<void> {
+  async clearDefaultForOrg(
+    organizationId: string,
+    exceptId?: string,
+  ): Promise<void> {
     const queryBuilder = this.repo
       .createQueryBuilder()
       .update(Signatory)

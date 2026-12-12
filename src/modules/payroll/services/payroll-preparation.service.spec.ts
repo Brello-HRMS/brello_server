@@ -75,8 +75,18 @@ describe('PayrollPreparationService', () => {
       { user_id: 'emp-2' },
     ]);
     sourceRepo.getAttendanceSummary
-      .mockResolvedValueOnce({ no_data: false, working_days: 22, present_days: 20, absent_days: 2 })
-      .mockResolvedValueOnce({ no_data: true, working_days: 0, present_days: 0, absent_days: 0 });
+      .mockResolvedValueOnce({
+        no_data: false,
+        working_days: 22,
+        present_days: 20,
+        absent_days: 2,
+      })
+      .mockResolvedValueOnce({
+        no_data: true,
+        working_days: 0,
+        present_days: 0,
+        absent_days: 0,
+      });
     sourceRepo.getLeaveSummary
       .mockResolvedValueOnce({ paid_leave_days: 1, unpaid_leave_days: 1 })
       .mockResolvedValueOnce({ paid_leave_days: 0, unpaid_leave_days: 0 });
@@ -160,16 +170,32 @@ describe('PayrollPreparationService', () => {
       .mockResolvedValueOnce({ paid_leave_days: 0, unpaid_leave_days: 0 })
       .mockResolvedValueOnce({ paid_leave_days: 0, unpaid_leave_days: 0 })
       .mockResolvedValueOnce({ paid_leave_days: 5, unpaid_leave_days: 0 });
-    salaryRepo.findActiveSalary.mockResolvedValue({ id: 'sal-1', version_number: 1, ctc: 60000 });
+    salaryRepo.findActiveSalary.mockResolvedValue({
+      id: 'sal-1',
+      version_number: 1,
+      ctc: 60000,
+    });
 
     await service.prepare(user, 'run-sparse');
 
     const [noneSaved, oneAbsentSaved, onePresentSaved, paidLeaveSaved] =
       itemRepo.save.mock.calls.map((c: any[]) => c[0]);
 
-    expect(noneSaved).toMatchObject({ total_working_days: 30, present_days: 0, lop_days: 30 });
-    expect(oneAbsentSaved).toMatchObject({ total_working_days: 30, present_days: 0, lop_days: 30 });
-    expect(onePresentSaved).toMatchObject({ total_working_days: 30, present_days: 1, lop_days: 29 });
+    expect(noneSaved).toMatchObject({
+      total_working_days: 30,
+      present_days: 0,
+      lop_days: 30,
+    });
+    expect(oneAbsentSaved).toMatchObject({
+      total_working_days: 30,
+      present_days: 0,
+      lop_days: 30,
+    });
+    expect(onePresentSaved).toMatchObject({
+      total_working_days: 30,
+      present_days: 1,
+      lop_days: 29,
+    });
     expect(paidLeaveSaved).toMatchObject({
       total_working_days: 30,
       present_days: 0,
@@ -255,7 +281,11 @@ describe('PayrollPreparationService', () => {
         unpaid_leave_days: 0,
         half_day_paid_leave_days: 1,
       });
-    salaryRepo.findActiveSalary.mockResolvedValue({ id: 'sal-1', version_number: 1, ctc: 50000 });
+    salaryRepo.findActiveSalary.mockResolvedValue({
+      id: 'sal-1',
+      version_number: 1,
+      ctc: 50000,
+    });
 
     await service.prepare(user, 'run-2');
 

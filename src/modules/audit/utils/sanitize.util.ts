@@ -25,7 +25,9 @@ export function sanitizeForAudit(
   return Object.fromEntries(
     Object.entries(obj).map(([k, v]) => [
       k,
-      SENSITIVE_KEYS.some((s) => k.toLowerCase().includes(s)) ? '[REDACTED]' : v,
+      SENSITIVE_KEYS.some((s) => k.toLowerCase().includes(s))
+        ? '[REDACTED]'
+        : v,
     ]),
   );
 }

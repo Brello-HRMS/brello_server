@@ -67,17 +67,11 @@ export class GoogleOAuthService {
         'Google OAuth is not configured on the server (missing client credentials).',
       );
     }
-    return new OAuth2Client(
-      this.clientId,
-      this.clientSecret,
-      this.redirectUri,
-    );
+    return new OAuth2Client(this.clientId, this.clientSecret, this.redirectUri);
   }
 
   /** Signs the org/user context into a short-lived state token. */
-  buildState(
-    payload: Omit<OAuthStatePayload, 'nonce'>,
-  ): string {
+  buildState(payload: Omit<OAuthStatePayload, 'nonce'>): string {
     const state = {
       ...payload,
       purpose: 'gmail_oauth_state',

@@ -38,11 +38,7 @@ describe('PlanService', () => {
       setPreValue: jest.fn(),
     };
 
-    service = new PlanService(
-      planRepository,
-      planAppRepository,
-      auditContext,
-    );
+    service = new PlanService(planRepository, planAppRepository, auditContext);
   });
 
   describe('create', () => {

@@ -351,9 +351,7 @@ export class PermissionResolverService {
           [...planAllowed].map((a) => a.toLowerCase()),
         );
         effectiveActions = new Set(
-          [...roleActions].filter((a) =>
-            planAllowedLower.has(a.toLowerCase()),
-          ),
+          [...roleActions].filter((a) => planAllowedLower.has(a.toLowerCase())),
         );
       }
 

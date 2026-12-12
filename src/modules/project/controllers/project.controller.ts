@@ -41,7 +41,11 @@ export class ProjectController {
   ): Promise<boolean> {
     if (user?.isPlatformAdmin) return true;
     if (!this.permissionResolver) return false;
-    return this.permissionResolver.hasPermission(user, 'PROJECT_PROJECTS', 'view');
+    return this.permissionResolver.hasPermission(
+      user,
+      'PROJECT_PROJECTS',
+      'view',
+    );
   }
 
   @Get()
@@ -142,7 +146,12 @@ export class ProjectController {
     return this.projectService.getContracts(id, user, requireTeamCheck);
   }
 
-  @AuditLog(AuditLogModule.PROJECT, AuditAction.UNASSIGN, 'project_team_member', { entityIdParam: 'userId' })
+  @AuditLog(
+    AuditLogModule.PROJECT,
+    AuditAction.UNASSIGN,
+    'project_team_member',
+    { entityIdParam: 'userId' },
+  )
   @Delete(':id/team/:userId')
   @RequirePermission('PROJECT_PROJECTS', 'delete')
   @HttpCode(HttpStatus.OK)

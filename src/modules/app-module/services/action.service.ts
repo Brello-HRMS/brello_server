@@ -1,4 +1,9 @@
-import { Injectable, ConflictException, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Action } from '../entities/action.entity';
 import { ActionRepository } from '../repositories/action.repository';
 import { CreateActionDto, UpdateActionDto } from '../dto/action.dto';
@@ -7,7 +12,7 @@ import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 @Injectable()
 export class ActionService {
   private readonly logger = new Logger(ActionService.name);
- 
+
   constructor(private readonly actionRepository: ActionRepository) {}
 
   async create(dto: CreateActionDto, user?: LoggedInUser): Promise<Action> {
@@ -34,7 +39,11 @@ export class ActionService {
     return action;
   }
 
-  async update(id: string, dto: UpdateActionDto, user?: LoggedInUser): Promise<Action> {
+  async update(
+    id: string,
+    dto: UpdateActionDto,
+    user?: LoggedInUser,
+  ): Promise<Action> {
     const action = await this.findOne(id, user);
     Object.assign(action, dto);
     return this.actionRepository.save(action);

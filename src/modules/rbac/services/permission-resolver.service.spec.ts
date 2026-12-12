@@ -109,12 +109,16 @@ describe('PermissionResolverService', () => {
       }),
     };
     const planModuleRepo: any = {
-      find: jest.fn().mockResolvedValue([{ module_id: 'mod-child', enabled: true }]),
+      find: jest
+        .fn()
+        .mockResolvedValue([{ module_id: 'mod-child', enabled: true }]),
     };
     const planModuleActionRepo: any = {
-      find: jest.fn().mockResolvedValue([
-        { module_id: 'mod-child', action_id: 'act-view', enabled: true },
-      ]),
+      find: jest
+        .fn()
+        .mockResolvedValue([
+          { module_id: 'mod-child', action_id: 'act-view', enabled: true },
+        ]),
     };
 
     const service = new PermissionResolverService(
@@ -133,8 +137,12 @@ describe('PermissionResolverService', () => {
     expect(parent?.actions.has('view')).toBe(true);
     expect(child?.actions.has('view')).toBe(true);
     expect(child?.actions.has('delete')).toBe(false);
-    expect(await service.hasPermission(user, 'PAYROLL_OVERVIEW', 'VIEW')).toBe(true);
-    expect(await service.hasPermission(user, 'PAYROLL_OVERVIEW', 'delete')).toBe(false);
+    expect(await service.hasPermission(user, 'PAYROLL_OVERVIEW', 'VIEW')).toBe(
+      true,
+    );
+    expect(
+      await service.hasPermission(user, 'PAYROLL_OVERVIEW', 'delete'),
+    ).toBe(false);
   });
 
   it('grants OWNER role full access to active plan modules/actions across apps and restricts out-of-plan modules', async () => {
@@ -148,7 +156,9 @@ describe('PermissionResolverService', () => {
       distinct: jest.fn().mockReturnThis(),
       getRawMany: jest
         .fn()
-        .mockResolvedValue([{ roleId: 'role-owner', roleName: 'OWNER', roleCode: 'OWNER' }]),
+        .mockResolvedValue([
+          { roleId: 'role-owner', roleName: 'OWNER', roleCode: 'OWNER' },
+        ]),
     };
     const userRoleMapRepo: any = { createQueryBuilder: jest.fn(() => qb) };
 
@@ -158,7 +168,11 @@ describe('PermissionResolverService', () => {
       where: jest.fn().mockReturnThis(),
       getRawMany: jest
         .fn()
-        .mockResolvedValue([{ name: 'View' }, { name: 'Create' }, { name: 'Approve' }]),
+        .mockResolvedValue([
+          { name: 'View' },
+          { name: 'Create' },
+          { name: 'Approve' },
+        ]),
     };
     const planActionNamesQuery = {
       select: jest.fn().mockReturnThis(),
@@ -173,7 +187,9 @@ describe('PermissionResolverService', () => {
     let qbCall = 0;
     const moduleAccessRepo: any = {
       manager: {
-        createQueryBuilder: jest.fn(() => (++qbCall === 1 ? allActionsQuery : planActionNamesQuery)),
+        createQueryBuilder: jest.fn(() =>
+          ++qbCall === 1 ? allActionsQuery : planActionNamesQuery,
+        ),
       },
     };
 
@@ -208,7 +224,9 @@ describe('PermissionResolverService', () => {
       }),
     };
     const planModuleRepo: any = {
-      find: jest.fn().mockResolvedValue([{ module_id: 'mod-dash', enabled: true }]),
+      find: jest
+        .fn()
+        .mockResolvedValue([{ module_id: 'mod-dash', enabled: true }]),
     };
     const planModuleActionRepo: any = {
       find: jest.fn().mockResolvedValue([

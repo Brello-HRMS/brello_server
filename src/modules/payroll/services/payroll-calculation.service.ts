@@ -197,7 +197,9 @@ export class PayrollCalculationEngine {
     // Per-employee statutory exclusion (e.g. above-ceiling new joiner, no prior
     // PF account) takes precedence over the org-level config.
     if (employee?.pf_applicable === false) {
-      warnings.push('PF not applicable for this employee (statutory override).');
+      warnings.push(
+        'PF not applicable for this employee (statutory override).',
+      );
       return finalize();
     }
 
@@ -236,8 +238,10 @@ export class PayrollCalculationEngine {
           ? Math.min(nonNeg(basicForPf), ceiling)
           : nonNeg(basicForPf);
 
-      const employeePf = (pfBase * nonNeg(pfConfig.employee_contribution)) / 100;
-      const employerPf = (pfBase * nonNeg(pfConfig.employer_contribution)) / 100;
+      const employeePf =
+        (pfBase * nonNeg(pfConfig.employee_contribution)) / 100;
+      const employerPf =
+        (pfBase * nonNeg(pfConfig.employer_contribution)) / 100;
 
       calculatedDeductions.push({
         name: 'PF',

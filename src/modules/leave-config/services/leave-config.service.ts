@@ -52,7 +52,9 @@ export class LeaveConfigService {
     dto: UpdateLeaveConfigDto,
   ): Promise<LeaveConfig> {
     const existingConfig = await this.findOne(user, id);
-    this.auditContext.setPreValue(existingConfig as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      existingConfig as unknown as Record<string, unknown>,
+    );
 
     const configData: Partial<LeaveConfig> = {
       modified_by: user.userId,

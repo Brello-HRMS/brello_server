@@ -69,7 +69,7 @@ export class ListingHelper {
     const sortBy = (listQuery as any).sort_by || 'created_at';
     const sortOrder = (listQuery as any).sort_order || 'DESC';
     const sortField = sortBy.includes('.') ? sortBy : `${alias}.${sortBy}`;
-    queryBuilder.orderBy(sortField, sortOrder as any);
+    queryBuilder.orderBy(sortField, sortOrder);
 
     // 6. Get Total Count
     const total = await queryBuilder.getCount();

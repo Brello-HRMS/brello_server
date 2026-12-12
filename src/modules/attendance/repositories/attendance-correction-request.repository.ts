@@ -66,7 +66,9 @@ export class AttendanceCorrectionRequestRepository {
       qb.andWhere('cr.employee_id = :empId', { empId: query.employee_id });
     }
     if (query.approval_status) {
-      qb.andWhere('cr.approval_status = :status', { status: query.approval_status });
+      qb.andWhere('cr.approval_status = :status', {
+        status: query.approval_status,
+      });
     }
     if (query.from_date) {
       qb.andWhere('cr.created_at >= :from', { from: query.from_date });

@@ -15,7 +15,8 @@ export class DryRunEngine {
 
   async simulate(enterpriseId: string, organizationId: string, dto: DryRunDto) {
     const template = await this.templateEngine.getTemplateById(dto.template_id);
-    if (!template) throw new NotFoundException('Template to simulate not found.');
+    if (!template)
+      throw new NotFoundException('Template to simulate not found.');
 
     const snapshot = SalaryStructureBuilder.build(
       template,
@@ -64,18 +65,36 @@ export class DryRunEngine {
     return {
       earnings: snapshot
         .filter((c) => c.component_type === ComponentType.EARNING)
-        .map((c) => ({ name: c.component_name, type: c.component_type, value: c.value })),
+        .map((c) => ({
+          name: c.component_name,
+          type: c.component_type,
+          value: c.value,
+        })),
       deductions: snapshot
         .filter((c) => c.component_type === ComponentType.DEDUCTION)
-        .map((c) => ({ name: c.component_name, type: c.component_type, value: c.value })),
+        .map((c) => ({
+          name: c.component_name,
+          type: c.component_type,
+          value: c.value,
+        })),
     };
   }
 
   private getSamplePeriod(): string {
     const now = new Date();
     const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December',
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
     ];
     return `${months[now.getMonth()]} ${now.getFullYear()}`;
   }

@@ -29,9 +29,17 @@ export class MenuController {
     const resolved = await this.permissionResolver.resolve(user);
 
     // Build flat lookup (hide deprecated Payment History submenu — merged into Invoice)
-    const DEPRECATED_MENU_CODES = new Set(['BILLING_HISTORY', 'BILLING_PAYMENT']);
-    const DEPRECATED_MENU_PATHS = new Set(['/billing/payments', '/admin/billing/history']);
-    const isEmployeeApp = resolved.modules.some((m) => m.code === 'EMP_DASHBOARD');
+    const DEPRECATED_MENU_CODES = new Set([
+      'BILLING_HISTORY',
+      'BILLING_PAYMENT',
+    ]);
+    const DEPRECATED_MENU_PATHS = new Set([
+      '/billing/payments',
+      '/admin/billing/history',
+    ]);
+    const isEmployeeApp = resolved.modules.some(
+      (m) => m.code === 'EMP_DASHBOARD',
+    );
     const EMPLOYEE_MODULE_PATHS: Record<string, string> = {
       EMP_DASHBOARD: '/',
       ...(isEmployeeApp ? { EMP_PROFILE: '/profile' } : {}),

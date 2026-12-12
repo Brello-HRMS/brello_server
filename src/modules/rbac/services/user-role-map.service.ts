@@ -15,8 +15,6 @@ import { PaginatedResponse } from '../../../common/dto/pagination.dto';
 import { User } from '../../user/entities/user.entity';
 import { Role } from '../../role/entities/role.entity';
 
-
-
 @Injectable()
 export class UserRoleMapService {
   constructor(
@@ -81,9 +79,10 @@ export class UserRoleMapService {
     return this.userRoleMapRepository.findAll(user, query);
   }
 
-
-
-  async findByUserId(userId: string, user: LoggedInUser): Promise<UserRoleMap[]> {
+  async findByUserId(
+    userId: string,
+    user: LoggedInUser,
+  ): Promise<UserRoleMap[]> {
     return this.userRoleMapRepository.findByUserId(userId, user.organizationId);
   }
 

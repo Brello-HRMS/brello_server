@@ -15,7 +15,10 @@ import type { LoggedInUser } from '../../../auth/interfaces/logged-in-user.inter
 export class NumberingService {
   constructor(private readonly settingsRepository: LetterSettingsRepository) {}
 
-  async reserveNumber(user: LoggedInUser, manager: EntityManager): Promise<string> {
+  async reserveNumber(
+    user: LoggedInUser,
+    manager: EntityManager,
+  ): Promise<string> {
     let settings = await this.settingsRepository.lockByOrganizationId(
       user.organizationId,
       manager,
@@ -37,7 +40,11 @@ export class NumberingService {
         },
         manager,
       );
-      return this.format(settings.letter_prefix, settings.current_year, settings.last_sequence);
+      return this.format(
+        settings.letter_prefix,
+        settings.current_year,
+        settings.last_sequence,
+      );
     }
 
     const nextYear = settings.current_year !== thisYear;

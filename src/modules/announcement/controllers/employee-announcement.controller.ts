@@ -22,7 +22,9 @@ interface AuthPayload {
 @UseGuards(JwtAuthGuard)
 @Controller('employee/announcements')
 export class EmployeeAnnouncementController {
-  constructor(private readonly employeeAnnouncementService: EmployeeAnnouncementService) {}
+  constructor(
+    private readonly employeeAnnouncementService: EmployeeAnnouncementService,
+  ) {}
 
   @Get()
   async findAll(

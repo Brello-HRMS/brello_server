@@ -45,7 +45,9 @@ export class SseJwtGuard implements CanActivate {
       const payload = jwt.verify(token, secret) as Record<string, any>;
 
       if (this.sessionRepository && payload.sessionId) {
-        const session = await this.sessionRepository.findById(payload.sessionId);
+        const session = await this.sessionRepository.findById(
+          payload.sessionId,
+        );
         if (
           !session ||
           session.logout_time ||

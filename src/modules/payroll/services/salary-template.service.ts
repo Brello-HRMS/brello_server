@@ -32,7 +32,10 @@ export class SalaryTemplateEngine {
     organizationId: string,
     dto: CreateSalaryTemplateDto,
   ): Promise<SalaryTemplate> {
-    await this.componentMasterService.ensureDefaultComponents(enterpriseId, organizationId);
+    await this.componentMasterService.ensureDefaultComponents(
+      enterpriseId,
+      organizationId,
+    );
 
     const requestedIds = dto.components.map((c) => c.component_id);
 
@@ -50,14 +53,13 @@ export class SalaryTemplateEngine {
       .filter((d) => !requestedIds.includes(d.id))
       .map((d) => ({ component_id: d.id, sort_order: d.calculation_priority }));
 
-    const finalComponentEntries = [
-      ...dto.components,
-      ...defaultIdsToAdd,
-    ];
+    const finalComponentEntries = [...dto.components, ...defaultIdsToAdd];
 
     const finalIds = finalComponentEntries.map((c) => c.component_id);
 
-    const selectedComponents = dbComponents.filter((c) => finalIds.includes(c.id));
+    const selectedComponents = dbComponents.filter((c) =>
+      finalIds.includes(c.id),
+    );
 
     if (selectedComponents.length !== finalIds.length) {
       throw new BadRequestException('One or more component IDs are invalid.');
@@ -72,7 +74,9 @@ export class SalaryTemplateEngine {
       enterprise_id: enterpriseId,
       organization_id: organizationId,
       components: finalComponentEntries.map((entry) => {
-        const comp = selectedComponents.find((c) => c.id === entry.component_id)!;
+        const comp = selectedComponents.find(
+          (c) => c.id === entry.component_id,
+        )!;
         return {
           component_id: entry.component_id,
           override_config: (entry as any).override_config ?? null,
@@ -92,7 +96,11 @@ export class SalaryTemplateEngine {
   ): Promise<SalaryTemplate> {
     const template = await this.templateRepository.findOne({
       where: { id },
-      relations: ['components', 'components.component', 'components.component.base_component'],
+      relations: [
+        'components',
+        'components.component',
+        'components.component.base_component',
+      ],
     });
 
     if (
@@ -133,7 +141,9 @@ export class SalaryTemplateEngine {
       throw new NotFoundException('Salary template not found.');
     }
 
-    this.auditContext.setPreValue(template as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      template as unknown as Record<string, unknown>,
+    );
 
     const requestedIds = dto.components.map((c) => c.component_id);
 
@@ -152,7 +162,9 @@ export class SalaryTemplateEngine {
 
     const finalComponentEntries = [...dto.components, ...defaultIdsToAdd];
     const finalIds = finalComponentEntries.map((c) => c.component_id);
-    const selectedComponents = dbComponents.filter((c) => finalIds.includes(c.id));
+    const selectedComponents = dbComponents.filter((c) =>
+      finalIds.includes(c.id),
+    );
 
     if (selectedComponents.length !== finalIds.length) {
       throw new BadRequestException('One or more component IDs are invalid.');
@@ -191,7 +203,9 @@ export class SalaryTemplateEngine {
     ) {
       throw new NotFoundException('Salary template not found.');
     }
-    this.auditContext.setPreValue(template as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      template as unknown as Record<string, unknown>,
+    );
     await this.templateRepository.remove(template);
   }
 
@@ -201,7 +215,9 @@ export class SalaryTemplateEngine {
   ): void {
     const VIRTUAL_ROOTS = new Set(['CTC']);
     const compMap = new Map(components.map((c) => [c.id, c]));
-    const sortMap = new Map(entries.map((e) => [e.component_id, e.sort_order ?? 0]));
+    const sortMap = new Map(
+      entries.map((e) => [e.component_id, e.sort_order ?? 0]),
+    );
 
     const resolved = new Set<string>();
     const visiting = new Set<string>();
@@ -216,7 +232,10 @@ export class SalaryTemplateEngine {
 
       visiting.add(id);
       const comp = compMap.get(id);
-      if (!comp) throw new BadRequestException(`Component context missing for ID ${id}.`);
+      if (!comp)
+        throw new BadRequestException(
+          `Component context missing for ID ${id}.`,
+        );
 
       if (comp.calculate_from) {
         const base = compMap.get(comp.calculate_from);

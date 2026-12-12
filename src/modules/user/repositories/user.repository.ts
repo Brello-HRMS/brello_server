@@ -9,10 +9,11 @@ export class UserRepository {
   constructor(
     @InjectRepository(User)
     private readonly repository: Repository<User>,
-  ) { }
+  ) {}
 
   getListingQueryBuilder(alias: string = 'user'): SelectQueryBuilder<User> {
-    return this.repository.createQueryBuilder(alias)
+    return this.repository
+      .createQueryBuilder(alias)
       .leftJoinAndSelect(`${alias}.user_profile`, 'profile')
       .leftJoinAndSelect('profile.photo', 'photo');
   }
@@ -32,7 +33,12 @@ export class UserRepository {
   async findById(id: string): Promise<User | null> {
     return this.repository.findOne({
       where: { id, status: Not(Status.DELETED) },
-      relations: ['designation', 'department', 'user_profile', 'user_profile.photo'],
+      relations: [
+        'designation',
+        'department',
+        'user_profile',
+        'user_profile.photo',
+      ],
     });
   }
 
@@ -103,10 +109,13 @@ export class UserRepository {
     return count > 0;
   }
 
-  async findAvatarsByDepartmentIds(departmentIds: string[]): Promise<Record<string, string[]>> {
+  async findAvatarsByDepartmentIds(
+    departmentIds: string[],
+  ): Promise<Record<string, string[]>> {
     if (departmentIds.length === 0) return {};
 
-    const users = await this.repository.createQueryBuilder('user')
+    const users = await this.repository
+      .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
       .leftJoinAndSelect('profile.photo', 'photo')
       .where('user.department_id IN (:...departmentIds)', { departmentIds })
@@ -115,9 +124,9 @@ export class UserRepository {
       .getMany();
 
     const result: Record<string, string[]> = {};
-    departmentIds.forEach(id => (result[id] = []));
+    departmentIds.forEach((id) => (result[id] = []));
 
-    users.forEach(user => {
+    users.forEach((user) => {
       // Basic URL logic - in a real app this would come from DocumentService
       const photo = user.user_profile?.photo;
       if (result[user.department_id].length < 3 && photo) {
@@ -191,7 +200,10 @@ export class UserRepository {
     });
   }
 
-  async findBirthdaysThisMonth(organizationId: string, month: number): Promise<User[]> {
+  async findBirthdaysThisMonth(
+    organizationId: string,
+    month: number,
+  ): Promise<User[]> {
     return this.repository
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')

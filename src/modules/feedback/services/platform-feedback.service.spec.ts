@@ -75,7 +75,11 @@ describe('PlatformFeedbackService', () => {
         where: { id: In(['org-1', 'org-2']) },
       });
       expect(res.items).toEqual([
-        { id: 'tkt-1', organization_id: 'org-1', organization_name: 'Acme Corp' },
+        {
+          id: 'tkt-1',
+          organization_id: 'org-1',
+          organization_name: 'Acme Corp',
+        },
         { id: 'tkt-2', organization_id: 'org-2', organization_name: null },
       ]);
       expect(res.pagination).toEqual({ page: 1, limit: 20, total: 2 });
@@ -102,10 +106,18 @@ describe('PlatformFeedbackService', () => {
     });
 
     it('returns ticket with internal+public comments and status history', async () => {
-      ticketRepo.findById.mockResolvedValueOnce({ id: 'tkt-1', title: 'Issue' });
-      commentRepo.findByTicket.mockResolvedValueOnce([{ id: 'cmt-1', is_internal: true }]);
+      ticketRepo.findById.mockResolvedValueOnce({
+        id: 'tkt-1',
+        title: 'Issue',
+      });
+      commentRepo.findByTicket.mockResolvedValueOnce([
+        { id: 'cmt-1', is_internal: true },
+      ]);
       statusLogRepo.findByTicket.mockResolvedValueOnce([
-        { from_status: FeedbackStatus.SUBMITTED, to_status: FeedbackStatus.ACKNOWLEDGED },
+        {
+          from_status: FeedbackStatus.SUBMITTED,
+          to_status: FeedbackStatus.ACKNOWLEDGED,
+        },
       ]);
 
       const res = await service.findOne('tkt-1');
@@ -117,7 +129,10 @@ describe('PlatformFeedbackService', () => {
         title: 'Issue',
         comments: [{ id: 'cmt-1', is_internal: true }],
         status_history: [
-          { from_status: FeedbackStatus.SUBMITTED, to_status: FeedbackStatus.ACKNOWLEDGED },
+          {
+            from_status: FeedbackStatus.SUBMITTED,
+            to_status: FeedbackStatus.ACKNOWLEDGED,
+          },
         ],
       });
     });
@@ -126,7 +141,9 @@ describe('PlatformFeedbackService', () => {
   describe('update', () => {
     it('throws NotFoundException when ticket does not exist', async () => {
       await expect(
-        service.update('missing', 'admin-1', { status: FeedbackStatus.UNDER_REVIEW }),
+        service.update('missing', 'admin-1', {
+          status: FeedbackStatus.UNDER_REVIEW,
+        }),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
@@ -204,7 +221,9 @@ describe('PlatformFeedbackService', () => {
       };
       ticketRepo.findById.mockResolvedValueOnce(ticket);
 
-      await service.update('tkt-1', 'admin-1', { priority: FeedbackPriority.CRITICAL });
+      await service.update('tkt-1', 'admin-1', {
+        priority: FeedbackPriority.CRITICAL,
+      });
 
       expect(ticketRepo.updateStatus).not.toHaveBeenCalled();
       expect(statusLogRepo.log).not.toHaveBeenCalled();
@@ -284,7 +303,9 @@ describe('PlatformFeedbackService', () => {
   describe('update', () => {
     it('forwards transaction EntityManager to updateStatus and statusLogRepo.log', async () => {
       const txManager = { tag: 'tx-manager' };
-      dataSource.transaction.mockImplementationOnce(async (cb: any) => cb(txManager));
+      dataSource.transaction.mockImplementationOnce(async (cb: any) =>
+        cb(txManager),
+      );
       const existing = {
         id: 'tkt-9',
         title: 'CSV export issue',

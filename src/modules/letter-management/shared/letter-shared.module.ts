@@ -11,7 +11,13 @@ import { SignatoriesModule } from '../signatories/signatories.module';
 import { LetterSettingsModule } from '../settings/letter-settings.module';
 
 @Module({
-  imports: [UserModule, PayrollModule, OrganizationModule, SignatoriesModule, LetterSettingsModule],
+  imports: [
+    UserModule,
+    PayrollModule,
+    OrganizationModule,
+    SignatoriesModule,
+    LetterSettingsModule,
+  ],
   controllers: [VariableRegistryController],
   providers: [
     VariableResolverService,
@@ -19,6 +25,11 @@ import { LetterSettingsModule } from '../settings/letter-settings.module';
     PdfBuilderService,
     NumberingService,
   ],
-  exports: [VariableResolverService, RenderModelBuilderService, PdfBuilderService, NumberingService],
+  exports: [
+    VariableResolverService,
+    RenderModelBuilderService,
+    PdfBuilderService,
+    NumberingService,
+  ],
 })
 export class LetterSharedModule {}

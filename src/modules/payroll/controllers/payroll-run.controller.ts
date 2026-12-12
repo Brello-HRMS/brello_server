@@ -49,10 +49,7 @@ export class PayrollRunController {
 
   @Get()
   @RequirePermission('PAYROLL_OVERVIEW', 'view')
-  list(
-    @CurrentUser() user: LoggedInUser,
-    @Query() query: PayrollRunQueryDto,
-  ) {
+  list(@CurrentUser() user: LoggedInUser, @Query() query: PayrollRunQueryDto) {
     return this.payrollRunService.listRuns(user, query);
   }
 
@@ -168,8 +165,6 @@ export class PayrollRunController {
     return this.processingService.disburse(user, id, dto);
   }
 
-
-
   // ─── Adjustments (bonus / deduction) ─────────────────────────────────────────
 
   @AuditLog(AuditLogModule.PAYROLL, AuditAction.ADJUST, 'payroll_run_item')
@@ -194,7 +189,9 @@ export class PayrollRunController {
     return this.adjustmentService.listAdjustments(user, id, itemId);
   }
 
-  @AuditLog(AuditLogModule.PAYROLL, AuditAction.DELETE, 'payroll_adjustment', { entityIdParam: 'adjId' })
+  @AuditLog(AuditLogModule.PAYROLL, AuditAction.DELETE, 'payroll_adjustment', {
+    entityIdParam: 'adjId',
+  })
   @Delete(':id/adjustments/:adjId')
   @HttpCode(204)
   @RequirePermission('PAYROLL_OVERVIEW', 'update')

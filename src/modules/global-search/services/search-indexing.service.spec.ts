@@ -333,7 +333,12 @@ describe('SearchIndexingService', () => {
       .mockImplementation(() => undefined);
 
     service.indexEmployee(
-      { id: 'emp-blank', first_name: '  ', last_name: '', email: 'anon@brello.io' },
+      {
+        id: 'emp-blank',
+        first_name: '  ',
+        last_name: '',
+        email: 'anon@brello.io',
+      },
       'ent-1',
       'org-1',
     );

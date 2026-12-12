@@ -2,7 +2,10 @@ import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
-import { SEARCHABLE_MODULES, SearchableModuleConfig } from '../config/searchable-modules';
+import {
+  SEARCHABLE_MODULES,
+  SearchableModuleConfig,
+} from '../config/searchable-modules';
 import {
   GlobalSearchDocumentRepository,
   SearchResult,
@@ -100,9 +103,15 @@ export class SearchQueryService {
     }
 
     return filtered.map((r) => {
-      const config = SEARCHABLE_MODULES.find((m) => m.module_key === r.module_key);
+      const config = SEARCHABLE_MODULES.find(
+        (m) => m.module_key === r.module_key,
+      );
       if (!config) return r;
-      const targetRoute = this.resolveConfigRoute(config, permissionSet, isPlatformAdmin);
+      const targetRoute = this.resolveConfigRoute(
+        config,
+        permissionSet,
+        isPlatformAdmin,
+      );
       if (targetRoute === config.route || !r.route) return r;
       return { ...r, route: targetRoute };
     });
@@ -195,7 +204,10 @@ export class SearchQueryService {
       throw new BadRequestException('Either query or entity_id is required');
     }
 
-    if (cleanRoute && (!/^\/(?!\/)/.test(cleanRoute) || /[\r\n\0]/.test(cleanRoute))) {
+    if (
+      cleanRoute &&
+      (!/^\/(?!\/)/.test(cleanRoute) || /[\r\n\0]/.test(cleanRoute))
+    ) {
       throw new BadRequestException('Invalid search route');
     }
 
@@ -294,7 +306,11 @@ export class SearchQueryService {
         (m) => m.module_key === result.module_key,
       );
       if (config) {
-        const resolvedRoute = this.resolveConfigRoute(config, permissionSet, isPlatformAdmin);
+        const resolvedRoute = this.resolveConfigRoute(
+          config,
+          permissionSet,
+          isPlatformAdmin,
+        );
         modules.push({ label: config.label, route: resolvedRoute });
         seenKeys.add(result.module_key);
         seenRoutes.add(resolvedRoute);
@@ -311,10 +327,18 @@ export class SearchQueryService {
       const hasPermission =
         isPlatformAdmin ||
         permissionSet.has(config.permission) ||
-        Boolean(config.employeePermission && permissionSet.has(config.employeePermission));
+        Boolean(
+          config.employeePermission &&
+          permissionSet.has(config.employeePermission),
+        );
       if (!hasPermission) continue;
-      const resolvedRoute = this.resolveConfigRoute(config, permissionSet, isPlatformAdmin);
-      if (seenKeys.has(config.module_key) || seenRoutes.has(resolvedRoute)) continue;
+      const resolvedRoute = this.resolveConfigRoute(
+        config,
+        permissionSet,
+        isPlatformAdmin,
+      );
+      if (seenKeys.has(config.module_key) || seenRoutes.has(resolvedRoute))
+        continue;
       if (config.label.toLowerCase().includes(lowerQuery)) {
         modules.push({ label: config.label, route: resolvedRoute });
         seenKeys.add(config.module_key);

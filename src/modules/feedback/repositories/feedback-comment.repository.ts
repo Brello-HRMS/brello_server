@@ -15,7 +15,10 @@ export class FeedbackCommentRepository {
     return this.repo.save(comment);
   }
 
-  async findByTicket(ticketId: string, includeInternal: boolean): Promise<FeedbackComment[]> {
+  async findByTicket(
+    ticketId: string,
+    includeInternal: boolean,
+  ): Promise<FeedbackComment[]> {
     const qb = this.repo
       .createQueryBuilder('c')
       .where('c.ticket_id = :ticketId', { ticketId })

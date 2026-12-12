@@ -22,13 +22,13 @@ export class OrgSetupCron {
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async checkOrgSetupProgress() {
     this.logger.log('Running daily organization setup progress check...');
-    
+
     // Future implementation:
     // 1. Fetch organizations created within the last 14 days.
     // 2. Loop through and call getSetupStatus(org.id)
     // 3. If completionPercentage < 100 and created > 3 days ago, emit nudge event.
     // 4. E.g. if (!steps.EMPLOYEES) -> NotificationQueue.ADD_EMPLOYEE_NUDGE
-    
+
     this.logger.log('Organization setup progress check complete.');
   }
 }

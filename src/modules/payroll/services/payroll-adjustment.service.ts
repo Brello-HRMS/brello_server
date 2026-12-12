@@ -35,7 +35,11 @@ export class PayrollAdjustmentService {
     const run = await this.runService.getRun(user, runId);
     this.assertUnlocked(run.run_status);
 
-    const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
+    const item = await this.itemRepo.findById(
+      user.organizationId,
+      runId,
+      itemId,
+    );
     if (!item) {
       throw new NotFoundException('Payroll item not found.');
     }
@@ -61,7 +65,11 @@ export class PayrollAdjustmentService {
     runId: string,
     itemId: string,
   ): Promise<PayrollRunAdjustment[]> {
-    const item = await this.itemRepo.findById(user.organizationId, runId, itemId);
+    const item = await this.itemRepo.findById(
+      user.organizationId,
+      runId,
+      itemId,
+    );
     if (!item) {
       throw new NotFoundException('Payroll item not found.');
     }
@@ -85,7 +93,9 @@ export class PayrollAdjustmentService {
       throw new NotFoundException('Adjustment not found.');
     }
 
-    this.auditContext.setPreValue(adjustment as unknown as Record<string, unknown>);
+    this.auditContext.setPreValue(
+      adjustment as unknown as Record<string, unknown>,
+    );
 
     await this.adjustmentRepo.remove(adjustment);
   }

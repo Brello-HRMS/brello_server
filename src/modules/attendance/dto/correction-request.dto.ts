@@ -18,7 +18,9 @@ export class SubmitCorrectionDto {
   requested_check_out_at: string;
 
   @IsString()
-  @MinLength(10, { message: 'Please provide a reason of at least 10 characters.' })
+  @MinLength(10, {
+    message: 'Please provide a reason of at least 10 characters.',
+  })
   employee_reason: string;
 }
 

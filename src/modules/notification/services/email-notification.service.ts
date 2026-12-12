@@ -11,7 +11,11 @@ import { TrialReminderEmail } from '../templates/trial-reminder';
 import { PlanExpiryReminderEmail } from '../templates/plan-expiry-reminder';
 import { BillingInvoiceEmail } from '../templates/billing-invoice';
 import { BillingStatusNoticeEmail } from '../templates/billing-status-notice';
-import { NotificationEmail, type EmailDetailRow, type HighlightTone } from '../templates/notification-email';
+import {
+  NotificationEmail,
+  type EmailDetailRow,
+  type HighlightTone,
+} from '../templates/notification-email';
 import { GmailSenderService } from '../../email-integration/services/gmail-sender.service';
 
 @Injectable()
@@ -26,7 +30,10 @@ export class EmailNotificationService {
     private readonly configService: ConfigService,
     private readonly gmailSender: GmailSenderService,
   ) {
-    const configured = this.configService.get<string>('email.provider', 'resend');
+    const configured = this.configService.get<string>(
+      'email.provider',
+      'resend',
+    );
 
     if (configured === 'smtp') {
       const host = this.configService.get<string>('smtp.host');
@@ -41,24 +48,30 @@ export class EmailNotificationService {
             pass: this.configService.get<string>('smtp.password'),
           },
         });
-        this.fromAddress = this.configService.get<string>('smtp.from') || `Brello <${user}>`;
+        this.fromAddress =
+          this.configService.get<string>('smtp.from') || `Brello <${user}>`;
         this.provider = 'smtp';
         this.logger.log('Email provider: SMTP');
       } else {
-        this.logger.warn('email.provider=smtp but smtp.host/smtp.user not set — email disabled');
+        this.logger.warn(
+          'email.provider=smtp but smtp.host/smtp.user not set — email disabled',
+        );
         this.provider = 'none';
         this.fromAddress = '';
       }
     } else {
       const apiKey = this.configService.get<string>('resend.api_key');
       this.fromAddress =
-        this.configService.get<string>('resend.from') || 'Brello <noreply@brello.co.in>';
+        this.configService.get<string>('resend.from') ||
+        'Brello <noreply@brello.co.in>';
       if (apiKey) {
         this.resend = new Resend(apiKey);
         this.provider = 'resend';
         this.logger.log('Email provider: Resend');
       } else {
-        this.logger.warn('email.provider=resend but resend.api_key not set — email disabled');
+        this.logger.warn(
+          'email.provider=resend but resend.api_key not set — email disabled',
+        );
         this.provider = 'none';
       }
     }
@@ -73,9 +86,17 @@ export class EmailNotificationService {
 
     const html = await this.renderTemplate(dto);
 
-    let mailAttachments: { filename: string; content?: Buffer | string; path?: string }[] = [];
+    let mailAttachments: {
+      filename: string;
+      content?: Buffer | string;
+      path?: string;
+    }[] = [];
     if (dto.attachments && dto.attachments.length > 0) {
-      type ResolvedAttachment = { filename: string; content?: Buffer | string; path?: string };
+      type ResolvedAttachment = {
+        filename: string;
+        content?: Buffer | string;
+        path?: string;
+      };
       const resolved = await Promise.all(
         dto.attachments.map(async (att): Promise<ResolvedAttachment | null> => {
           if (att.content) {
@@ -92,20 +113,29 @@ export class EmailNotificationService {
                 : att.url;
               const response = await fetch(targetUrl);
               if (!response.ok) {
-                this.logger.error(`Failed to download attachment ${att.filename} from ${att.url}: ${response.statusText}`);
+                this.logger.error(
+                  `Failed to download attachment ${att.filename} from ${att.url}: ${response.statusText}`,
+                );
                 return null;
               }
               const arrayBuffer = await response.arrayBuffer();
-              return { filename: att.filename, content: Buffer.from(arrayBuffer) };
+              return {
+                filename: att.filename,
+                content: Buffer.from(arrayBuffer),
+              };
             } catch (err) {
-              this.logger.error(`Error downloading attachment ${att.filename}: ${(err as Error).message}`);
+              this.logger.error(
+                `Error downloading attachment ${att.filename}: ${(err as Error).message}`,
+              );
               return null;
             }
           }
           return null;
         }),
       );
-      mailAttachments = resolved.filter((item): item is ResolvedAttachment => item !== null);
+      mailAttachments = resolved.filter(
+        (item): item is ResolvedAttachment => item !== null,
+      );
     }
 
     // Per-organization Gmail integration takes precedence: if the org has an
@@ -133,13 +163,21 @@ export class EmailNotificationService {
     }
 
     if (this.provider === 'none') {
-      this.logger.warn('No email provider configured — skipping email delivery');
+      this.logger.warn(
+        'No email provider configured — skipping email delivery',
+      );
       return;
     }
 
     try {
       if (this.provider === 'smtp') {
-        await this.smtp!.sendMail({ from: this.fromAddress, to, subject: dto.title, html, attachments: mailAttachments });
+        await this.smtp!.sendMail({
+          from: this.fromAddress,
+          to,
+          subject: dto.title,
+          html,
+          attachments: mailAttachments,
+        });
       } else {
         const { error } = await this.resend!.emails.send({
           from: this.fromAddress,
@@ -150,9 +188,14 @@ export class EmailNotificationService {
         });
         if (error) throw new Error(error.message);
       }
-      this.logger.log(`Email sent to ${to} via ${this.provider}: "${dto.title}"`);
+      this.logger.log(
+        `Email sent to ${to} via ${this.provider}: "${dto.title}"`,
+      );
     } catch (error) {
-      this.logger.error(`Failed to send email to ${to}: ${error.message}`, error.stack);
+      this.logger.error(
+        `Failed to send email to ${to}: ${error.message}`,
+        error.stack,
+      );
       throw error; // re-throw so BullMQ worker triggers retry
     }
   }
@@ -163,7 +206,7 @@ export class EmailNotificationService {
     if (templateType === 'otp') {
       const element = React.createElement(OtpEmail, {
         otp: dto.metadata?.otp as string,
-        purpose: (dto.metadata?.purpose as any) ?? 'login',
+        purpose: dto.metadata?.purpose ?? 'login',
         expiresInMinutes: (dto.metadata?.expiresInMinutes as number) ?? 10,
       });
       return render(element);
@@ -171,7 +214,8 @@ export class EmailNotificationService {
 
     if (templateType === 'trial-reminder') {
       const element = React.createElement(TrialReminderEmail, {
-        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        organizationName:
+          (dto.metadata?.organizationName as string) ?? 'Your organization',
         daysRemaining: (dto.metadata?.daysRemaining as number) ?? 3,
         trialEndDate: (dto.metadata?.trialEndDate as string) ?? '',
         upgradeUrl: dto.metadata?.upgradeUrl as string | undefined,
@@ -181,7 +225,8 @@ export class EmailNotificationService {
 
     if (templateType === 'plan-expiry-reminder') {
       const element = React.createElement(PlanExpiryReminderEmail, {
-        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        organizationName:
+          (dto.metadata?.organizationName as string) ?? 'Your organization',
         planName: (dto.metadata?.planName as string) ?? 'Current',
         daysRemaining: (dto.metadata?.daysRemaining as number) ?? 3,
         expiryDate: (dto.metadata?.expiryDate as string) ?? '',
@@ -192,7 +237,8 @@ export class EmailNotificationService {
 
     if (templateType === 'billing-invoice') {
       const element = React.createElement(BillingInvoiceEmail, {
-        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        organizationName:
+          (dto.metadata?.organizationName as string) ?? 'Your organization',
         invoiceNumber: (dto.metadata?.invoiceNumber as string) ?? '',
         planName: (dto.metadata?.planName as string) ?? '',
         billingCycle: (dto.metadata?.billingCycle as string) ?? '',
@@ -212,7 +258,8 @@ export class EmailNotificationService {
       const element = React.createElement(BillingStatusNoticeEmail, {
         previewText: (dto.metadata?.previewText as string) ?? dto.title,
         headingText: (dto.metadata?.headingText as string) ?? dto.title,
-        organizationName: (dto.metadata?.organizationName as string) ?? 'Your organization',
+        organizationName:
+          (dto.metadata?.organizationName as string) ?? 'Your organization',
         bodyText: (dto.metadata?.bodyText as string) ?? dto.message,
         ctaLabel: dto.metadata?.ctaLabel as string | undefined,
         ctaUrl: dto.metadata?.ctaUrl as string | undefined,
