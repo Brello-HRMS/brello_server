@@ -18,6 +18,7 @@ import {
   isKnownVariable,
 } from '../../shared/registry/variable-registry';
 import { AuditContextService } from '../../../audit/services/audit-context.service';
+import { RenderModelBuilderService } from '../../shared/services/render-model-builder.service';
 import type { LoggedInUser } from '../../../auth/interfaces/logged-in-user.interface';
 
 const SAMPLE_VALUES: Record<string, string> = {
@@ -42,6 +43,7 @@ export class LetterTemplateService {
     private readonly categoryRepository: LetterCategoryRepository,
     private readonly signatoryRepository: SignatoryRepository,
     private readonly auditContext: AuditContextService,
+    private readonly renderModelBuilder: RenderModelBuilderService = new RenderModelBuilderService(),
   ) {}
 
   private fragments(dto: {
@@ -293,40 +295,33 @@ export class LetterTemplateService {
 
   /**
    * Sample-data preview (no employee, no DB writes beyond the read above).
-   * NOTE: this uses a local substitution against fixed sample values rather
-   * than the shared RenderModelBuilderService, since that service does not
-   * yet exist at the point this method was authored. TODO: once
-   * shared/services/render-model-builder.service.ts lands, refactor this to
-   * delegate to it (same substitution, but reusable against real employee
-   * data too) so preview and generate share one substitution implementation.
+   * Delegates substitution and model assembly to RenderModelBuilderService
+   * while preserving unresolved `{{key}}` tokens so authors can spot typos.
    */
   async preview(user: LoggedInUser, id: string) {
     const template = await this.findOne(user, id);
-    const substitute = (text: string) =>
-      text.replace(
-        /\{\{(\w+)\}\}/g,
-        (_match, key) => SAMPLE_VALUES[key] ?? `{{${key}}}`,
-      );
-
-    return {
-      heading: template.heading ? substitute(template.heading) : null,
-      paragraphs: template.paragraphs.map(substitute),
-      bulletList: template.bullet_list.map(substitute),
-      salaryTable: template.include_salary_table
-        ? {
-            components: [
-              { component_name: 'Basic', amount: 25000 },
-              { component_name: 'HRA', amount: 15000 },
-            ],
-            total: 480000,
-          }
-        : null,
-      signatory: template.signatory_id
+    const rendered = this.renderModelBuilder.build(
+      template,
+      SAMPLE_VALUES,
+      {
+        components: [
+          { component_name: 'Basic', amount: 25000 },
+          { component_name: 'HRA', amount: 15000 },
+        ],
+        total: 480000,
+      },
+      template.signatory_id
         ? {
             name: SAMPLE_VALUES.signatory_name,
             designation: SAMPLE_VALUES.signatory_designation,
           }
         : null,
+      { preserveUnknown: true },
+    );
+
+    return {
+      ...rendered,
+      heading: template.heading ? rendered.heading : null,
     };
   }
 }

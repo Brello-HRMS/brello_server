@@ -225,7 +225,7 @@ export class AuthService {
       'otp.expirationMinutes',
       10,
     );
-    this.notificationService.send({
+    await this.notificationService.send({
       user_id: user.id,
       target_email: dto.email,
       organization_id: user.organization_id ?? undefined,
@@ -847,7 +847,7 @@ export class AuthService {
           ? 'signup'
           : 'login';
 
-    this.notificationService.send({
+    await this.notificationService.send({
       user_id: userId,
       target_email: dto.email,
       event_type: 'auth.otp',

@@ -91,7 +91,7 @@ export class PlatformAdminAuthService {
       attempts_count: 0,
     });
 
-    this.notificationService.send({
+    await this.notificationService.send({
       type: NotificationType.EMAIL,
       target_email: registerDto.email,
       event_type: 'auth.otp',
@@ -164,7 +164,7 @@ export class PlatformAdminAuthService {
       attempts_count: 0,
     });
 
-    this.notificationService.send({
+    await this.notificationService.send({
       type: NotificationType.EMAIL,
       target_email: loginDto.email,
       event_type: 'auth.otp',

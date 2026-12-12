@@ -38,3 +38,6 @@ jobs:
 
       - name: Run unit & integration tests
         run: npm test
+
+      - name: Run HTTP E2E tests
+        run: npm run test:e2e

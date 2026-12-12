@@ -35,13 +35,13 @@ export class SseController {
       const channel = `notifications:user:${user.userId}`;
       const subscriber = this.redisService.createSubscriber();
 
-      subscriber.subscribe(channel, (err) => {
+      void subscriber.subscribe(channel, (err) => {
         if (err) {
           this.logger.error(
             `Failed to subscribe to ${channel}: ${err.message}`,
           );
           observer.error(err);
-          subscriber.quit();
+          void subscriber.quit();
         }
       });
 
@@ -58,7 +58,7 @@ export class SseController {
       });
 
       return () => {
-        subscriber.unsubscribe(channel).finally(() => subscriber.quit());
+        void subscriber.unsubscribe(channel).finally(() => subscriber.quit());
       };
     });
   }

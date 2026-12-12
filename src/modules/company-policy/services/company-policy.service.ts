@@ -56,7 +56,7 @@ export class CompanyPolicyService {
     );
 
     if (policy.status === Status.ACTIVE) {
-      this.notifyUsers(user.organizationId, policy);
+      void this.notifyUsers(user.organizationId, policy);
     }
 
     return policy;
@@ -156,7 +156,7 @@ export class CompanyPolicyService {
     );
 
     if (policy.status !== Status.ACTIVE && updated.status === Status.ACTIVE) {
-      this.notifyUsers(user.organizationId, updated);
+      void this.notifyUsers(user.organizationId, updated);
     }
 
     return updated;

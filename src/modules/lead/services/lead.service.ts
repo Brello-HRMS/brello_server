@@ -215,7 +215,7 @@ export class LeadService {
       attempts_count: 0,
     });
 
-    this.notificationService.send({
+    await this.notificationService.send({
       type: NotificationType.EMAIL,
       target_email: email,
       event_type: 'auth.otp',

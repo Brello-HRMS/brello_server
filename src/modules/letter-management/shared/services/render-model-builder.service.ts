@@ -19,10 +19,15 @@ export interface TemplateContent {
  */
 @Injectable()
 export class RenderModelBuilderService {
-  substitute(text: string, values: Record<string, string>): string {
+  substitute(
+    text: string,
+    values: Record<string, string>,
+    preserveUnknown = false,
+  ): string {
     return text.replace(
       /\{\{(\w+)\}\}/g,
-      (_match, key: string) => values[key] ?? '',
+      (_match, key: string) =>
+        values[key] ?? (preserveUnknown ? `{{${key}}}` : ''),
     );
   }
 
@@ -31,13 +36,19 @@ export class RenderModelBuilderService {
     values: Record<string, string>,
     salaryTable: SalaryTableModel | null,
     signatory: SignatoryModel | null,
+    options?: { preserveUnknown?: boolean },
   ): RenderModel {
+    const preserveUnknown = options?.preserveUnknown ?? false;
     return {
       heading: template.heading
-        ? this.substitute(template.heading, values)
+        ? this.substitute(template.heading, values, preserveUnknown)
         : '',
-      paragraphs: template.paragraphs.map((p) => this.substitute(p, values)),
-      bulletList: template.bullet_list.map((b) => this.substitute(b, values)),
+      paragraphs: template.paragraphs.map((p) =>
+        this.substitute(p, values, preserveUnknown),
+      ),
+      bulletList: template.bullet_list.map((b) =>
+        this.substitute(b, values, preserveUnknown),
+      ),
       salaryTable: template.include_salary_table ? salaryTable : null,
       signatory,
     };
