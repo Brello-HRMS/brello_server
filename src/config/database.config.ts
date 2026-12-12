@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
+import { DataSourceOptions } from 'typeorm';
 import * as fs from 'fs';
 
 /**
@@ -17,10 +18,11 @@ import * as fs from 'fs';
  * - Synchronization in development (disabled in production)
  * - Logging for debugging
  */
-export const databaseConfigFactory = (
+export const buildPostgresDataSourceOptions = (
   config: ConfigService,
-): TypeOrmModuleOptions => {
+): DataSourceOptions => {
   const sslCaPath = config.get<string>('db.postgres.DB_SSL_CA');
+  const isDev = config.get<string>('brello.environment') === 'dev';
 
   return {
     type: 'postgres',
@@ -30,17 +32,18 @@ export const databaseConfigFactory = (
     password: config.get<string>('db.postgres.DB_PASSWORD'),
     database: config.get<string>('db.postgres.DB_NAME', 'brello'),
     entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+    migrations: [__dirname + '/../migrations/*{.ts,.js}'],
+    migrationsTableName: 'typeorm_migrations',
+    migrationsRun: config.get<boolean>('db.postgres.MIGRATIONS_RUN', false),
     schema: config.get<string>('db.postgres.DB_SCHEMA', 'brello'),
 
-    // Auto-sync schema in development only
+    // Auto-sync schema in development only (can also be disabled via db.postgres.SYNCHRONIZE: false)
     // WARNING: Never use synchronize: true in production
-    synchronize: config.get<string>('brello.environment') === 'dev',
+    synchronize:
+      isDev && config.get<boolean>('db.postgres.SYNCHRONIZE', true) !== false,
 
     // Enable logging in development for debugging (only errors, warnings, and schema changes)
-    logging:
-      config.get<string>('brello.environment') === 'dev'
-        ? ['error', 'warn', 'schema', 'migration']
-        : false,
+    logging: isDev ? ['error', 'warn', 'schema', 'migration'] : false,
 
     // SSL configuration for cloud-hosted databases (e.g., Aiven)
     ...(sslCaPath && {
@@ -57,6 +60,9 @@ export const databaseConfigFactory = (
       idleTimeoutMillis: 10000, // Release idle connections back to the DB after 10s
       connectionTimeoutMillis: 10000, // Fail fast (10s) instead of hanging if the pool is exhausted
     },
-
   };
 };
+
+export const databaseConfigFactory = (
+  config: ConfigService,
+): TypeOrmModuleOptions => buildPostgresDataSourceOptions(config);
