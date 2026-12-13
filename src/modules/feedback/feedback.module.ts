@@ -36,5 +36,6 @@ import { RbacModule } from '../rbac/rbac.module';
     FeedbackService,
     PlatformFeedbackService,
   ],
+  exports: [FeedbackService],
 })
 export class FeedbackModule {}

@@ -111,6 +111,7 @@ import { Reimbursement } from '../reimbursement/entities/reimbursement.entity';
     EmployeeSalaryRepository,
     ChangePropagationService,
     SalaryTemplateEngine,
+    PayslipService,
   ],
 })
 export class PayrollModule {}

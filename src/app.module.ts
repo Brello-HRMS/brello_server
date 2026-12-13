@@ -39,6 +39,7 @@ import { TimesheetModule } from './modules/timesheet/timesheet.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { AuditCoreModule } from './modules/audit/audit.module';
 import { EmailIntegrationModule } from './modules/email-integration/email-integration.module';
+import { AssistantModule } from './modules/assistant/assistant.module';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -103,6 +104,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
     FeedbackModule,
     AuditCoreModule,
     EmailIntegrationModule,
+    AssistantModule,
   ],
   providers: [
     {
