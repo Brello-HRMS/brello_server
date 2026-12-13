@@ -9,22 +9,8 @@ import {
 import { Response } from 'express';
 
 /**
- * HTTP Exception Filter
- *
- * Global exception filter that catches all HTTP exceptions and formats
- * them into a consistent response structure.
- *
- * Design Pattern: Interceptor Pattern
- * - Intercepts exceptions and transforms them into standardized responses
- *
- * Response Format:
- * {
- *   statusCode: number,
- *   timestamp: string,
- *   path: string,
- *   message: string | string[],
- *   errorCode: string
- * }
+ * Global exception filter that formats all HTTP and database errors into
+ * the standardized `{ success: false, data: null, statusCode, timestamp, path, message, errorCode }` envelope.
  */
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -46,31 +32,41 @@ export class HttpExceptionFilter implements ExceptionFilter {
         typeof exceptionResponse === 'object' && 'message' in exceptionResponse
           ? (exceptionResponse.message as string | string[])
           : exception.message;
-      errorCode =
-        typeof exceptionResponse === 'object' && 'error' in exceptionResponse
-          ? (exceptionResponse.error as string)
-          : HttpStatus[status];
-    } else if (exception.name === 'QueryFailedError') {
-      // Handle TypeORM/Postgres errors
+      if (
+        typeof exceptionResponse === 'object' &&
+        'errorCode' in exceptionResponse &&
+        typeof exceptionResponse.errorCode === 'string'
+      ) {
+        errorCode = exceptionResponse.errorCode;
+      } else if (
+        typeof exceptionResponse === 'object' &&
+        'error' in exceptionResponse &&
+        typeof exceptionResponse.error === 'string'
+      ) {
+        errorCode = exceptionResponse.error;
+      } else {
+        errorCode = HttpStatus[status] || 'HTTP_ERROR';
+      }
+    } else if (exception?.name === 'QueryFailedError') {
       const dbError = exception;
       switch (dbError.code) {
-        case '23505': // Unique Violation
+        case '23505':
           status = HttpStatus.CONFLICT;
           message = 'A record with this value already exists.';
           errorCode = 'UNIQUE_VIOLATION';
           break;
-        case '23502': // Not Null Violation
+        case '23502':
           status = HttpStatus.BAD_REQUEST;
           message = `Requirement missing: ${dbError.column} cannot be null.`;
           errorCode = 'NOT_NULL_VIOLATION';
           break;
-        case '22P02': // Invalid Text Representation / Enum
+        case '22P02':
           status = HttpStatus.BAD_REQUEST;
           message =
             'Invalid input format for one or more fields. Check enum values.';
           errorCode = 'INVALID_INPUT_FORMAT';
           break;
-        case '23503': // Foreign Key Violation
+        case '23503':
           status = HttpStatus.BAD_REQUEST;
           message = 'Related record not found.';
           errorCode = 'FOREIGN_KEY_VIOLATION';
@@ -82,14 +78,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
     }
 
-    // Log the error for debugging
     this.logger.error(
       `HTTP ${status} Error: ${JSON.stringify(message)} - Path: ${request.url}`,
       exception instanceof Error ? exception.stack : undefined,
     );
 
-    // Send standardized error response
     response.status(status).json({
+      success: false,
+      data: null,
       statusCode: status,
       timestamp: new Date().toISOString(),
       path: request.url,

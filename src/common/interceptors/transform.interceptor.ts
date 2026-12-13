@@ -8,9 +8,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 /**
- * Response Interface
- *
- * Standardized response structure for all API endpoints
+ * Standardized API response envelope for all endpoints.
  */
 export interface Response<T> {
   success: boolean;
@@ -19,23 +17,20 @@ export interface Response<T> {
   timestamp: string;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof Date) &&
+    !Buffer.isBuffer(value)
+  );
+}
+
 /**
- * Transform Interceptor
- *
- * Global interceptor that transforms all successful responses into a
- * consistent format. This ensures API consumers receive predictable
- * response structures.
- *
- * Design Pattern: Interceptor Pattern
- * - Intercepts responses and transforms them into standardized format
- *
- * Response Format:
- * {
- *   success: true,
- *   data: <actual response data>,
- *   message: <optional message>,
- *   timestamp: <ISO timestamp>
- * }
+ * Global interceptor that normalizes all controller responses into a
+ * single consistent `{ success, data, message?, timestamp }` envelope
+ * without double-wrapping already-enveloped payloads.
  */
 @Injectable()
 export class TransformInterceptor<T> implements NestInterceptor<
@@ -43,15 +38,47 @@ export class TransformInterceptor<T> implements NestInterceptor<
   Response<T>
 > {
   intercept(
-    context: ExecutionContext,
+    _context: ExecutionContext,
     next: CallHandler,
   ): Observable<Response<T>> {
     return next.handle().pipe(
-      map((data) => ({
-        success: true,
-        data,
-        timestamp: new Date().toISOString(),
-      })),
+      map((payload) => {
+        const timestamp = new Date().toISOString();
+
+        if (isPlainRecord(payload)) {
+          const message =
+            typeof payload.message === 'string' ? payload.message : undefined;
+
+          // Already an envelope ({ success: boolean, data: ... }) — avoid double-wrapping
+          if (typeof payload.success === 'boolean' && 'data' in payload) {
+            return {
+              success: payload.success,
+              data: (payload.data ?? null) as T,
+              ...(message ? { message } : {}),
+              timestamp:
+                typeof payload.timestamp === 'string'
+                  ? payload.timestamp
+                  : timestamp,
+            };
+          }
+
+          const success =
+            typeof payload.success === 'boolean' ? payload.success : true;
+
+          return {
+            success,
+            data: payload as unknown as T,
+            ...(message ? { message } : {}),
+            timestamp,
+          };
+        }
+
+        return {
+          success: true,
+          data: (payload === undefined ? null : payload) as T,
+          timestamp,
+        };
+      }),
     );
   }
 }
