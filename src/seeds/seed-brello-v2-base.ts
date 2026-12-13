@@ -82,14 +82,6 @@ const ADMIN_MODULES: Mod[] = [
     icon: 'Users',
     path: '/admin/employee/directory',
   },
-  {
-    wbs: '02.2',
-    code: 'EMP_PROFILE_ADMIN',
-    name: 'Profile',
-    parent_wbs: '02',
-    icon: 'User',
-    path: '/employee/directory',
-  },
 
   {
     wbs: '03',
