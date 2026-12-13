@@ -45,7 +45,8 @@ export class AppModuleController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ACCESS_PERMISSIONS', 'view')
   findAll(
-    @Query('app_id') appId: string | undefined,
+    @Query('app_id', new ParseUUIDPipe({ optional: true }))
+    appId: string | undefined,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
     return this.appModuleService.findAll(user, appId);

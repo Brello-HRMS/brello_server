@@ -23,6 +23,11 @@ import { LeadService } from '../services/lead.service';
 import { CreateLeadDto } from '../dto/create-lead.dto';
 import { VerifyLeadOtpDto } from '../dto/verify-lead-otp.dto';
 import { UpdateLeadStatusDto } from '../dto/update-lead-status.dto';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  listLeadsQuerySchema,
+  type ListLeadsQueryInput,
+} from '../schemas/lead.schemas';
 import { LeadStatus } from '../enums/lead-status.enum';
 import { LeadSource } from '../enums/lead-source.enum';
 
@@ -60,11 +65,14 @@ export class LeadController {
   @UseGuards(PlatformAdminGuard)
   @HttpCode(HttpStatus.OK)
   findAll(
-    @Query('status') status?: LeadStatus,
-    @Query('source') source?: LeadSource,
+    @Query(new ZodValidationPipe(listLeadsQuerySchema))
+    query: ListLeadsQueryInput,
     @LoggedInUser() user?: LoggedInUserInterface,
   ) {
-    return this.leadService.findAll({ status, source }, user);
+    return this.leadService.findAll(
+      { status: query.status, source: query.source },
+      user,
+    );
   }
 
   @Get(':id')

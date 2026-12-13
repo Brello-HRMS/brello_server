@@ -15,6 +15,11 @@ import { AttendanceService } from '../services/attendance.service';
 import { CheckInDto } from '../dto/check-in.dto';
 import { CheckOutDto } from '../dto/check-out.dto';
 import { MeHistoryQueryDto } from '../dto/me-history-query.dto';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  preCheckQuerySchema,
+  type PreCheckQueryInput,
+} from '../schemas/attendance.schemas';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
@@ -42,21 +47,14 @@ export class AttendanceController {
   @Get('check-in/pre-check')
   preCheck(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('latitude') latitude?: string,
-    @Query('longitude') longitude?: string,
+    @Query(new ZodValidationPipe(preCheckQuerySchema))
+    query: PreCheckQueryInput,
   ) {
-    const parsedLat = latitude !== undefined ? parseFloat(latitude) : undefined;
-    const parsedLng =
-      longitude !== undefined ? parseFloat(longitude) : undefined;
-    const lat =
-      parsedLat !== undefined && Number.isFinite(parsedLat)
-        ? parsedLat
-        : undefined;
-    const lng =
-      parsedLng !== undefined && Number.isFinite(parsedLng)
-        ? parsedLng
-        : undefined;
-    return this.attendanceService.preCheckCheckIn(user, lat, lng);
+    return this.attendanceService.preCheckCheckIn(
+      user,
+      query.latitude,
+      query.longitude,
+    );
   }
 
   @AuditLog(AuditLogModule.ATTENDANCE, AuditAction.UPDATE, 'attendance')

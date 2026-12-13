@@ -16,6 +16,13 @@ import {
 } from '@nestjs/common';
 import { PlanService } from '../services/plan.service';
 import { CreatePlanDto, UpdatePlanDto } from '../dto/plan.dto';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  assignAppsSchema,
+  listPlansQuerySchema,
+  type AssignAppsInput,
+  type ListPlansQueryInput,
+} from '../schemas/plan.schemas';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PlatformAdminGuard } from '../../../core/guards/platform-admin.guard';
 import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
@@ -46,11 +53,12 @@ export class PlanController {
   @HttpCode(HttpStatus.OK)
   findAll(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('enterprise_id') enterpriseId?: string,
+    @Query(new ZodValidationPipe(listPlansQuerySchema))
+    query: ListPlansQueryInput,
   ) {
     return this.planService.findAll(
       user,
-      enterpriseId ? { enterprise_id: enterpriseId } : undefined,
+      query.enterprise_id ? { enterprise_id: query.enterprise_id } : undefined,
     );
   }
 
@@ -103,9 +111,9 @@ export class PlanController {
   @HttpCode(HttpStatus.OK)
   assignApps(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('appIds') appIds: string[],
+    @Body(new ZodValidationPipe(assignAppsSchema)) body: AssignAppsInput,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
-    return this.planService.assignAppsToPlan(id, appIds, user);
+    return this.planService.assignAppsToPlan(id, body.appIds, user);
   }
 }

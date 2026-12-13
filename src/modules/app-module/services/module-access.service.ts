@@ -1,5 +1,6 @@
 import {
   Logger,
+  ForbiddenException,
   NotFoundException,
   ConflictException,
   Injectable,
@@ -162,77 +163,47 @@ export class ModuleAccessService implements OnModuleInit {
     }
 
     try {
-      const savedModuleAccess =
-        await this.moduleAccessRepository.save(moduleAccess);
-
-      // Ensure it's active in the organization's plan
       const activeSubscription =
         await this.organizationSubscriptionRepository.findActiveByOrganization(
           user.organizationId,
         );
-      if (activeSubscription) {
+      if (activeSubscription && !user.isPlatformAdmin) {
         const planId = activeSubscription.plan_id;
-        this.logger.log(
-          `Ensuring Module and Action are available in Plan: ${planId}`,
-        );
-
-        // Ensure PlanModule exists
         const planModules =
           await this.planModuleRepository.findByPlanId(planId);
-        let planModule = planModules.find(
+        const planModule = planModules.find(
           (pm) => pm.module_id === appModule.id,
         );
-        if (!planModule) {
-          this.logger.log(
-            `Creating PlanModule entry for Plan: ${planId}, Module: ${appModule.id}`,
+        if (!planModule || !planModule.enabled) {
+          throw new ForbiddenException(
+            'This module is not enabled in your current subscription plan.',
           );
-          planModule = this.planModuleRepository.create({
-            plan_id: planId,
-            module_id: appModule.id,
-            enabled: true,
-          });
-          await this.planModuleRepository.save(planModule);
-        } else if (!planModule.enabled) {
-          this.logger.log(
-            `Enabling PlanModule entry for Plan: ${planId}, Module: ${appModule.id}`,
-          );
-          planModule.enabled = true;
-          await this.planModuleRepository.save(planModule);
         }
 
-        // Ensure PlanModuleAction exists
         const planModuleActions =
           await this.planModuleActionRepository.findByPlanAndModule(
             planId,
             appModule.id,
           );
-        let planModuleAction = planModuleActions.find(
+        const planModuleAction = planModuleActions.find(
           (pma) => pma.action_id === action.id,
         );
-        if (!planModuleAction) {
-          this.logger.log(
-            `Creating PlanModuleAction entry for Plan: ${planId}, Module: ${appModule.id}, Action: ${action.id}`,
+        if (!planModuleAction || !planModuleAction.enabled) {
+          throw new ForbiddenException(
+            'This action is not enabled in your current subscription plan.',
           );
-          planModuleAction = this.planModuleActionRepository.create({
-            plan_id: planId,
-            module_id: appModule.id,
-            action_id: action.id,
-            enabled: true,
-          });
-          await this.planModuleActionRepository.save(planModuleAction);
-        } else if (!planModuleAction.enabled) {
-          this.logger.log(
-            `Enabling PlanModuleAction entry for Plan: ${planId}, Module: ${appModule.id}, Action: ${action.id}`,
-          );
-          planModuleAction.enabled = true;
-          await this.planModuleActionRepository.save(planModuleAction);
         }
       }
 
+      const savedModuleAccess =
+        await this.moduleAccessRepository.save(moduleAccess);
       return savedModuleAccess;
     } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw error;
+      }
       this.logger.error(
-        `Failed to save module access or update plan: ${error.message}`,
+        `Failed to save module access: ${(error as Error).message}`,
       );
       throw new ConflictException(
         'Failed to process module access assignment.',

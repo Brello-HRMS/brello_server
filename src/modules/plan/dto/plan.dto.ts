@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsNumber,
   Min,
+  Max,
   IsArray,
   IsOptional,
   IsEnum,
@@ -29,6 +30,7 @@ export class CreatePlanDto {
 
   @IsNumber()
   @Min(0)
+  @Max(100)
   @IsOptional()
   annual_discount_percent?: number;
 
@@ -47,6 +49,7 @@ export class CreatePlanDto {
 
   @IsNumber()
   @Min(0)
+  @Max(100)
   @IsOptional()
   discount?: number;
 
@@ -82,6 +85,7 @@ export class UpdatePlanDto {
 
   @IsNumber()
   @Min(0)
+  @Max(100)
   @IsOptional()
   annual_discount_percent?: number;
 
@@ -100,6 +104,7 @@ export class UpdatePlanDto {
 
   @IsNumber()
   @Min(0)
+  @Max(100)
   @IsOptional()
   discount?: number;
 

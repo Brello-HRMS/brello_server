@@ -107,7 +107,12 @@ describe('TimesheetService', () => {
     expect(subRes.submitted_count).toBe(2);
     expect(repo.update).toHaveBeenCalledTimes(2);
 
-    const appRes = await service.approveEntry(user, 'ts-sub');
+    await expect(service.approveEntry(user, 'ts-sub')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+
+    const manager = { ...user, userId: 'mgr-1' };
+    const appRes = await service.approveEntry(manager, 'ts-sub');
     expect(appRes.submission_status).toBe(TimesheetSubmissionStatus.APPROVED);
   });
 

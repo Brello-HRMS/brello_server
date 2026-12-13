@@ -1,6 +1,7 @@
 import { AccessGuard } from '../../../core/guards/access.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -52,13 +53,18 @@ export class DocumentController {
   }
 
   @Post(':id/upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }),
+  )
   @HttpCode(HttpStatus.OK)
   async uploadFile(
     @Param('id', ParseUUIDPipe) id: string,
-    @UploadedFile() file: any,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
+    if (!file || !file.buffer) {
+      throw new BadRequestException('Uploaded file is required.');
+    }
     return this.documentService.uploadFileContent(id, file.buffer, user);
   }
 
@@ -89,8 +95,12 @@ export class DocumentController {
     const { buffer, mimeType, fileName } =
       await this.documentService.getFileData(id, user);
 
+    const safeFileName = (fileName || 'download').replace(/["\\\r\n]/g, '_');
     res.setHeader('Content-Type', mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeFileName}"`,
+    );
     res.send(buffer);
   }
 

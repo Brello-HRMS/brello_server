@@ -13,6 +13,11 @@ import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorato
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
 import { AuditService } from '../services/audit.service';
 import { AuditLogQueryDto } from '../dto/audit-log-query.dto';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  orgAuditStatsQuerySchema,
+  type OrgAuditStatsQueryInput,
+} from '../schemas/audit.schemas';
 
 @UseGuards(JwtAuthGuard, AccessGuard)
 @Controller('audit-logs')
@@ -38,13 +43,13 @@ export class AuditController {
   @RequirePermission('AUDIT_LOG', 'view')
   getStats(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('date_from') dateFrom?: string,
-    @Query('date_to') dateTo?: string,
+    @Query(new ZodValidationPipe(orgAuditStatsQuerySchema))
+    query: OrgAuditStatsQueryInput,
   ) {
     return this.auditService.getStatsByOrg(
       user.organizationId,
-      dateFrom,
-      dateTo,
+      query.date_from,
+      query.date_to,
     );
   }
 

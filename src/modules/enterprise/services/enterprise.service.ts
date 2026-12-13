@@ -1,6 +1,7 @@
 import {
   Injectable,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   BadRequestException,
   Inject,
@@ -102,6 +103,17 @@ export class EnterpriseService {
     id: string,
     user?: LoggedInUser,
   ): Promise<Enterprise & { apps: App[] }> {
+    if (
+      user &&
+      !user.isPlatformAdmin &&
+      user.enterpriseId &&
+      id !== user.enterpriseId
+    ) {
+      throw new ForbiddenException(
+        'Access denied: enterprise belongs to a different tenant.',
+      );
+    }
+
     const enterprise = await this.enterpriseRepository.findOneById(id);
     if (!enterprise) {
       throw new NotFoundException(`Enterprise with ID "${id}" not found`);

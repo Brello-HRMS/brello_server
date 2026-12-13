@@ -498,7 +498,7 @@ export class DocumentService {
 
   async getFileData(id: string, user?: LoggedInUser) {
     const document = await this.documentRepository.findByIdWithContent(id);
-    if (!document) {
+    if (!document || document.status === Status.DELETED) {
       throw new NotFoundException(`Document ${id} not found`);
     }
     if (user) {

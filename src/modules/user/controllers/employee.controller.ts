@@ -19,6 +19,13 @@ import {
   UploadedFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  birthdaysQuerySchema,
+  updateEmploymentDetailsSchema,
+  type BirthdaysQueryInput,
+  type UpdateEmploymentDetailsInput,
+} from '../schemas/employee.schemas';
 import { EmployeeService } from '../services/employee.service';
 import {
   CreateEmployeeDto,
@@ -97,7 +104,9 @@ export class EmployeeController {
 
   @Post('me/photo')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
   uploadMyPhoto(
     @UploadedFile()
     file: {
@@ -198,12 +207,10 @@ export class EmployeeController {
   @Get('birthdays')
   getBirthdays(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('month') month?: string,
+    @Query(new ZodValidationPipe(birthdaysQuerySchema))
+    query: BirthdaysQueryInput,
   ) {
-    return this.employeeService.getBirthdays(
-      user.organizationId,
-      month ? Number(month) : undefined,
-    );
+    return this.employeeService.getBirthdays(user.organizationId, query.month);
   }
 
   @Get()
@@ -238,7 +245,9 @@ export class EmployeeController {
   @Post(':id/photo')
   @RequirePermission('ACCESS_USERS', 'create')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
   async uploadPhoto(
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile()
@@ -258,7 +267,8 @@ export class EmployeeController {
   @RequirePermission('ACCESS_USERS', 'update')
   async updateEmploymentDetails(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateEmployeeBasicDto & UpdateEmployeeProfileDto,
+    @Body(new ZodValidationPipe(updateEmploymentDetailsSchema))
+    dto: UpdateEmploymentDetailsInput,
     @LoggedInUser() actor: LoggedInUserInterface,
   ) {
     await this.employeeService.assertSameOrgEmployee(id, actor);

@@ -465,8 +465,10 @@ export class OfferLifecycleService {
       salary_structure_id: c.salary_structure_id,
       ctc_annual: c.ctc_annual,
       monthly_take_home: c.monthly_take_home,
-      salary_components: c.salary_components ?? [],
-      policy_ids: dto.policy_ids ?? [],
+      ...(c.salary_components !== undefined
+        ? { salary_components: c.salary_components }
+        : {}),
+      ...(dto.policy_ids !== undefined ? { policy_ids: dto.policy_ids } : {}),
       ...(dto.custom_letter_html !== undefined
         ? { custom_letter_html: dto.custom_letter_html }
         : {}),

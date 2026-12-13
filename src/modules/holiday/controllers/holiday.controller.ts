@@ -13,6 +13,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { HolidayService } from '../services/holiday.service';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  monthViewQuerySchema,
+  type MonthViewQueryInput,
+} from '../schemas/holiday.schemas';
 import { CreateHolidayDto } from '../dto/create-holiday.dto';
 import { UpdateHolidayDto } from '../dto/update-holiday.dto';
 import { HolidayQueryDto } from '../dto/holiday-query.dto';
@@ -94,9 +99,14 @@ export class HolidayController {
   getMonthView(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('calendarId', ParseUUIDPipe) calendarId: string,
-    @Query('month') month: number,
-    @Query('year') year: number,
+    @Query(new ZodValidationPipe(monthViewQuerySchema))
+    query: MonthViewQueryInput,
   ) {
-    return this.holidayService.getMonthView(user, calendarId, month, year);
+    return this.holidayService.getMonthView(
+      user,
+      calendarId,
+      query.month,
+      query.year,
+    );
   }
 }

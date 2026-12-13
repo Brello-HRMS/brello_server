@@ -15,7 +15,10 @@ export class DryRunEngine {
 
   async simulate(enterpriseId: string, organizationId: string, dto: DryRunDto) {
     const template = await this.templateEngine.getTemplateById(dto.template_id);
-    if (!template)
+    if (
+      !template ||
+      (template.organization_id && template.organization_id !== organizationId)
+    )
       throw new NotFoundException('Template to simulate not found.');
 
     const snapshot = SalaryStructureBuilder.build(

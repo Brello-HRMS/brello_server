@@ -254,7 +254,12 @@ export class LeadService {
       throw new BadRequestException('Maximum OTP attempts exceeded');
     }
 
+    const allowBypass = this.configService.get<boolean>(
+      'otp.allowBypass',
+      false,
+    );
     const isDevBypass =
+      allowBypass &&
       this.configService.get<string>('brello.environment') === 'dev' &&
       otp === '123456';
     const isOtpValid =

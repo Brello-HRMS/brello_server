@@ -261,7 +261,9 @@ export class AuthService {
       '123456',
     );
 
-    const isBypass = allowBypass && dto.otp === bypassCode;
+    const isDevEnv =
+      this.configService.get<string>('brello.environment') === 'dev';
+    const isBypass = isDevEnv && allowBypass && dto.otp === bypassCode;
     if (isBypass) {
       this.logger.log(
         `Bypassing OTP verification for ${dto.email} using configured bypass OTP (${bypassCode})`,
@@ -652,6 +654,12 @@ export class AuthService {
     // Get user
     const user = await this.userService.findOne(userId, loggedInUser);
 
+    if (updatePasswordDto.new_password === updatePasswordDto.old_password) {
+      throw new BadRequestException(
+        'New password must be different from current password',
+      );
+    }
+
     // Verify old password
     const isOldPasswordValid = await this.userService.verifyPassword(
       updatePasswordDto.old_password,
@@ -755,7 +763,12 @@ export class AuthService {
       throw new BadRequestException('Maximum OTP attempts exceeded');
     }
 
+    const allowBypass = this.configService.get<boolean>(
+      'otp.allowBypass',
+      false,
+    );
     const isDevBypass =
+      allowBypass &&
       this.configService.get<string>('brello.environment') === 'dev' &&
       verifyOtpDto.otp === '123456';
     const isOtpValid =
@@ -797,16 +810,17 @@ export class AuthService {
     );
 
     // 2. Resolve user_id — return silently if no account exists to prevent email enumeration
-    let userId: string;
-    if (existingOtp) {
-      userId = existingOtp.user_id;
-    } else {
-      const user = await this.userService.findByEmail(dto.email);
-      if (!user) {
-        return;
-      }
-      userId = user.id;
+    const user = await this.userService.findByEmail(dto.email);
+    if (!user) {
+      return;
     }
+    const isAdminPurpose =
+      dto.purpose === OtpPurpose.PLATFORM_ADMIN_LOGIN ||
+      dto.purpose === OtpPurpose.PLATFORM_ADMIN_REGISTER;
+    if (isAdminPurpose && !user.is_platform_admin) {
+      return;
+    }
+    const userId = existingOtp ? existingOtp.user_id : user.id;
 
     // 3. Clear old OTP (if any)
     await this.otpRepository.deleteByIdentifierAndPurpose(

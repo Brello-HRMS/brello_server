@@ -45,10 +45,18 @@ export class OrganizationSubscriptionService {
       );
     }
 
+    const startDate = new Date(dto.start_date);
+    const endDate = dto.end_date ? new Date(dto.end_date) : undefined;
+    if (endDate && endDate.getTime() < startDate.getTime()) {
+      throw new BadRequestException(
+        'end_date must not be earlier than start_date.',
+      );
+    }
+
     const subscription = this.orgSubRepository.create({
       ...dto,
-      start_date: new Date(dto.start_date),
-      end_date: dto.end_date ? new Date(dto.end_date) : undefined,
+      start_date: startDate,
+      end_date: endDate,
     });
     const savedSubscription = await this.orgSubRepository.save(subscription);
 
@@ -98,7 +106,16 @@ export class OrganizationSubscriptionService {
     const subscription = await this.findOne(id, user);
 
     if (dto.end_date) {
-      subscription.end_date = new Date(dto.end_date);
+      const nextEnd = new Date(dto.end_date);
+      if (
+        subscription.start_date &&
+        nextEnd.getTime() < new Date(subscription.start_date).getTime()
+      ) {
+        throw new BadRequestException(
+          'end_date must not be earlier than start_date.',
+        );
+      }
+      subscription.end_date = nextEnd;
     }
     if (dto.sub_status) {
       subscription.sub_status = dto.sub_status;

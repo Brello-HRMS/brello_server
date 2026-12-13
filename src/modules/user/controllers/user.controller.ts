@@ -97,6 +97,7 @@ export class UserController {
 
   // Get user by ID
   @Get(':id')
+  @RequirePermission('ACCESS_USERS', 'view')
   @HttpCode(HttpStatus.OK)
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,

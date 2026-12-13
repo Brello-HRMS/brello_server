@@ -31,6 +31,7 @@ class SalaryComponentDto {
   name: string;
 
   @IsNumber()
+  @Min(0)
   amount: number;
 
   @IsEnum(['fixed', 'variable'])

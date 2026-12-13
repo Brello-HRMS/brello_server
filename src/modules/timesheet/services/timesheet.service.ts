@@ -189,6 +189,11 @@ export class TimesheetService {
     if (!entry) {
       throw new NotFoundException(`Timesheet entry "${entryId}" not found`);
     }
+    if (entry.user_id === user.userId) {
+      throw new ForbiddenException(
+        'Employees cannot approve their own timesheet entries',
+      );
+    }
     if (
       entry.submission_status !== TimesheetSubmissionStatus.SUBMITTED &&
       entry.submission_status !== TimesheetSubmissionStatus.PENDING_APPROVAL

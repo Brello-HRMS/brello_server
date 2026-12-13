@@ -13,6 +13,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { HolidayCalendarService } from '../services/holiday-calendar.service';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  cloneCalendarSchema,
+  type CloneCalendarInput,
+} from '../schemas/holiday.schemas';
 import { CreateHolidayCalendarDto } from '../dto/create-holiday-calendar.dto';
 import { UpdateHolidayCalendarDto } from '../dto/update-holiday-calendar.dto';
 import { ListCalendarsDto } from '../dto/list-calendars.dto';
@@ -102,7 +107,7 @@ export class HolidayCalendarController {
   clone(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: { name: string; year: number; set_active?: boolean },
+    @Body(new ZodValidationPipe(cloneCalendarSchema)) dto: CloneCalendarInput,
   ) {
     return this.calendarService.clone(user, id, dto);
   }

@@ -32,6 +32,7 @@ describe('LeadService', () => {
       get: jest.fn((key: string, def?: any) => {
         if (key === 'otp.expirationMinutes') return 10;
         if (key === 'otp.maxAttempts') return 5;
+        if (key === 'otp.allowBypass') return true;
         if (key === 'brello.environment') return 'dev';
         return def;
       }),

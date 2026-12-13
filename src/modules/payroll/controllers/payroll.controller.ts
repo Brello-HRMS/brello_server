@@ -19,6 +19,11 @@ import { SalaryTemplateEngine } from '../services/salary-template.service';
 import { EmployeeSalaryEngine } from '../services/employee-salary.service';
 import { DryRunEngine } from '../services/dry-run.service';
 import { ChangePropagationService } from '../services/change-propagation.service';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  propagationPreviewQuerySchema,
+  type PropagationPreviewQueryInput,
+} from '../schemas/payroll.schemas';
 
 import { CreatePayrollSettingDto } from '../dto/payroll-setting.dto';
 import {
@@ -330,12 +335,13 @@ export class PayrollController {
   @Get('propagation/preview')
   getPropagationPreview(
     @CurrentUser() user: AuthPayload,
-    @Query('component_id') componentId: string,
+    @Query(new ZodValidationPipe(propagationPreviewQuerySchema))
+    query: PropagationPreviewQueryInput,
   ) {
     return this.changePropagationService.previewImpact(
       user.enterpriseId,
       user.organizationId,
-      componentId,
+      query.component_id,
     );
   }
 

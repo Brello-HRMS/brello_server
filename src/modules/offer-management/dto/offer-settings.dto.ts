@@ -3,6 +3,7 @@ import {
   IsOptional,
   IsUUID,
   IsNumber,
+  IsInt,
   IsBoolean,
   IsArray,
   IsNotEmpty,
@@ -17,8 +18,22 @@ class ApprovalChainItemDto {
   role_name: string;
 
   @IsNumber()
+  @Min(0)
   @IsOptional()
   requires_at_ctc_above?: number;
+}
+
+class RequiredOnboardingDocumentDto {
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @IsBoolean()
+  is_required: boolean;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
 }
 
 export class UpdateOfferSettingsDto {
@@ -32,7 +47,8 @@ export class UpdateOfferSettingsDto {
   offer_expiry_days?: number;
 
   @IsArray()
-  @IsNumber({}, { each: true })
+  @IsInt({ each: true })
+  @Min(1, { each: true })
   @IsOptional()
   reminder_days_before_expiry?: number[];
 
@@ -67,10 +83,8 @@ export class UpdateOfferSettingsDto {
   approval_chain?: ApprovalChainItemDto[];
 
   @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RequiredOnboardingDocumentDto)
   @IsOptional()
-  required_onboarding_documents?: Array<{
-    name: string;
-    is_required: boolean;
-    description?: string;
-  }>;
+  required_onboarding_documents?: RequiredOnboardingDocumentDto[];
 }

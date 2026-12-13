@@ -278,6 +278,17 @@ export class PaymentService {
       };
     }
 
+    const invoice = await this.invoiceRepo.findOneById(
+      payment.invoice_id,
+      organizationId,
+    );
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    if (invoice.invoice_status === InvoiceStatus.CANCELLED) {
+      throw new ConflictException(
+        'Cannot complete payment for a cancelled invoice.',
+      );
+    }
+
     payment.razorpay_payment_id = razorpayMeta.razorpay_payment_id;
     payment.razorpay_signature = razorpayMeta.razorpay_signature;
     if (razorpayMeta.razorpay_payment_link_id) {
@@ -286,12 +297,6 @@ export class PaymentService {
     payment.payment_status = PaymentStatus.SUCCESS;
     payment.paid_at = new Date();
     await this.paymentRepo.save(payment);
-
-    const invoice = await this.invoiceRepo.findOneById(
-      payment.invoice_id,
-      organizationId,
-    );
-    if (!invoice) throw new NotFoundException('Invoice not found');
 
     await this.invoiceService.markPaid(invoice);
     const nextRenewal = await this.renewSubscriptionForInvoice(invoice);

@@ -1,4 +1,12 @@
-import { IsOptional, IsInt, Min, IsString, IsObject } from 'class-validator';
+import {
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  IsIn,
+  IsString,
+  IsObject,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class PaginationDto {
@@ -12,6 +20,7 @@ export class PaginationDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(200)
   limit?: number = 10;
 }
 
@@ -29,7 +38,7 @@ export class ListQueryDto extends PaginationDto {
   sort_by?: string;
 
   @IsOptional()
-  @IsString()
+  @IsIn(['ASC', 'DESC'])
   sort_order?: 'ASC' | 'DESC';
 }
 

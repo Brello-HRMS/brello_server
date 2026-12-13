@@ -18,6 +18,11 @@ import {
   UpdateLetterTemplateDto,
 } from '../dto/letter-template.dto';
 import { TemplateStatus } from '../enums/template-status.enum';
+import { ZodValidationPipe } from '../../../../common/pipes/zod-validation.pipe';
+import {
+  listLetterTemplatesQuerySchema,
+  type ListLetterTemplatesQueryInput,
+} from '../../shared/schemas/letter-query.schemas';
 import { JwtAuthGuard } from '../../../auth/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../../core/guards/access.guard';
 import { RequirePermission } from '../../../../core/guards/require-permission.decorator';
@@ -51,14 +56,13 @@ export class LetterTemplateController {
   @RequirePermission('LETTER_TEMPLATES', 'view')
   findAll(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('category_id') category_id?: string,
-    @Query('status') status?: TemplateStatus,
-    @Query('search') search?: string,
+    @Query(new ZodValidationPipe(listLetterTemplatesQuerySchema))
+    query: ListLetterTemplatesQueryInput,
   ) {
     return this.templateService.findAll(user, {
-      category_id,
-      template_status: status,
-      search,
+      category_id: query.category_id,
+      template_status: query.status,
+      search: query.search,
     });
   }
 

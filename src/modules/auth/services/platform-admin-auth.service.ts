@@ -1,5 +1,6 @@
 import {
   Injectable,
+  ForbiddenException,
   UnauthorizedException,
   BadRequestException,
   Logger,
@@ -119,6 +120,11 @@ export class PlatformAdminAuthService {
 
     const user = await this.userService.findByEmail(verifyDto.email);
     if (!user) throw new NotFoundException('User not found');
+    if (!user.is_platform_admin) {
+      throw new ForbiddenException(
+        'User is not authorized for platform admin activation',
+      );
+    }
 
     await this.userService.update(user.id, {
       status: Status.ACTIVE,

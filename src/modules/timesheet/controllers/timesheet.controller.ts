@@ -21,6 +21,15 @@ import { TimesheetService } from '../services/timesheet.service';
 import { CreateTimesheetDto } from '../dto/create-timesheet.dto';
 import { UpdateTimesheetDto } from '../dto/update-timesheet.dto';
 import { TimesheetCalendarQueryDto } from '../dto/timesheet-calendar-query.dto';
+import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+import {
+  submitTimesheetSchema,
+  adminTimesheetQuerySchema,
+  rejectTimesheetSchema,
+  type SubmitTimesheetInput,
+  type AdminTimesheetQueryInput,
+  type RejectTimesheetInput,
+} from '../schemas/timesheet.schemas';
 import { RequirePermission } from 'src/core/guards/require-permission.decorator';
 
 @Controller('timesheet')
@@ -87,7 +96,8 @@ export class TimesheetController {
   @HttpCode(HttpStatus.OK)
   submitEntries(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Body() dto: { ids?: string[]; from_date?: string; to_date?: string },
+    @Body(new ZodValidationPipe(submitTimesheetSchema))
+    dto: SubmitTimesheetInput,
   ) {
     return this.timesheetService.submitEntries(user, dto);
   }
@@ -96,16 +106,8 @@ export class TimesheetController {
   @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
   listAdminEntries(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query()
-    query: {
-      status?: string;
-      user_id?: string;
-      project_id?: string;
-      from_date?: string;
-      to_date?: string;
-      page?: number;
-      limit?: number;
-    },
+    @Query(new ZodValidationPipe(adminTimesheetQuerySchema))
+    query: AdminTimesheetQueryInput,
   ) {
     return this.timesheetService.listAdminEntries(user, query);
   }
@@ -126,7 +128,8 @@ export class TimesheetController {
   rejectEntry(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto?: { reason?: string },
+    @Body(new ZodValidationPipe(rejectTimesheetSchema))
+    dto?: RejectTimesheetInput,
   ) {
     return this.timesheetService.rejectEntry(user, id, dto?.reason);
   }

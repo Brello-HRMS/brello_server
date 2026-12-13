@@ -1,10 +1,14 @@
 import {
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
+  MaxLength,
+  Min,
 } from 'class-validator';
 import { FolderType } from '../enums/document.enum';
 
@@ -27,13 +31,17 @@ export class GenerateUploadUrlDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255)
   originalName: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   mimeType: string;
 
   @IsNumber()
-  @IsNotEmpty()
+  @IsInt()
+  @Min(1)
+  @Max(50 * 1024 * 1024)
   size: number;
 }

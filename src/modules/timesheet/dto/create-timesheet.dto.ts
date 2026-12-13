@@ -8,7 +8,7 @@ import {
   MaxLength,
 } from 'class-validator';
 
-const TIME_PATTERN = /^\d{2}:\d{2}$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TIME_PATTERN_MESSAGE = 'must be in HH:MM format (e.g. "09:00")';
 
 export class CreateTimesheetDto {

@@ -1,15 +1,21 @@
 import {
+  IsArray,
+  IsEmail,
   IsString,
   IsNotEmpty,
   IsOptional,
   IsDateString,
+  Matches,
   MaxLength,
+  Min,
   IsUUID,
   IsEnum,
   IsInt,
   Length,
   IsBoolean,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import {
   EmergencyRelation,
   ExitType,
@@ -152,13 +158,16 @@ export class UpdateEmergencyContactDto {
   @MaxLength(255)
   name: string;
 
-  @IsString()
+  @IsEmail()
   @IsOptional()
   @MaxLength(255)
   email?: string;
 
   @IsString()
   @IsNotEmpty()
+  @Matches(/^\+?[1-9]\d{6,14}$/, {
+    message: 'Valid phone number required',
+  })
   @MaxLength(50)
   phone: string;
 
@@ -195,6 +204,7 @@ export class InitiateOffboardingDto {
   last_working_day: string;
 
   @IsInt()
+  @Min(0)
   @IsOptional()
   notice_period?: number;
 
@@ -221,20 +231,28 @@ export class UpdateOffboardingDto {
   last_working_day?: string;
 
   @IsInt()
+  @Min(0)
   @IsOptional()
   notice_period?: number;
 }
 
 export class UploadDocumentsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AddDocumentDto)
   @IsNotEmpty()
   documents: AddDocumentDto[];
 }
 
 export class UpdatePayrollInfoDto {
   @IsOptional()
+  @ValidateNested()
+  @Type(() => UpdateBankInfoDto)
   bank_info?: UpdateBankInfoDto;
 
   @IsOptional()
+  @ValidateNested()
+  @Type(() => UpdateGovInfoDto)
   gov_info?: UpdateGovInfoDto;
 
   @IsString()

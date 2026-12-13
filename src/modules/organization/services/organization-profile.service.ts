@@ -48,6 +48,16 @@ export class OrganizationProfileService {
         'You can only create a profile for your own organization',
       );
     }
+    if (
+      user &&
+      !user.isPlatformAdmin &&
+      user.enterpriseId &&
+      createDto.enterprise_id !== user.enterpriseId
+    ) {
+      throw new ForbiddenException(
+        'You can only create a profile within your own enterprise',
+      );
+    }
 
     // Check if organization exists
     await this.organizationService.findOne(createDto.organization_id, user);
@@ -169,8 +179,26 @@ export class OrganizationProfileService {
     if (updateDto.parent_id)
       await this.organizationService.findOne(updateDto.parent_id, user);
 
-    // We don't typically allow moving an existing profile to a different organization/enterprise without complex rules,
-    // but if the DTO provides them, we validate them.
+    if (
+      user &&
+      !user.isPlatformAdmin &&
+      updateDto.organization_id &&
+      updateDto.organization_id !== user.organizationId
+    ) {
+      throw new ForbiddenException(
+        'You cannot reassign an organization profile to another organization',
+      );
+    }
+    if (
+      user &&
+      !user.isPlatformAdmin &&
+      updateDto.enterprise_id &&
+      updateDto.enterprise_id !== user.enterpriseId
+    ) {
+      throw new ForbiddenException(
+        'You cannot reassign an organization profile to another enterprise',
+      );
+    }
     if (updateDto.organization_id)
       await this.organizationService.findOne(updateDto.organization_id, user);
     if (updateDto.enterprise_id)

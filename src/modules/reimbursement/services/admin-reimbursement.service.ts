@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -87,6 +88,14 @@ export class AdminReimbursementService {
     if (reimbursement.reimb_status !== ReimbursementStatus.PENDING) {
       throw new ConflictException(
         'Only pending reimbursements can be approved or rejected.',
+      );
+    }
+    if (
+      dto.status === ReimbursementStatus.APPROVED &&
+      reimbursement.employee_id === adminId
+    ) {
+      throw new ForbiddenException(
+        'Employees cannot approve their own reimbursement requests.',
       );
     }
 

@@ -25,6 +25,11 @@ import type { LoggedInUser as LoggedInUserInterface } from '../../../auth/interf
 import { AuditLog } from '../../../audit/decorators/audit-log.decorator';
 import { AuditLogModule } from '../../../audit/enums/audit-log-module.enum';
 import { AuditAction } from '../../../audit/enums/audit-action.enum';
+import { ZodValidationPipe } from '../../../../common/pipes/zod-validation.pipe';
+import {
+  listLetterCategoriesQuerySchema,
+  type ListLetterCategoriesQueryInput,
+} from '../../shared/schemas/letter-query.schemas';
 
 @Controller('letter-management/categories')
 @UseGuards(JwtAuthGuard, AccessGuard)
@@ -50,9 +55,10 @@ export class LetterCategoryController {
   @RequirePermission('LETTER_TEMPLATES', 'view')
   findAll(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('search') search?: string,
+    @Query(new ZodValidationPipe(listLetterCategoriesQuerySchema))
+    query: ListLetterCategoriesQueryInput,
   ) {
-    return this.categoryService.findAll(user, { search });
+    return this.categoryService.findAll(user, { search: query.search });
   }
 
   @Get(':id')

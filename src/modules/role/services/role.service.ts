@@ -196,7 +196,12 @@ export class RoleService {
       }
     }
 
-    const { is_system_defined, ...roleData } = updateRoleDto;
+    const {
+      is_system_defined,
+      enterprise_id: _ignoredEnt,
+      organization_id: _ignoredOrg,
+      ...roleData
+    } = updateRoleDto;
     const updatedRole = await this.roleRepository.update(id, {
       ...roleData,
       ...(is_system_defined !== undefined

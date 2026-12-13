@@ -27,6 +27,11 @@ import { AuditLog } from '../../../audit/decorators/audit-log.decorator';
 import { AuditLogModule } from '../../../audit/enums/audit-log-module.enum';
 import { AuditAction } from '../../../audit/enums/audit-action.enum';
 import { Status } from '../../../../common/enums';
+import { ZodValidationPipe } from '../../../../common/pipes/zod-validation.pipe';
+import {
+  listSignatoriesQuerySchema,
+  type ListSignatoriesQueryInput,
+} from '../../shared/schemas/letter-query.schemas';
 
 @Controller('letter-management/signatories')
 @UseGuards(JwtAuthGuard, AccessGuard)
@@ -73,10 +78,13 @@ export class SignatoryController {
   @HttpCode(HttpStatus.OK)
   async findAll(
     @LoggedInUser() user: LoggedInUserInterface,
-    @Query('status') status?: Status,
-    @Query('search') search?: string,
+    @Query(new ZodValidationPipe(listSignatoriesQuerySchema))
+    query: ListSignatoriesQueryInput,
   ) {
-    return this.signatoryService.findAll(user, { status, search });
+    return this.signatoryService.findAll(user, {
+      status: query.status,
+      search: query.search,
+    });
   }
 
   @Get(':id')

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -82,6 +83,11 @@ export class RemoteApprovalService {
     if (!record) {
       throw new NotFoundException('Attendance record not found');
     }
+    if (record.employee_id === user.userId) {
+      throw new ForbiddenException(
+        'Employees cannot approve their own remote attendance requests',
+      );
+    }
 
     const { rule, shift } = await this.ruleResolver.resolveForEmployee(
       user.organizationId,
@@ -161,6 +167,11 @@ export class RemoteApprovalService {
     );
     if (!record) {
       throw new NotFoundException('Attendance record not found');
+    }
+    if (record.employee_id === user.userId) {
+      throw new ForbiddenException(
+        'Employees cannot approve their own remote attendance requests',
+      );
     }
 
     await this.approvalRepo.update(approval.id, {
