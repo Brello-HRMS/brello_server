@@ -1,5 +1,4 @@
 import { AccessGuard } from '../../../core/guards/access.guard';
-import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import {
   Body,
   Controller,

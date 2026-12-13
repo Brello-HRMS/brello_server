@@ -257,7 +257,7 @@ export class AdminAttendanceService {
     const computed = computeAttendanceStatus(workedMinutes, rule, isLate);
     const finalStatus =
       dto.attendance_status_override ?? computed.attendance_status;
-    const oldSnapshot = {
+    const _oldSnapshot = {
       check_in: record.first_check_in_at,
       check_out: record.last_check_out_at,
       attendance_status: record.attendance_status,

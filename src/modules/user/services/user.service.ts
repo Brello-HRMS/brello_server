@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
-  BadRequestException,
   ForbiddenException,
   Logger,
   Inject,
@@ -117,7 +116,7 @@ export class UserService {
   async createPlatformAdmin(
     registerDto: any,
     password_hash: string,
-    loggedInUser?: LoggedInUser,
+    _loggedInUser?: LoggedInUser,
   ): Promise<User> {
     this.logger.log(`Creating platform admin: ${registerDto.email}`);
 
@@ -376,7 +375,7 @@ export class UserService {
   // Get user by email
   async findByEmail(
     email: string,
-    loggedInUser?: LoggedInUser,
+    _loggedInUser?: LoggedInUser,
   ): Promise<User | null> {
     return this.userRepository.findByEmail(email);
   }
@@ -499,7 +498,7 @@ export class UserService {
     this.logger.log(`Deleting user: ${id}`);
 
     // Verify user exists
-    const existingUser = await this.findOne(id, loggedInUser);
+    const _existingUser = await this.findOne(id, loggedInUser);
 
     await this.userRepository.softDelete(id);
 

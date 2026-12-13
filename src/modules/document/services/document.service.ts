@@ -153,6 +153,7 @@ export class DocumentService {
       .replace(/-+$/, ''); // Trim - from end of text
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await
   async generateObjectKey(params: {
     enterpriseCode: string;
     organizationCode?: string | null;

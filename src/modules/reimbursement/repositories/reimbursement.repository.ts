@@ -129,10 +129,10 @@ export class ReimbursementRepository {
     changes: Partial<Reimbursement>,
     addDocIds: string[],
     removeDocIds: string[],
-    actorId: string,
+    _actorId: string,
   ): Promise<Reimbursement> {
     return this.dataSource.transaction(async (manager) => {
-      const oldData = {
+      const _oldData = {
         title: reimbursement.title,
         amount: reimbursement.amount,
         expense_date: reimbursement.expense_date,
@@ -180,7 +180,7 @@ export class ReimbursementRepository {
     adminId: string,
   ): Promise<Reimbursement> {
     return this.dataSource.transaction(async (manager) => {
-      const oldStatus = reimbursement.reimb_status;
+      const _oldStatus = reimbursement.reimb_status;
       reimbursement.reimb_status = status;
       if (status === ReimbursementStatus.APPROVED) {
         reimbursement.approved_by = adminId;
@@ -191,7 +191,7 @@ export class ReimbursementRepository {
       }
       const saved = await manager.save(Reimbursement, reimbursement);
 
-      const action =
+      const _action =
         status === ReimbursementStatus.APPROVED
           ? AuditAction.APPROVED
           : AuditAction.REJECTED;
@@ -202,7 +202,7 @@ export class ReimbursementRepository {
 
   async markPaid(
     reimbursement: Reimbursement,
-    adminId: string,
+    _adminId: string,
   ): Promise<Reimbursement> {
     return this.dataSource.transaction(async (manager) => {
       reimbursement.is_paid = true;

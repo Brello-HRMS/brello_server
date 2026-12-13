@@ -1,4 +1,4 @@
-import { IsOptional, IsUUID, IsEnum } from 'class-validator';
+import { IsOptional, IsEnum } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/pagination.dto';
 import { Status } from '../../../common/enums';
 

@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { CompanyPolicyRepository } from '../repositories/company-policy.repository';
 import { CompanyPolicyTypeService } from './company-policy-type.service';
 import { CompanyPolicy } from '../entities/company-policy.entity';
@@ -39,8 +34,8 @@ export class CompanyPolicyService {
       `Creating policy: ${dto.title} for org: ${user.organizationId}`,
     );
 
-    // Validate policy type
-    const type = await this.typeService.findOne(user, dto.type_id);
+    // Validate policy type exists
+    await this.typeService.findOne(user, dto.type_id);
 
     const policy = await this.policyRepository.create({
       ...dto,

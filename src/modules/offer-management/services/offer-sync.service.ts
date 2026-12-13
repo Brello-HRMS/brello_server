@@ -4,7 +4,6 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import * as crypto from 'crypto';
 import { OfferRepository } from '../repositories/offer.repository';
 import { OfferCandidateRepository } from '../repositories/offer-candidate.repository';
 import { OfferTimelineRepository } from '../repositories/offer-timeline.repository';
@@ -12,7 +11,6 @@ import { EmployeeService } from '../../user/services/employee.service';
 import { EmployeeSalaryEngine } from '../../payroll/services/employee-salary.service';
 import { OfferStatus } from '../enums/offer-status.enum';
 import { OfferTimelineEvent } from '../enums/offer-timeline-event.enum';
-import { Status } from '../../../common/enums';
 import { CreateEmployeeDto } from '../../user/dto';
 import {
   UserType,

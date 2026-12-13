@@ -546,7 +546,7 @@ export class OrganizationService {
     return organization;
   }
 
-  async findByName(name: string, user?: LoggedInUser): Promise<Organization> {
+  async findByName(name: string, _user?: LoggedInUser): Promise<Organization> {
     this.logger.log(`Fetching organization: ${name}`);
 
     const organization = await this.organizationRepository.findByName(name);

@@ -41,7 +41,7 @@ export class LeadService {
   // Register a new lead and send OTP
   async registerLead(
     createLeadDto: CreateLeadDto,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<void> {
     this.logger.log(
       `Lead registration initiated for email: ${createLeadDto.email}`,
@@ -56,7 +56,6 @@ export class LeadService {
       first_name: createLeadDto.first_name,
       last_name: createLeadDto.last_name,
       phone: createLeadDto.phone,
-      password_hash: '',
       location: createLeadDto.location || undefined,
       device: createLeadDto.device || undefined,
       source: LeadSource.WEBSITE,
@@ -74,7 +73,7 @@ export class LeadService {
   // Verify OTP and create user transactionally
   async verifyLeadOtp(
     verifyDto: VerifyLeadOtpDto,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<void> {
     this.logger.log(`Lead OTP verification for email: ${verifyDto.email}`);
 
@@ -96,18 +95,18 @@ export class LeadService {
   async findAll(
     filters?: { status?: LeadStatus; source?: LeadSource },
     _user?: LoggedInUser,
-  ): Promise<Omit<Lead, 'password_hash' | 'verification_token'>[]> {
+  ): Promise<Omit<Lead, 'verification_token'>[]> {
     const leads = await this.leadRepository.findAll(filters);
-    return leads.map(({ password_hash, verification_token, ...rest }) => rest);
+    return leads.map(({ verification_token, ...rest }) => rest);
   }
 
   async findOne(
     id: string,
     _user?: LoggedInUser,
-  ): Promise<Omit<Lead, 'password_hash' | 'verification_token'>> {
+  ): Promise<Omit<Lead, 'verification_token'>> {
     const lead = await this.leadRepository.findById(id);
     if (!lead) throw new NotFoundException(`Lead ${id} not found`);
-    const { password_hash, verification_token, ...rest } = lead;
+    const { verification_token, ...rest } = lead;
     return rest;
   }
 
@@ -115,12 +114,12 @@ export class LeadService {
     id: string,
     status: LeadStatus,
     _user?: LoggedInUser,
-  ): Promise<Omit<Lead, 'password_hash' | 'verification_token'>> {
+  ): Promise<Omit<Lead, 'verification_token'>> {
     await this.findOne(id);
     const updated = await this.leadRepository.update(id, {
       lead_status: status,
     });
-    const { password_hash, verification_token, ...rest } = updated!;
+    const { verification_token, ...rest } = updated!;
     return rest;
   }
 
@@ -283,7 +282,6 @@ export class LeadService {
           last_name: lead.last_name,
           email: lead.email,
           phone: lead.phone,
-          password_hash: lead.password_hash,
           status: Status.ACTIVE,
           plan_id: lead.plan_id,
           enterprise_id: lead.enterprise_id,

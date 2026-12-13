@@ -1,6 +1,5 @@
 import { Entity, Column, OneToMany } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
-import { Status } from '../../../common/enums';
 import { Holiday } from './holiday.entity';
 
 @Entity('holiday_calendars')

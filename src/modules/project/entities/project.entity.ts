@@ -3,7 +3,6 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
-  Index,
   OneToMany,
   Unique,
 } from 'typeorm';

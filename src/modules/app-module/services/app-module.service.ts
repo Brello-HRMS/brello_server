@@ -22,7 +22,7 @@ export class AppModuleService {
 
   async create(
     dto: CreateAppModuleDto,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<AppModule> {
     this.logger.log(`Creating app module: ${dto.code}`);
     const module = this.appModuleRepository.create(dto);
@@ -41,7 +41,7 @@ export class AppModuleService {
     return this.appModuleRepository.findAll();
   }
 
-  async findOne(id: string, user?: LoggedInUser): Promise<AppModule> {
+  async findOne(id: string, _user?: LoggedInUser): Promise<AppModule> {
     const module = await this.appModuleRepository.findOneById(id);
     if (!module) {
       throw new NotFoundException(`AppModule with ID "${id}" not found`);
@@ -69,7 +69,10 @@ export class AppModuleService {
    * promoting a sub-module to a top-level module, or demoting a module into a
    * sub-module of another. Validated and applied atomically.
    */
-  async reorder(dto: ReorderAppModulesDto, user?: LoggedInUser): Promise<void> {
+  async reorder(
+    dto: ReorderAppModulesDto,
+    _user?: LoggedInUser,
+  ): Promise<void> {
     const ids = dto.updates.map((u) => u.id);
     const current = await this.appModuleRepository.findByIds(ids);
     const currentById = new Map(current.map((m) => [m.id, m]));

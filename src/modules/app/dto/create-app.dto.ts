@@ -5,7 +5,6 @@ import {
   IsInt,
   IsOptional,
   Min,
-  IsUUID,
 } from 'class-validator';
 
 export class CreateAppDto {

@@ -8,7 +8,6 @@ import { PayrollSourceRepository } from '../repositories/payroll-source.reposito
 import { EmployeeSalaryRepository } from '../repositories/employee-salary.repository';
 import { PayrollRunService } from './payroll-run.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
-import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
 import { PayrollItemStatus, PayrollRunStatus } from '../enums/payroll.enum';
 import {

@@ -29,6 +29,9 @@ import { EmployeeOffboardingRepository } from './repositories/offboarding.reposi
 import { AuditLogRepository } from './repositories/audit-log.repository';
 
 import { EmployeeService } from './services/employee.service';
+import { EmployeeOnboardingService } from './services/employee-onboarding.service';
+import { EmployeeOffboardingService } from './services/employee-offboarding.service';
+import { EmployeeProfileSubresourcesService } from './services/employee-profile-subresources.service';
 import { EmployeeController } from './controllers/employee.controller';
 import { HierarchyService } from './services/hierarchy.service';
 import { HierarchyController } from './controllers/hierarchy.controller';
@@ -76,6 +79,9 @@ import { LeaveBalanceModule } from '../leave-balance/leave-balance.module';
     UserDepartmentRepository,
     UserDesignationRepository,
     EmployeeService,
+    EmployeeOnboardingService,
+    EmployeeOffboardingService,
+    EmployeeProfileSubresourcesService,
     HierarchyService,
     OffboardingCronService,
     UserProfileRepository,
@@ -92,6 +98,9 @@ import { LeaveBalanceModule } from '../leave-balance/leave-balance.module';
   exports: [
     UserService,
     EmployeeService,
+    EmployeeOnboardingService,
+    EmployeeOffboardingService,
+    EmployeeProfileSubresourcesService,
     UserRepository,
     UserDepartmentRepository,
     UserDesignationRepository,

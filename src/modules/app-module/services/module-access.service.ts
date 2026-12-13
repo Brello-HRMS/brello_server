@@ -17,7 +17,6 @@ import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { AppModuleRepository } from '../repositories/app-module.repository';
 import { ActionRepository } from '../repositories/action.repository';
 import { UserRoleMapRepository } from '../../rbac/repositories/user-role-map.repository';
-import { Status } from '../../../common/enums';
 import { OrganizationSubscriptionRepository } from '../../plan/repositories/organization-subscription.repository';
 import { PlanModuleRepository } from '../../plan/repositories/plan-module.repository';
 import { PlanModuleActionRepository } from '../../plan/repositories/plan-module-action.repository';
@@ -58,7 +57,7 @@ export class ModuleAccessService implements OnModuleInit {
     const moduleAccess = this.moduleAccessRepository.create(dto);
     try {
       return await this.moduleAccessRepository.save(moduleAccess);
-    } catch (error) {
+    } catch (_error) {
       throw new ConflictException(
         'This role already has a configuration for this action on this module.',
       );

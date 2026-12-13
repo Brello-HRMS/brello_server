@@ -1,4 +1,3 @@
-import { AccessGuard } from '../../../core/guards/access.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import {
   Controller,
@@ -63,7 +62,7 @@ export class IndustryTypeController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateIndustryTypeDto: UpdateIndustryTypeDto,
-    @LoggedInUser() user: LoggedInUserInterface,
+    @LoggedInUser() _user: LoggedInUserInterface,
   ) {
     return this.industryTypeService.update(id, updateIndustryTypeDto);
   }
@@ -74,7 +73,7 @@ export class IndustryTypeController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
-    @LoggedInUser() user: LoggedInUserInterface,
+    @LoggedInUser() _user: LoggedInUserInterface,
   ) {
     return this.industryTypeService.remove(id);
   }

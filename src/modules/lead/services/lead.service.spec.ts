@@ -127,7 +127,6 @@ describe('LeadService', () => {
       first_name: 'Ada',
       last_name: 'Lovelace',
       phone: '+919876543210',
-      password_hash: 'hashed',
       plan_id: validPlanId,
       enterprise_id: 'ent-1',
       is_verified: false,

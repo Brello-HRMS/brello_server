@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Designation } from '../entities/designation.entity';
 import { FindDesignationsDto } from '../dto/find-designations.dto';
 import { Status } from '../../../common/enums/status.enum';

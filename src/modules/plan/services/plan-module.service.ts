@@ -13,27 +13,30 @@ export class PlanModuleService {
 
   async create(
     dto: CreatePlanModuleDto,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<PlanModule> {
     const planModule = this.planModuleRepository.create(dto);
     try {
       return await this.planModuleRepository.save(planModule);
-    } catch (error) {
+    } catch (_error) {
       throw new ConflictException(
         'This module is already mapped to the specified plan.',
       );
     }
   }
 
-  async findAll(user?: LoggedInUser): Promise<PlanModule[]> {
+  async findAll(_user?: LoggedInUser): Promise<PlanModule[]> {
     return this.planModuleRepository.findAll();
   }
 
-  async findOne(id: string, user?: LoggedInUser): Promise<PlanModule> {
+  async findOne(id: string, _user?: LoggedInUser): Promise<PlanModule> {
     return this.planModuleRepository.findOneById(id);
   }
 
-  async findByPlan(planId: string, user?: LoggedInUser): Promise<PlanModule[]> {
+  async findByPlan(
+    planId: string,
+    _user?: LoggedInUser,
+  ): Promise<PlanModule[]> {
     return this.planModuleRepository.findByPlanId(planId);
   }
 

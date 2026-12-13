@@ -6,13 +6,11 @@ import {
   IsEnum,
   IsDateString,
   IsArray,
-  IsBoolean,
   IsNotEmpty,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
-import { PartialType } from '@nestjs/mapped-types';
 import { EmploymentType, WorkMode } from '../entities/offer-candidate.entity';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 

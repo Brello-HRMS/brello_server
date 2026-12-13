@@ -5,9 +5,6 @@ import {
   JoinColumn,
   Index,
   OneToMany,
-  Tree,
-  TreeChildren,
-  TreeParent,
 } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { App } from '../../app/entities/app.entity';

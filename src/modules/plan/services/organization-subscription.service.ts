@@ -83,13 +83,13 @@ export class OrganizationSubscriptionService {
     return savedSubscription;
   }
 
-  async findAll(user?: LoggedInUser): Promise<OrganizationSubscription[]> {
+  async findAll(_user?: LoggedInUser): Promise<OrganizationSubscription[]> {
     return this.orgSubRepository.findAll();
   }
 
   async findOne(
     id: string,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<OrganizationSubscription> {
     const sub = await this.orgSubRepository.findOneById(id);
     if (!sub) {

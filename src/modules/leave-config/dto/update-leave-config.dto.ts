@@ -1,7 +1,5 @@
 import {
-  IsInt,
   Min,
-  Max,
   IsNumber,
   IsOptional,
   ValidateNested,

@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Client } from '../entities/client.entity';
-import { Status } from '../../../common/enums';
 
 @Injectable()
 export class ClientRepository {

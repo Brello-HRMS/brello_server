@@ -19,7 +19,6 @@ import { ListingHelper } from '../../../common/utils/listing.helper';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { PaginatedResponse } from '../../../common/dto/pagination.dto';
 import { DocumentService } from '../../document/services/document.service';
-import { FolderType } from '../../document/enums/document.enum';
 import { SearchIndexingService } from '../../global-search/services/search-indexing.service';
 import { ProjectContract } from '../entities/project-contract.entity';
 import { AuditContextService } from '../../audit/services/audit-context.service';

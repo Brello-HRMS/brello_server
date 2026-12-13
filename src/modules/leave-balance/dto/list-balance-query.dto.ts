@@ -1,5 +1,4 @@
 import {
-  IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
@@ -7,8 +6,7 @@ import {
   IsUUID,
   Min,
 } from 'class-validator';
-import { Type, Transform } from 'class-transformer';
-import { Status } from '../../../common/enums';
+import { Type } from 'class-transformer';
 
 export class ListBalanceQueryDto {
   @IsOptional()

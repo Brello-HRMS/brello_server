@@ -14,7 +14,7 @@ import {
   SubscriptionStatus,
 } from '../../plan/entities/organization-subscription.entity';
 import { InvoiceService } from './invoice.service';
-import { Invoice, InvoiceStatus } from '../entities/invoice.entity';
+import { Invoice } from '../entities/invoice.entity';
 import { InvoiceRepository } from '../repositories/invoice.repository';
 import { PaymentRepository } from '../repositories/payment.repository';
 import { RazorpayService } from './razorpay.service';

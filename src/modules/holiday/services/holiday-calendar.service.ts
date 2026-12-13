@@ -175,7 +175,7 @@ export class HolidayCalendarService {
     sourceId: string,
     dto: { name: string; year: number; set_active?: boolean },
   ): Promise<HolidayCalendar> {
-    const source = await this.findOne(user, sourceId);
+    await this.findOne(user, sourceId);
     const newCalendar = await this.calendarRepo.create({
       name: dto.name,
       year: dto.year,

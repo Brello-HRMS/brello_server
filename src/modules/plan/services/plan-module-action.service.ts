@@ -15,29 +15,29 @@ export class PlanModuleActionService {
 
   async create(
     dto: CreatePlanModuleActionDto,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<PlanModuleAction> {
     const planModuleAction = this.planModuleActionRepository.create(dto);
     try {
       return await this.planModuleActionRepository.save(planModuleAction);
-    } catch (error) {
+    } catch (_error) {
       throw new ConflictException(
         'This action is already mapped to the specified module on this plan.',
       );
     }
   }
 
-  async findAll(user?: LoggedInUser): Promise<PlanModuleAction[]> {
+  async findAll(_user?: LoggedInUser): Promise<PlanModuleAction[]> {
     return this.planModuleActionRepository.findAll();
   }
 
-  async findOne(id: string, user?: LoggedInUser): Promise<PlanModuleAction> {
+  async findOne(id: string, _user?: LoggedInUser): Promise<PlanModuleAction> {
     return this.planModuleActionRepository.findOneById(id);
   }
 
   async findByPlan(
     planId: string,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<PlanModuleAction[]> {
     return this.planModuleActionRepository.findByPlanId(planId);
   }
@@ -45,7 +45,7 @@ export class PlanModuleActionService {
   async findByPlanAndModule(
     planId: string,
     moduleId: string,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<PlanModuleAction[]> {
     return this.planModuleActionRepository.findByPlanAndModule(
       planId,

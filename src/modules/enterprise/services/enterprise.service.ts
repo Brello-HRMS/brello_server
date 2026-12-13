@@ -32,7 +32,7 @@ export class EnterpriseService {
 
   async create(
     dto: CreateEnterpriseDto,
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<Enterprise> {
     await this.validateDomainExists(dto.domain);
     await this.validateDomainUniqueness(dto.domain);
@@ -66,7 +66,7 @@ export class EnterpriseService {
   }
 
   async findAll(
-    user?: LoggedInUser,
+    _user?: LoggedInUser,
   ): Promise<(Enterprise & { apps: App[] })[]> {
     const enterprises = await this.enterpriseRepository.findAll();
     if (!enterprises.length) return [];

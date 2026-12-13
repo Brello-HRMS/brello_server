@@ -1,4 +1,4 @@
-import { Entity, Column, Index, CreateDateColumn } from 'typeorm';
+import { Entity, Column, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 
 @Entity('audit_log')

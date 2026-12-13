@@ -26,13 +26,13 @@ export class AppService {
     return this.appRepository.save(app);
   }
 
-  async findAll(user: LoggedInUser): Promise<App[]> {
+  async findAll(_user: LoggedInUser): Promise<App[]> {
     return this.appRepository.findAll();
   }
 
   async findAllForEnterprise(
     enterpriseId: string,
-    user: LoggedInUser,
+    _user: LoggedInUser,
   ): Promise<App[]> {
     const enterpriseApps =
       await this.enterpriseAppRepository.getAppsForEnterprise(enterpriseId);
@@ -45,7 +45,7 @@ export class AppService {
     return this.appRepository.findByIds(appIds);
   }
 
-  async findOne(id: string, user: LoggedInUser): Promise<App> {
+  async findOne(id: string, _user: LoggedInUser): Promise<App> {
     const app = await this.appRepository.findOneById(id);
     if (!app) {
       throw new NotFoundException(`App with ID "${id}" not found`);

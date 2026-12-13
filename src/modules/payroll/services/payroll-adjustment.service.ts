@@ -9,7 +9,7 @@ import { PayrollRunItemRepository } from '../repositories/payroll-run-item.repos
 import { PayrollRunService } from './payroll-run.service';
 import { CreateAdjustmentDto } from '../dto/payroll-adjustment.dto';
 import { PayrollRunAdjustment } from '../entities/payroll-run-adjustment.entity';
-import { AuditAction, PayrollRunStatus } from '../enums/payroll.enum';
+import { PayrollRunStatus } from '../enums/payroll.enum';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 
 /**

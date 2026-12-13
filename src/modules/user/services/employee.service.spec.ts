@@ -17,6 +17,7 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
   let service: EmployeeService;
   let userRepository: any;
   let profileRepository: any;
+  let educationRepository: any;
   let assetsRepository: any;
   let documentService: any;
   let auditService: any;
@@ -51,6 +52,10 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
       findByUserId: jest.fn(),
       update: jest.fn(),
     };
+    educationRepository = {
+      findById: jest.fn(),
+      update: jest.fn(),
+    };
     assetsRepository = {
       findByUserProfileId: jest.fn().mockResolvedValue([]),
       deleteByUserProfileId: jest.fn(),
@@ -68,7 +73,7 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
       dataSource,
       userRepository,
       profileRepository,
-      {} as any,
+      educationRepository,
       {} as any,
       assetsRepository,
       {} as any,
@@ -211,12 +216,10 @@ describe('EmployeeService — role assignment & aggregate RBAC', () => {
       id: 'prof-1',
       user_id: 'u-1',
     });
-    (service as any).educationRepository = {
-      findById: jest
-        .fn()
-        .mockResolvedValueOnce({ id: 'edu-9', user_profile_id: 'prof-other' }),
-      update: jest.fn(),
-    };
+    educationRepository.findById.mockResolvedValueOnce({
+      id: 'edu-9',
+      user_profile_id: 'prof-other',
+    });
 
     await expect(
       service.updateEducation('u-1', 'edu-9', {

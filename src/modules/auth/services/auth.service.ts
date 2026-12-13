@@ -32,10 +32,8 @@ import {
   SwitchAppResponseDto,
 } from '../dto/auth-response.dto';
 import { JwtPayload } from '../interfaces/jwt-payload.interface';
-import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { OtpPurpose } from '../../../common/enums';
 import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
-import { App } from '../../app/entities/app.entity';
 import { Status } from '../../../common/enums';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationType } from '../../../common/enums/notification-type.enum';

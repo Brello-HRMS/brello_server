@@ -15,23 +15,23 @@ export class ActionService {
 
   constructor(private readonly actionRepository: ActionRepository) {}
 
-  async create(dto: CreateActionDto, user?: LoggedInUser): Promise<Action> {
+  async create(dto: CreateActionDto, _user?: LoggedInUser): Promise<Action> {
     this.logger.log(`Creating action: ${dto.name}`);
     const action = this.actionRepository.create(dto);
     try {
       return await this.actionRepository.save(action);
-    } catch (error) {
+    } catch (_error) {
       throw new ConflictException(
         `Action with name "${dto.name}" may already exist.`,
       );
     }
   }
 
-  async findAll(user?: LoggedInUser): Promise<Action[]> {
+  async findAll(_user?: LoggedInUser): Promise<Action[]> {
     return this.actionRepository.findAll();
   }
 
-  async findOne(id: string, user?: LoggedInUser): Promise<Action> {
+  async findOne(id: string, _user?: LoggedInUser): Promise<Action> {
     const action = await this.actionRepository.findOneById(id);
     if (!action) {
       throw new NotFoundException(`Action with ID "${id}" not found`);

@@ -17,7 +17,6 @@ import {
   CreateLetterTemplateDto,
   UpdateLetterTemplateDto,
 } from '../dto/letter-template.dto';
-import { TemplateStatus } from '../enums/template-status.enum';
 import { ZodValidationPipe } from '../../../../common/pipes/zod-validation.pipe';
 import {
   listLetterTemplatesQuerySchema,

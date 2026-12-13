@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import { PlatformAdminAuthService } from './platform-admin-auth.service';
-import { OtpPurpose } from '../../../common/enums';
 
 describe('PlatformAdminAuthService', () => {
   it('deletes OTP record and throws BadRequestException when attempts reach otp.maxAttempts', async () => {

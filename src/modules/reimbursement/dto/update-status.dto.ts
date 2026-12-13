@@ -1,4 +1,4 @@
-import { IsEnum, IsOptional, IsString, ValidateIf } from 'class-validator';
+import { IsEnum, IsString, ValidateIf } from 'class-validator';
 import { ReimbursementStatus } from '../enums/reimbursement.enum';
 
 export class UpdateStatusDto {

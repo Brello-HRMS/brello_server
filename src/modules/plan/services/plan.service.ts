@@ -15,11 +15,11 @@ export class PlanService {
     private readonly auditContext: AuditContextService,
   ) {}
 
-  async create(dto: CreatePlanDto, user?: LoggedInUser): Promise<Plan> {
+  async create(dto: CreatePlanDto, _user?: LoggedInUser): Promise<Plan> {
     const plan = this.planRepository.create(dto);
     try {
       return await this.planRepository.save(plan);
-    } catch (error) {
+    } catch (_error) {
       throw new ConflictException(
         `Plan with name "${dto.name}" already exists.`,
       );
@@ -33,7 +33,7 @@ export class PlanService {
     return this.planRepository.findAll(user?.isPlatformAdmin ?? false, filters);
   }
 
-  async findOne(id: string, user?: LoggedInUser): Promise<Plan> {
+  async findOne(id: string, _user?: LoggedInUser): Promise<Plan> {
     return this.planRepository.findOneById(id);
   }
 
@@ -48,7 +48,7 @@ export class PlanService {
 
     try {
       return await this.planRepository.save(plan);
-    } catch (error) {
+    } catch (_error) {
       throw new ConflictException(
         `Plan with name "${dto.name}" already exists.`,
       );

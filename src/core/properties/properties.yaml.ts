@@ -34,7 +34,7 @@ export default () => {
         }
       }
       return config;
-    } catch (e) {
+    } catch (_e) {
       // Continue to next path
     }
   }

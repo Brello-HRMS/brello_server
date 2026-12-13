@@ -54,7 +54,7 @@ export class JwtRefreshStrategy extends PassportStrategy(
    * @param payload - Decoded JWT payload
    * @returns Payload to be attached to request
    */
-  async validate(payload: JwtPayload): Promise<JwtPayload> {
+  validate(payload: JwtPayload): JwtPayload {
     // Validate that this is a refresh token
     if (!payload.userId || !payload.sessionId || !payload.refreshToken) {
       throw new UnauthorizedException('Invalid refresh token payload');

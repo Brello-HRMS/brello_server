@@ -20,7 +20,7 @@ export class OrgSetupCron {
    * completed their setup or haven't added employees after 3 days.
    */
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
-  async checkOrgSetupProgress() {
+  checkOrgSetupProgress() {
     this.logger.log('Running daily organization setup progress check...');
 
     // Future implementation:

@@ -7,8 +7,7 @@ import {
   ForbiddenException,
   Optional,
 } from '@nestjs/common';
-import { DataSource, EntityManager, IsNull } from 'typeorm';
-import * as bcrypt from 'bcrypt';
+import { DataSource, EntityManager } from 'typeorm';
 
 import { UserRepository } from '../repositories/user.repository';
 import { UserProfileRepository } from '../repositories/user-profile.repository';
@@ -44,19 +43,13 @@ import {
 import { User } from '../entities/user.entity';
 import { UserProfile } from '../entities/user-profile.entity';
 import { UserEmergencyPerson } from '../entities/user-emergency-person.entity';
-import { EmployeeOffboarding } from '../entities/offboarding.entity';
-import { LeaveBalance } from '../../leave-balance/entities/leave-balance.entity';
-import { LeaveConfig } from '../../leave-config/entities/leave-config.entity';
-import { LeaveType } from '../../leave-config/entities/leave-type.entity';
 import { AttendanceRecord } from '../../attendance/entities/attendance-record.entity';
 import { Holiday } from '../../holiday/entities/holiday.entity';
 import { Status } from '../../../common/enums';
 import {
   EmployeeStatus,
-  ExitType,
   UserType,
   EmergencyRelation,
-  DocumentCategory,
 } from '../enums/user.enum';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { ListEmployeesDto } from '../dto/list-employees.dto';
@@ -67,7 +60,6 @@ import { DocumentService } from '../../document/services/document.service';
 import { FolderType } from '../../document/enums/document.enum';
 import { Document } from '../../document/entities/document.entity';
 import { NotificationService } from '../../notification/services/notification.service';
-import { NotificationType } from '../../../common/enums/notification-type.enum';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 import { ConfigService } from '@nestjs/config';
 import { Inject } from '@nestjs/common';
@@ -78,13 +70,18 @@ import { AuditAction } from '../../audit/enums/audit-action.enum';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 
 import { LeaveBalanceService } from '../../leave-balance/services/leave-balance.service';
-import { Role } from '../../role/entities/role.entity';
 import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
 import { PermissionResolverService } from '../../rbac/services/permission-resolver.service';
+import { EmployeeOnboardingService } from './employee-onboarding.service';
+import { EmployeeOffboardingService } from './employee-offboarding.service';
+import { EmployeeProfileSubresourcesService } from './employee-profile-subresources.service';
 
 @Injectable()
 export class EmployeeService {
   private readonly logger = new Logger(EmployeeService.name);
+  private readonly onboarding: EmployeeOnboardingService;
+  private readonly offboarding: EmployeeOffboardingService;
+  private readonly subresources: EmployeeProfileSubresourcesService;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -109,7 +106,48 @@ export class EmployeeService {
     private readonly leaveBalanceService: LeaveBalanceService,
     @Optional()
     private readonly permissionResolver?: PermissionResolverService,
-  ) {}
+    @Optional()
+    onboardingService?: EmployeeOnboardingService,
+    @Optional()
+    offboardingService?: EmployeeOffboardingService,
+    @Optional()
+    subresourcesService?: EmployeeProfileSubresourcesService,
+  ) {
+    this.onboarding =
+      onboardingService ??
+      new EmployeeOnboardingService(
+        this.dataSource,
+        this.userRepository,
+        this.profileRepository,
+        this.auditLogRepository,
+        this.notificationService,
+        this.configService,
+      );
+    this.offboarding =
+      offboardingService ??
+      new EmployeeOffboardingService(
+        this.userRepository,
+        this.profileRepository,
+        this.offboardingRepository,
+        this.auditLogRepository,
+        this.notificationService,
+      );
+    this.subresources =
+      subresourcesService ??
+      new EmployeeProfileSubresourcesService(
+        this.userRepository,
+        this.profileRepository,
+        this.educationRepository,
+        this.experienceRepository,
+        this.assetsRepository,
+        this.govInfoRepository,
+        this.bankInfoRepository,
+        this.emergencyRepository,
+        this.documentRepository,
+        this.auditLogRepository,
+        this.auditContext,
+      );
+  }
 
   private async ensureRoleAssigned(
     userId: string,
@@ -117,85 +155,12 @@ export class EmployeeService {
     preferredRoleId?: string | null,
     manager?: EntityManager,
   ): Promise<string | null> {
-    if (!organizationId) return null;
-    const repoProvider =
-      manager && typeof manager.getRepository === 'function'
-        ? manager
-        : typeof this.dataSource?.getRepository === 'function'
-          ? this.dataSource
-          : null;
-    if (!repoProvider) return null;
-
-    const roleRepo = repoProvider.getRepository(Role);
-    const mapRepo = repoProvider.getRepository(UserRoleMap);
-
-    let targetRole: Role | null = null;
-    if (preferredRoleId) {
-      targetRole = await roleRepo.findOne({
-        where: [
-          {
-            id: preferredRoleId,
-            organization_id: organizationId,
-            status: Status.ACTIVE,
-          },
-          {
-            id: preferredRoleId,
-            organization_id: IsNull(),
-            status: Status.ACTIVE,
-          },
-        ],
-      });
-      if (!targetRole) {
-        throw new BadRequestException(
-          'Selected role does not belong to this organization.',
-        );
-      }
-    } else {
-      const existingMaps = await mapRepo.count({
-        where: { user_id: userId, organization_id: organizationId },
-      });
-      if (existingMaps > 0) return null;
-
-      targetRole =
-        (await roleRepo
-          .createQueryBuilder('r')
-          .where('r.organization_id = :organizationId', { organizationId })
-          .andWhere('r.status = :status', { status: Status.ACTIVE })
-          .andWhere('(UPPER(r.code) = :code OR UPPER(r.name) = :code)', {
-            code: 'EMPLOYEE',
-          })
-          .getOne()) ??
-        (await roleRepo
-          .createQueryBuilder('r')
-          .where('r.organization_id IS NULL')
-          .andWhere('r.is_default = true')
-          .andWhere('r.status = :status', { status: Status.ACTIVE })
-          .andWhere('(UPPER(r.code) = :code OR UPPER(r.name) = :code)', {
-            code: 'EMPLOYEE',
-          })
-          .getOne());
-    }
-
-    if (!targetRole) return null;
-
-    const alreadyMapped = await mapRepo.count({
-      where: {
-        user_id: userId,
-        role_id: targetRole.id,
-        organization_id: organizationId,
-      },
-    });
-    if (!alreadyMapped) {
-      await mapRepo.save(
-        mapRepo.create({
-          user_id: userId,
-          role_id: targetRole.id,
-          organization_id: organizationId,
-        }),
-      );
-    }
-
-    return targetRole.id;
+    return this.onboarding.ensureRoleAssigned(
+      userId,
+      organizationId,
+      preferredRoleId,
+      manager,
+    );
   }
 
   // Convert blank strings on a unique-constrained payload to null so empty values
@@ -264,7 +229,6 @@ export class EmployeeService {
     await queryRunner.startTransaction();
 
     try {
-
       // 1. Create Profile First
       const profileInstance = queryRunner.manager.create(UserProfile, {
         employee_id: dto.profile?.employeeId,
@@ -947,20 +911,7 @@ export class EmployeeService {
 
   // Education Endpoints
   async addEducation(id: string, dto: AddEducationDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    await this.educationRepository.create({
-      school_name: dto.schoolName,
-      degree: dto.degree,
-      field_of_study: dto.fieldOfStudy,
-      completion_date: new Date(dto.completionDate),
-      completion_year: dto.completionYear,
-      additional_detail: dto.additionalDetail,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.addEducation(id, dto);
   }
 
   async updateEducation(
@@ -968,63 +919,16 @@ export class EmployeeService {
     educationId: string,
     dto: AddEducationDto,
   ): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    const existingEdu = await this.educationRepository.findById(educationId);
-    if (!existingEdu) {
-      throw new NotFoundException('Education record not found.');
-    }
-    if (existingEdu.user_profile_id !== profile.id) {
-      throw new ForbiddenException(
-        'You do not have permission to update this education record.',
-      );
-    }
-    this.auditContext.setPreValue(
-      existingEdu as unknown as Record<string, unknown>,
-    );
-    await this.educationRepository.update(educationId, {
-      school_name: dto.schoolName,
-      degree: dto.degree,
-      field_of_study: dto.fieldOfStudy,
-      completion_date: new Date(dto.completionDate),
-      additional_detail: dto.additionalDetail,
-    });
-    return { success: true };
+    return this.subresources.updateEducation(id, educationId, dto);
   }
 
   async deleteEducation(id: string, educationId: string): Promise<any> {
-    const profile = await this.validateProfileAccess(id); // Ensures user exists
-    const education = await this.educationRepository.findById(educationId);
-    if (!education) {
-      throw new NotFoundException('Education record not found.');
-    }
-    if (education.user_profile_id !== profile.id) {
-      throw new ForbiddenException(
-        'You do not have permission to delete this education record.',
-      );
-    }
-    this.auditContext.setPreValue(
-      education as unknown as Record<string, unknown>,
-    );
-    await this.educationRepository.softDelete(educationId);
-    return { success: true };
+    return this.subresources.deleteEducation(id, educationId);
   }
 
   // Experience Endpoints
   async addExperience(id: string, dto: AddExperienceDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    await this.experienceRepository.create({
-      designation: dto.designation,
-      company: dto.company,
-      description: dto.description,
-      from_date: new Date(dto.fromDate),
-      to_date: dto.toDate ? new Date(dto.toDate) : undefined,
-      is_current: dto.isCurrent || false,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.addExperience(id, dto);
   }
 
   async updateExperience(
@@ -1032,112 +936,35 @@ export class EmployeeService {
     experienceId: string,
     dto: AddExperienceDto,
   ): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    const existingExp = await this.experienceRepository.findById(experienceId);
-    if (!existingExp) {
-      throw new NotFoundException('Experience record not found.');
-    }
-    if (existingExp.user_profile_id !== profile.id) {
-      throw new ForbiddenException(
-        'You do not have permission to update this experience record.',
-      );
-    }
-    this.auditContext.setPreValue(
-      existingExp as unknown as Record<string, unknown>,
-    );
-    await this.experienceRepository.update(experienceId, {
-      designation: dto.designation,
-      company: dto.company,
-      description: dto.description,
-      from_date: new Date(dto.fromDate),
-      to_date: dto.toDate ? new Date(dto.toDate) : undefined,
-      is_current: dto.isCurrent || false,
-    });
-    return { success: true };
+    return this.subresources.updateExperience(id, experienceId, dto);
   }
 
   async deleteExperience(id: string, experienceId: string): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    const experience = await this.experienceRepository.findById(experienceId);
-    if (!experience) {
-      throw new NotFoundException('Experience record not found.');
-    }
-    if (experience.user_profile_id !== profile.id) {
-      throw new ForbiddenException(
-        'You do not have permission to delete this experience record.',
-      );
-    }
-    this.auditContext.setPreValue(
-      experience as unknown as Record<string, unknown>,
-    );
-    await this.experienceRepository.softDelete(experienceId);
-    return { success: true };
+    return this.subresources.deleteExperience(id, experienceId);
   }
 
   // Asset Endpoints
   async addAsset(id: string, dto: AddAssetDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    await this.assetsRepository.create({
-      name: dto.name,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.addAsset(id, dto);
   }
 
   async deleteAsset(id: string, assetId: string): Promise<any> {
-    await this.validateProfileAccess(id);
-    await this.assetsRepository.softDelete(assetId);
-    return { success: true };
+    return this.subresources.deleteAsset(id, assetId);
   }
 
   // Gov Info
   async updateGovInfo(id: string, dto: UpdateGovInfoDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    await this.govInfoRepository.upsert({
-      uan: dto.uan,
-      aadhaar: dto.aadhaar,
-      pan: dto.pan,
-      esi: dto.esi,
-      passport: dto.passport,
-      driving_licence: dto.drivingLicence,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.updateGovInfo(id, dto);
   }
 
   // Bank Info
   async updateBankInfo(id: string, dto: UpdateBankInfoDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    await this.bankInfoRepository.upsert({
-      account_number: dto.accountNumber,
-      ifsc_code: dto.ifscCode,
-      bank_name: dto.bankName,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.updateBankInfo(id, dto);
   }
 
   // Documents
   async attachDocument(id: string, dto: AddDocumentDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    await this.documentRepository.create({
-      name: dto.name,
-      doc_id: dto.docId,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.attachDocument(id, dto);
   }
 
   async uploadDocuments(
@@ -1145,44 +972,11 @@ export class EmployeeService {
     dto: UploadDocumentsDto,
     actorId: string,
   ): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    for (const doc of dto.documents) {
-      await this.documentRepository.create({
-        name: doc.name,
-        doc_id: doc.docId,
-        category: doc.category || DocumentCategory.OTHER,
-        user_profile_id: profile.id,
-        enterprise_id: profile.enterprise_id,
-        organization_id: profile.organization_id,
-        status: Status.ACTIVE,
-      });
-    }
-
-    await this.createAuditLog(
-      actorId,
-      'UPLOAD_DOCUMENTS',
-      null,
-      dto.documents,
-      id,
-      'user',
-    );
-
-    return { success: true };
+    return this.subresources.uploadDocuments(id, dto, actorId);
   }
 
   async removeDocument(id: string, docId: string): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    const existing = await this.documentRepository.findById(docId);
-    if (!existing) {
-      throw new NotFoundException('Document record not found.');
-    }
-    if (existing.user_profile_id !== profile.id) {
-      throw new ForbiddenException(
-        'You do not have permission to remove this document.',
-      );
-    }
-    await this.documentRepository.softDelete(docId);
-    return { success: true };
+    return this.subresources.removeDocument(id, docId);
   }
 
   // Emergency Contact
@@ -1190,39 +984,12 @@ export class EmployeeService {
     id: string,
     dto: UpdateEmergencyContactDto,
   ): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    // Over simplified upsert behavior for demonstration per schema rules
-    // Usually these might be 1:N or 1:1, schema showed 1:N array in GET request
-    await this.emergencyRepository.create({
-      name: dto.name,
-      email: dto.email,
-      phone: dto.phone,
-      relation: dto.relation,
-      user_profile_id: profile.id,
-      enterprise_id: profile.enterprise_id,
-      organization_id: profile.organization_id,
-      status: Status.ACTIVE,
-    });
-    return { success: true };
+    return this.subresources.updateEmergencyContact(id, dto);
   }
 
-  // Exit
+  // Exit & Offboarding
   async submitExit(id: string, dto: EmployeeExitDto): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    const lwd = dto.lastWorkingDay ? new Date(dto.lastWorkingDay) : undefined;
-    await this.profileRepository.update(profile.id, {
-      exit_type: dto.exitType,
-      last_working_day: lwd,
-      exit_reason: dto.exitReason,
-    });
-    void this.notifyOffboardingStatus({
-      employeeId: id,
-      status: 'initiated',
-      exitType: dto.exitType,
-      lastWorkingDay: lwd,
-      reason: dto.exitReason,
-    });
-    return { success: true };
+    return this.offboarding.submitExit(id, dto);
   }
 
   async initiateOffboarding(
@@ -1230,42 +997,7 @@ export class EmployeeService {
     dto: InitiateOffboardingDto,
     actorId: string,
   ): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-    const lwd = new Date(dto.last_working_day);
-
-    await this.offboardingRepository.save({
-      user_id: id,
-      exit_type: dto.exit_type,
-      reason: dto.reason,
-      last_working_day: lwd,
-      notice_period: dto.notice_period || profile.notice_period,
-      handover_to_user_id: dto.handover_to_user_id ?? null,
-      assets_to_recover: dto.assets_to_recover ?? null,
-      schedule_exit_interview: dto.schedule_exit_interview ?? false,
-    });
-
-    await this.profileRepository.update(profile.id, {
-      employee_status: EmployeeStatus.OFFBOARDING,
-    });
-
-    await this.createAuditLog(
-      actorId,
-      'INITIATE_OFFBOARDING',
-      { status: profile.employee_status },
-      { status: EmployeeStatus.OFFBOARDING, ...dto },
-      id,
-      'user',
-    );
-
-    void this.notifyOffboardingStatus({
-      employeeId: id,
-      status: 'initiated',
-      exitType: dto.exit_type,
-      lastWorkingDay: lwd,
-      reason: dto.reason,
-    });
-
-    return { success: true };
+    return this.offboarding.initiateOffboarding(id, dto, actorId);
   }
 
   async updateOffboarding(
@@ -1273,69 +1005,15 @@ export class EmployeeService {
     dto: UpdateOffboardingDto,
     actorId: string,
   ): Promise<any> {
-    const offboarding = await this.offboardingRepository.findByUserId(id);
-    if (!offboarding) throw new NotFoundException('Offboarding not initiated');
-
-    const oldValue = JSON.parse(JSON.stringify(offboarding));
-
-    const updateData: Partial<EmployeeOffboarding> = {};
-    if (dto.reason) updateData.reason = dto.reason;
-    if (dto.last_working_day)
-      updateData.last_working_day = new Date(dto.last_working_day);
-    if (dto.notice_period) updateData.notice_period = dto.notice_period;
-
-    await this.offboardingRepository.update(offboarding.id, updateData);
-
-    await this.createAuditLog(
-      actorId,
-      'UPDATE_OFFBOARDING',
-      oldValue,
-      updateData,
-      id,
-      'user',
-    );
-
-    return { success: true };
+    return this.offboarding.updateOffboarding(id, dto, actorId);
   }
 
   async cancelOffboarding(id: string, actorId: string): Promise<any> {
-    const offboarding = await this.offboardingRepository.findByUserId(id);
-    if (!offboarding) throw new NotFoundException('Offboarding not initiated');
-
-    await this.offboardingRepository.update(offboarding.id, {
-      is_cancelled: true,
-    });
-
-    const profile = await this.validateProfileAccess(id);
-    await this.profileRepository.update(profile.id, {
-      employee_status: EmployeeStatus.ACTIVE,
-    });
-
-    // Restore user record to ACTIVE when offboarding is cancelled
-    await this.userRepository.update(id, { status: Status.ACTIVE });
-
-    await this.createAuditLog(
-      actorId,
-      'CANCEL_OFFBOARDING',
-      { employee_status: EmployeeStatus.OFFBOARDING },
-      { employee_status: EmployeeStatus.ACTIVE, user_status: Status.ACTIVE },
-      id,
-      'user',
-    );
-
-    void this.notifyOffboardingStatus({
-      employeeId: id,
-      status: 'cancelled',
-    });
-
-    return { success: true };
+    return this.offboarding.cancelOffboarding(id, actorId);
   }
 
   async getOffboardingDetails(id: string): Promise<any> {
-    const offboarding = await this.offboardingRepository.findByUserId(id);
-    if (!offboarding) throw new NotFoundException('Offboarding not initiated');
-
-    return offboarding;
+    return this.offboarding.getOffboardingDetails(id);
   }
 
   async setEmployeePhoto(
@@ -1436,95 +1114,7 @@ export class EmployeeService {
   }
 
   async onboardEmployee(id: string, actorId: string): Promise<any> {
-    const profile = await this.validateProfileAccess(id);
-
-    const oldValue = { employee_status: profile.employee_status };
-
-    await this.ensureRoleAssigned(id, profile.organization_id);
-
-    await this.profileRepository.update(profile.id, {
-      employee_status: EmployeeStatus.INVITED,
-    });
-
-    await this.createAuditLog(
-      actorId,
-      'ONBOARD_EMPLOYEE_INVITE',
-      oldValue,
-      { employee_status: EmployeeStatus.INVITED },
-      id,
-      'user',
-    );
-
-    // Fire-and-forget invite email. We don't block the response on delivery —
-    // NotificationService logs failures internally.
-    void this.sendInviteEmail(id);
-
-    return { success: true, status: EmployeeStatus.INVITED };
-  }
-
-  private async sendInviteEmail(userId: string): Promise<void> {
-    const user = await this.userRepository.findById(userId);
-    if (!user?.email) {
-      this.logger.warn(
-        `Skipping invite email for user ${userId}: no email on record`,
-      );
-      return;
-    }
-
-    const publicUrl =
-      this.configService.get<string>('app.publicUrl') ??
-      this.notificationService.getFrontendUrl();
-    const loginUrl = `${publicUrl.replace(/\/$/, '')}/auth/login`;
-    const displayName = user.first_name || 'there';
-
-    await this.notificationService.send({
-      user_id: userId,
-      target_email: user.email,
-      organization_id: user.organization_id ?? undefined,
-      event_type: NotificationEventType.EMPLOYEE_INVITED,
-      title: "You've been invited to Brello",
-      message:
-        `Your team has invited you to Brello. Sign in with your work email (${user.email}) to activate your account and get started.\n\n` +
-        `You'll receive a one-time password by email when you sign in.`,
-      type: NotificationType.EMAIL,
-      metadata: {
-        category: 'Invitation',
-        greeting: `Hi ${displayName},`,
-        details: [{ label: 'Work Email', value: user.email }],
-        ctaLabel: 'Sign In to Brello',
-        ctaUrl: loginUrl,
-        footerNote:
-          "If you weren't expecting this invitation, you can safely ignore this email.",
-      },
-    });
-  }
-
-  private async sendActivationWelcomeEmail(user: User): Promise<void> {
-    if (!user.email) return;
-    try {
-      const loginUrl = `${this.notificationService.getFrontendUrl()}/auth/login`;
-      const displayName = user.first_name || 'there';
-      await this.notificationService.broadcastAllChannels({
-        user_id: user.id,
-        target_email: user.email,
-        organization_id: user.organization_id ?? undefined,
-        event_type: NotificationEventType.EMPLOYEE_ACTIVATED,
-        title: 'Welcome to Brello — your account is active',
-        message:
-          'Your employee account has been activated. You can now view attendance, submit leave and reimbursement claims, and access company policies and payslips.',
-        metadata: {
-          category: 'Account Activated',
-          greeting: `Welcome aboard, ${displayName}!`,
-          details: [{ label: 'Account Email', value: user.email }],
-          ctaLabel: 'Open Brello',
-          ctaUrl: loginUrl,
-        },
-      });
-    } catch (err) {
-      this.logger.warn(
-        `Activation welcome notification failed for user ${user.id}: ${(err as Error).message}`,
-      );
-    }
+    return this.onboarding.onboardEmployee(id, actorId);
   }
 
   private async notifyEmploymentProfileChange(
@@ -1605,160 +1195,13 @@ export class EmployeeService {
     }
   }
 
-  private async notifyOffboardingStatus(args: {
-    employeeId: string;
-    status: 'initiated' | 'cancelled';
-    exitType?: string;
-    lastWorkingDay?: Date;
-    reason?: string;
-  }): Promise<void> {
-    try {
-      const user = await this.userRepository.findById(args.employeeId);
-      if (!user) return;
-      const fullName =
-        [user.first_name, user.last_name].filter(Boolean).join(' ').trim() ||
-        user.email;
-      const formattedLwd = args.lastWorkingDay
-        ? args.lastWorkingDay.toLocaleDateString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-          })
-        : null;
-
-      const isInitiated = args.status === 'initiated';
-      const eventType = isInitiated
-        ? NotificationEventType.EMPLOYEE_OFFBOARDING_INITIATED
-        : NotificationEventType.EMPLOYEE_OFFBOARDING_CANCELLED;
-      const details: { label: string; value: string }[] = [
-        { label: 'Employee', value: fullName },
-      ];
-      if (args.exitType)
-        details.push({ label: 'Exit Type', value: String(args.exitType) });
-      if (formattedLwd)
-        details.push({ label: 'Last Working Day', value: formattedLwd });
-
-      await this.notificationService.broadcastAllChannels({
-        user_id: user.id,
-        target_email: user.email,
-        organization_id: user.organization_id ?? undefined,
-        event_type: eventType,
-        title: isInitiated
-          ? 'Offboarding / Exit process initiated'
-          : 'Offboarding cancelled — account active',
-        message: isInitiated
-          ? `Your offboarding process has been initiated in Brello.${formattedLwd ? ` Your recorded last working day is ${formattedLwd}.` : ''}`
-          : 'Your offboarding process has been cancelled and your active employee access has been restored.',
-        metadata: {
-          category: 'Offboarding',
-          greeting: `Hi ${user.first_name || 'there'},`,
-          details,
-          highlightText:
-            isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
-          highlightTone: isInitiated ? 'warning' : 'success',
-        },
-      });
-
-      if (user.organization_id) {
-        await this.notificationService.notifyManagerAndOrgAdmins({
-          employeeId: user.id,
-          organizationId: user.organization_id,
-          event_type: eventType,
-          title: isInitiated
-            ? `Offboarding initiated for ${fullName}`
-            : `Offboarding cancelled for ${fullName}`,
-          message: isInitiated
-            ? `An exit/offboarding workflow was initiated for ${fullName}.${formattedLwd ? ` Last working day: ${formattedLwd}.` : ''}`
-            : `The offboarding workflow for ${fullName} has been cancelled and active access restored.`,
-          metadata: {
-            category: 'Offboarding',
-            details,
-            highlightText:
-              isInitiated && args.reason ? `Reason: ${args.reason}` : undefined,
-            highlightTone: isInitiated ? 'warning' : 'info',
-            ctaLabel: 'View Employee',
-            ctaUrl: `${this.notificationService.getFrontendUrl()}/employees/${user.id}`,
-          },
-        });
-      }
-    } catch (err) {
-      this.logger.warn(
-        `Offboarding notification failed for user ${args.employeeId}: ${(err as Error).message}`,
-      );
-    }
-  }
-
   /** Public accessor for the auth flow to check an employee's lifecycle state. */
   async findProfileByUserId(userId: string): Promise<UserProfile | null> {
     return this.profileRepository.findByUserId(userId);
   }
 
   async activateEmployee(id: string, actorId: string): Promise<any> {
-    this.logger.log(`Activating employee: ${id}`);
-
-    const user = await this.userRepository.findById(id);
-    if (!user || !user.user_profile_id) {
-      throw new NotFoundException('Employee not found.');
-    }
-
-    const profile = await this.profileRepository.findByUserId(id);
-    if (!profile) {
-      throw new NotFoundException('Profile record not found.');
-    }
-
-    if (profile.employee_status !== EmployeeStatus.INVITED) {
-      throw new BadRequestException(
-        `Employee cannot be activated from '${profile.employee_status}' status. Only INVITED employees can be activated.`,
-      );
-    }
-
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      await queryRunner.manager.update(UserProfile, profile.id, {
-        employee_status: EmployeeStatus.ACTIVE,
-      });
-
-      await queryRunner.manager.update(User, id, { status: Status.ACTIVE });
-
-      await this.ensureRoleAssigned(
-        id,
-        user.organization_id,
-        undefined,
-        queryRunner.manager,
-      );
-
-      await queryRunner.commitTransaction();
-    } catch (err) {
-      await queryRunner.rollbackTransaction();
-      this.logger.error(
-        `Failed to activate employee ${id}: ${(err as Error).message}`,
-      );
-      throw err;
-    } finally {
-      await queryRunner.release();
-    }
-
-    await this.createAuditLog(
-      actorId,
-      'ACTIVATE_EMPLOYEE',
-      {
-        employee_status: EmployeeStatus.INVITED,
-        user_status: Status.PENDING,
-      },
-      {
-        employee_status: EmployeeStatus.ACTIVE,
-        user_status: Status.ACTIVE,
-      },
-      id,
-      'user',
-    );
-
-    this.logger.log(`Employee activated successfully: ${id}`);
-    void this.sendActivationWelcomeEmail(user);
-    return { success: true, status: EmployeeStatus.ACTIVE };
+    return this.onboarding.activateEmployee(id, actorId);
   }
 
   async getDashboardStats(organizationId: string) {

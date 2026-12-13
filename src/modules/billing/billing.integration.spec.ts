@@ -37,7 +37,6 @@ import { Plan, BillingCycle } from '../plan/entities/plan.entity';
 import { Invoice, InvoiceStatus } from './entities/invoice.entity';
 import { InvoiceLineItem } from './entities/invoice-line-item.entity';
 import { Payment, PaymentStatus } from './entities/payment.entity';
-import { BillingProfile } from './entities/billing-profile.entity';
 import { UserProfile } from '../user/entities/user-profile.entity';
 import { OrganizationProfile } from '../organization/entities/organization-profile.entity';
 import { Organization } from '../organization/entities/organization.entity';

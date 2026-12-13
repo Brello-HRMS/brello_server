@@ -1,4 +1,3 @@
-import { AccessGuard } from '../../../core/guards/access.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import {
   Controller,
@@ -28,8 +27,6 @@ import {
   listLeadsQuerySchema,
   type ListLeadsQueryInput,
 } from '../schemas/lead.schemas';
-import { LeadStatus } from '../enums/lead-status.enum';
-import { LeadSource } from '../enums/lead-source.enum';
 
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
 

@@ -25,7 +25,6 @@ import { PayrollRunItem } from '../entities/payroll-run-item.entity';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
 import { buildAttendancePayrollSnapshot } from '../utils/payroll-attendance.util';
 import {
-  AuditAction,
   ComponentType,
   PayrollItemStatus,
   PayrollRunStatus,
