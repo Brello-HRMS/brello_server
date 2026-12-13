@@ -14,23 +14,12 @@ import * as express from 'express';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
 import { AuthService } from '../services/auth.service';
 import { CookieService } from '../services/cookie.service';
-import {
-  LoginOtpDto,
-  LoginPasswordDto,
-  VerifyLoginOtpDto,
-} from '../dto/login.dto';
+import { LoginOtpDto, VerifyLoginOtpDto } from '../dto/login.dto';
 import { SwitchAppDto } from '../dto/switch-app.dto';
-import { UpdatePasswordDto } from '../dto/update-password.dto';
-import {
-  ForgotPasswordRequestDto,
-  VerifyOtpAndResetPasswordDto,
-} from '../dto/forgot-password.dto';
 import { ResendOtpDto } from '../dto/resend-otp.dto';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { JwtRefreshAuthGuard } from '../guards/jwt-refresh-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
-import type { LoggedInUser as LoggedInUserInterface } from '../interfaces/logged-in-user.interface';
 import type { JwtPayload } from '../interfaces/jwt-payload.interface';
 
 @ApiTags('Authentication')
@@ -40,29 +29,6 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly cookieService: CookieService,
   ) {}
-
-  @Post('login')
-  @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  @HttpCode(HttpStatus.OK)
-  async loginWithPassword(
-    @Body() loginDto: LoginPasswordDto,
-    @Res({ passthrough: true }) res: express.Response,
-    @Req() req: express.Request,
-  ) {
-    const context = {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'] as string,
-    };
-    const result = await this.authService.loginWithPassword(loginDto, context);
-
-    if (result.refresh_token) {
-      this.cookieService.setRefreshTokenCookie(res, result.refresh_token);
-    }
-
-    const { refresh_token, ...responseBody } = result;
-    return responseBody;
-  }
 
   @Post('login/send-otp')
   @UseGuards(ThrottlerGuard)
@@ -150,32 +116,6 @@ export class AuthController {
 
     const { refresh_token, ...responseBody } = result;
     return responseBody;
-  }
-
-  @Post('update-password')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  updatePassword(
-    @LoggedInUser() user: LoggedInUserInterface,
-    @Body() updatePasswordDto: UpdatePasswordDto,
-  ) {
-    return this.authService.updatePassword(user, updatePasswordDto);
-  }
-
-  @Post('forgot-password')
-  @UseGuards(ThrottlerGuard)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  forgotPassword(@Body() forgotPasswordDto: ForgotPasswordRequestDto) {
-    return this.authService.forgotPassword(forgotPasswordDto);
-  }
-
-  @Post('verify-otp')
-  @UseGuards(ThrottlerGuard)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  verifyOtpAndResetPassword(
-    @Body() verifyOtpDto: VerifyOtpAndResetPasswordDto,
-  ) {
-    return this.authService.verifyOtpAndResetPassword(verifyOtpDto);
   }
 
   @Post('resend-otp')

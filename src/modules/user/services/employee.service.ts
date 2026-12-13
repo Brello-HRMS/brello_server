@@ -264,10 +264,6 @@ export class EmployeeService {
     await queryRunner.startTransaction();
 
     try {
-      let passwordHash: string | undefined = undefined;
-      if (dto.password) {
-        passwordHash = await bcrypt.hash(dto.password, 10);
-      }
 
       // 1. Create Profile First
       const profileInstance = queryRunner.manager.create(UserProfile, {
@@ -302,7 +298,6 @@ export class EmployeeService {
         last_name: dto.lastName,
         email: dto.email,
         phone: dto.phone,
-        password_hash: passwordHash,
         enterprise_id: enterpriseId || dto.enterprise_id,
         organization_id: organizationId || dto.organization_id,
         reports_to_id: dto.reportsTo,
@@ -451,6 +446,31 @@ export class EmployeeService {
       profileData = await this.profileRepository.findByUserId(user.id);
     }
 
+    let roles: Array<{ id: string; name: string; code?: string | null }> = [];
+    try {
+      if (this.dataSource?.getRepository) {
+        const urmRepo = this.dataSource.getRepository(UserRoleMap);
+        const roleMaps = await urmRepo.find({
+          where: {
+            user_id: user.id,
+            ...(user.organization_id
+              ? { organization_id: user.organization_id }
+              : {}),
+          },
+          relations: ['role'],
+        });
+        roles = roleMaps
+          .filter((m) => m.role && m.role.status === Status.ACTIVE)
+          .map((m) => ({
+            id: m.role.id,
+            name: m.role.name,
+            code: m.role.code ?? null,
+          }));
+      }
+    } catch {
+      roles = [];
+    }
+
     return {
       id: user.id,
       firstName: user.first_name,
@@ -468,6 +488,7 @@ export class EmployeeService {
       designation: user.designation
         ? { id: user.designation.id, title: user.designation.title }
         : null,
+      roles,
       avatar: this.buildDocumentUrl(profileData?.photo),
       profile: profileData
         ? {

@@ -91,24 +91,6 @@ describe('AuthService', () => {
     jest.restoreAllMocks();
   });
 
-  it('rejects password login when password is invalid and audits failure', async () => {
-    userService.findByEmail.mockResolvedValue({
-      id: 'u-1',
-      email: 'a@acme.com',
-      status: Status.ACTIVE,
-      password_hash: 'hash',
-      enterprise_id: 'ent-1',
-      organization_id: 'org-1',
-      is_platform_admin: false,
-    });
-    userService.verifyPassword.mockResolvedValue(false);
-
-    await expect(
-      service.loginWithPassword({ email: 'a@acme.com', password: 'wrong' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(auditService.log).toHaveBeenCalled();
-  });
-
   it('sends OTP email with otp template and translates unknown-account message on loginSendOtp', async () => {
     userService.findByEmail.mockResolvedValueOnce(null);
     await expect(
@@ -225,7 +207,7 @@ describe('AuthService', () => {
     });
 
     await expect(
-      service.loginWithPassword({ email: 'term@acme.com', password: 'secret' }),
+      service.loginSendOtp({ email: 'term@acme.com' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
     sessionRepo.findById = jest.fn().mockResolvedValue({

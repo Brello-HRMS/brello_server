@@ -105,14 +105,6 @@ export class CreateEmployeeDto {
   })
   phone?: string;
 
-  @IsString()
-  @IsOptional()
-  @Length(8, 100)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, {
-    message: 'Password must be strong',
-  })
-  password?: string;
-
   @IsUUID('4')
   @IsOptional()
   reportsTo?: string;

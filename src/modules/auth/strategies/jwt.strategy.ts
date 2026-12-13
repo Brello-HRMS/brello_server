@@ -27,11 +27,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     private configService: ConfigService,
     @Optional() private readonly sessionRepository?: SessionRepository,
   ) {
+    const secret = configService.get<string>('auth.JWT_SECRET');
+    if (!secret && process.env.NODE_ENV === 'production') {
+      throw new Error('auth.JWT_SECRET must be configured in production');
+    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey:
-        configService.get<string>('auth.JWT_SECRET') || 'default-secret',
+      secretOrKey: secret || 'default-secret',
     });
   }
 

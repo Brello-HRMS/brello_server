@@ -75,15 +75,12 @@ export class OfferSyncService {
     // a raw UserRepository lookup would mean offer-management reading another module's table
     // directly, which is exactly the coupling this service is meant to avoid (see note above).
 
-    const generatedPassword = crypto.randomBytes(8).toString('hex');
-
     // 1. Map and Create Employee
     const createEmployeeDto: CreateEmployeeDto = {
       firstName: candidate.first_name,
       lastName: candidate.last_name,
       email: candidate.email,
       phone: candidate.phone ?? undefined,
-      password: generatedPassword,
       departmentId: offer.department_id ?? undefined,
       designationId: offer.designation_id ?? undefined,
       enterprise_id: offer.enterprise_id,

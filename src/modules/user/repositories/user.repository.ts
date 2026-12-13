@@ -42,10 +42,26 @@ export class UserRepository {
     });
   }
 
+  async findByIdWithPassword(id: string): Promise<User | null> {
+    return this.repository
+      .createQueryBuilder('user')
+      .addSelect('user.password_hash')
+      .where('user.id = :id AND user.status != :deleted', {
+        id,
+        deleted: Status.DELETED,
+      })
+      .getOne();
+  }
+
   async findByEmail(email: string): Promise<User | null> {
-    return this.repository.findOne({
-      where: { email, status: Not(Status.DELETED) },
-    });
+    return this.repository
+      .createQueryBuilder('user')
+      .addSelect('user.password_hash')
+      .where('user.email = :email AND user.status != :deleted', {
+        email,
+        deleted: Status.DELETED,
+      })
+      .getOne();
   }
 
   async findByPhone(phone: string): Promise<User | null> {

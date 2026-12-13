@@ -6,6 +6,7 @@ import {
   JoinColumn,
   OneToOne,
 } from 'typeorm';
+import { Exclude } from 'class-transformer';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { UserProfile } from './user-profile.entity';
 import { Department } from '../../departments/entities/department.entity';
@@ -30,7 +31,8 @@ export class User extends BaseEntity {
   @Index({ unique: true })
   phone: string;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
+  @Exclude()
   password_hash: string;
 
   @Column({ type: 'boolean', default: false })

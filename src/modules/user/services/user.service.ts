@@ -103,14 +103,9 @@ export class UserService {
       );
     }
 
-    // Hash password
-    const password_hash = await this.hashPassword(createUserDto.password);
-
-    // Create user
-    const { password, ...userData } = createUserDto;
+    // Create user (OTP-only authentication)
     const user = await this.userRepository.create({
-      ...userData,
-      password_hash,
+      ...createUserDto,
       status: Status.ACTIVE,
     });
 
@@ -354,6 +349,27 @@ export class UserService {
       throw new ForbiddenException('You do not have access to this user.');
     }
 
+    return user;
+  }
+
+  // Get user by ID with password_hash explicitly selected (for password verification only)
+  async findOneWithPassword(
+    id: string,
+    loggedInUser?: LoggedInUser,
+  ): Promise<User> {
+    const user = await this.userRepository.findByIdWithPassword(id);
+    if (!user) {
+      throw new NotFoundException(`User with ID '${id}' not found`);
+    }
+    if (
+      loggedInUser &&
+      !loggedInUser.isPlatformAdmin &&
+      loggedInUser.organizationId &&
+      user.organization_id &&
+      user.organization_id !== loggedInUser.organizationId
+    ) {
+      throw new ForbiddenException('You do not have access to this user.');
+    }
     return user;
   }
 

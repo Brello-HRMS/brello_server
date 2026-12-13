@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
@@ -17,10 +18,16 @@ import { QUEUE_TOKENS } from './modules/queue/queue.constants';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
+  // Security headers
+  app.use(helmet());
+
   // Cookie parser — required for reading HttpOnly refresh token cookies
   app.use(cookieParser());
 
   const config: ConfigService = app.get(ConfigService);
+  const isProduction =
+    config.get<string>('NODE_ENV') === 'production' ||
+    process.env.NODE_ENV === 'production';
   const corsOrigins = config.get<string[] | string>('http.corsOrigins');
   const parsedOrigins = Array.isArray(corsOrigins)
     ? corsOrigins
@@ -28,9 +35,9 @@ async function bootstrap() {
       ? corsOrigins.split(',').map((o) => o.trim())
       : undefined;
 
-  // Enable CORS with credentials (configured origins when provided)
+  // Enable CORS with credentials (fail closed in production when unconfigured)
   app.enableCors({
-    origin: parsedOrigins?.length ? parsedOrigins : true,
+    origin: parsedOrigins?.length ? parsedOrigins : isProduction ? false : true,
     credentials: true,
   });
 

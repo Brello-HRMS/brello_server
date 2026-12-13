@@ -51,14 +51,12 @@ export class LeadService {
     await this.ensurePhoneNotTaken(createLeadDto.phone);
     await this.ensureValidActivePlan(createLeadDto.plan_id);
 
-    const passwordHash = await this.hashValue(createLeadDto.password);
-
     const lead = await this.leadRepository.create({
       email: createLeadDto.email,
       first_name: createLeadDto.first_name,
       last_name: createLeadDto.last_name,
       phone: createLeadDto.phone,
-      password_hash: passwordHash,
+      password_hash: '',
       location: createLeadDto.location || undefined,
       device: createLeadDto.device || undefined,
       source: LeadSource.WEBSITE,

@@ -12,13 +12,13 @@ import { initHttpE2eApp } from './helpers/create-e2e-app';
 describe('Auth HTTP Controller & Security Pipeline (e2e)', () => {
   let app: INestApplication<App>;
   let authService: {
-    loginWithPassword: jest.Mock;
+    loginWithOtp: jest.Mock;
     loginSendOtp: jest.Mock;
   };
 
   beforeEach(async () => {
     authService = {
-      loginWithPassword: jest.fn().mockResolvedValue({
+      loginWithOtp: jest.fn().mockResolvedValue({
         access_token: 'e2e-access-token',
         refresh_token: 'e2e-refresh-token',
         user: { id: 'usr-1', email: 'admin@acme.com' },
@@ -58,19 +58,19 @@ describe('Auth HTTP Controller & Security Pipeline (e2e)', () => {
 
   it('rejects invalid email and non-whitelisted fields via global ValidationPipe', async () => {
     const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: 'not-an-email', password: '', unexpected: true })
+      .post('/api/v1/auth/login/verify-otp')
+      .send({ email: 'not-an-email', otp: '', unexpected: true })
       .expect(400);
 
     expect(res.body.statusCode).toBe(400);
     expect(Array.isArray(res.body.message)).toBe(true);
-    expect(authService.loginWithPassword).not.toHaveBeenCalled();
+    expect(authService.loginWithOtp).not.toHaveBeenCalled();
   });
 
-  it('sets HttpOnly refresh cookie and returns TransformInterceptor envelope on valid login', async () => {
+  it('sets HttpOnly refresh cookie and returns TransformInterceptor envelope on valid OTP login', async () => {
     const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: 'admin@acme.com', password: 'Password@123' })
+      .post('/api/v1/auth/login/verify-otp')
+      .send({ email: 'admin@acme.com', otp: '123456' })
       .expect(200);
 
     expect(res.body.success).toBe(true);

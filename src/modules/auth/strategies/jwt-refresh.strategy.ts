@@ -29,14 +29,19 @@ export class JwtRefreshStrategy extends PassportStrategy(
       'refresh_token',
     );
 
+    const secret = configService.get<string>('auth.JWT_REFRESH_SECRET');
+    if (!secret && process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'auth.JWT_REFRESH_SECRET must be configured in production',
+      );
+    }
+
     super({
       jwtFromRequest: (req: Request) => {
         return req?.cookies?.[cookieName] || null;
       },
       ignoreExpiration: false,
-      secretOrKey:
-        configService.get<string>('auth.JWT_REFRESH_SECRET') ||
-        'default-refresh-secret',
+      secretOrKey: secret || 'default-refresh-secret',
     });
   }
 

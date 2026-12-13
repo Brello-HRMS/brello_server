@@ -40,15 +40,6 @@ export class CreateUserDto {
   })
   phone: string;
 
-  @IsString()
-  @IsNotEmpty({ message: 'Password is required' })
-  @Length(8, 100, { message: 'Password must be at least 8 characters long' })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, {
-    message:
-      'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character',
-  })
-  password: string;
-
   @IsUUID('4', { message: 'Enterprise ID must be a valid UUID' })
   @IsNotEmpty({ message: 'Enterprise ID is required' })
   enterprise_id: string;
