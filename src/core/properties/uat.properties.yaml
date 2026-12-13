@@ -1,6 +1,8 @@
 http:
   port: 8000
   apiPrefix: 'api/v1'
+  corsOrigins:
+    - 'http://brello-webapp.s3-website.ap-south-1.amazonaws.com'
 
 brello:
   environment: 'uat'

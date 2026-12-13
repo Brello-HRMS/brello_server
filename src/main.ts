@@ -18,8 +18,12 @@ import { QUEUE_TOKENS } from './modules/queue/queue.constants';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
-  // Security headers
-  app.use(helmet());
+  // Security headers (allow cross-origin asset loading from separate S3/CDN web origin)
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   // Cookie parser — required for reading HttpOnly refresh token cookies
   app.use(cookieParser());
@@ -28,11 +32,17 @@ async function bootstrap() {
   const isProduction =
     config.get<string>('NODE_ENV') === 'production' ||
     process.env.NODE_ENV === 'production';
-  const corsOrigins = config.get<string[] | string>('http.corsOrigins');
-  const parsedOrigins = Array.isArray(corsOrigins)
-    ? corsOrigins
-    : typeof corsOrigins === 'string' && corsOrigins.trim()
-      ? corsOrigins.split(',').map((o) => o.trim())
+  const rawCorsOrigins =
+    process.env.CORS_ORIGINS ||
+    config.get<string[] | string>('http.corsOrigins') ||
+    config.get<string>('billing.FRONTEND_URL');
+  const parsedOrigins = Array.isArray(rawCorsOrigins)
+    ? rawCorsOrigins.map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean)
+    : typeof rawCorsOrigins === 'string' && rawCorsOrigins.trim()
+      ? rawCorsOrigins
+          .split(',')
+          .map((o) => o.trim().replace(/\/+$/, ''))
+          .filter(Boolean)
       : undefined;
 
   // Enable CORS with credentials (fail closed in production when unconfigured)
