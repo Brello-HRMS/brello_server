@@ -75,7 +75,7 @@ jobs:
             curl -sSL https://raw.githubusercontent.com/${{ github.repository }}/uat/docker-compose.uat.yml -o docker-compose.uat.yml
 
             docker compose -f docker-compose.uat.yml pull
-            docker compose -f docker-compose.uat.yml up -d --remove-orphans
+            GEMINI_API_KEY="${{ secrets.GEMINI_API_KEY }}" docker compose -f docker-compose.uat.yml up -d --remove-orphans
 
             docker image prune -f
             echo "✅ UAT deployment completed successfully!"
