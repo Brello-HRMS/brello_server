@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
 import { randomUUID } from 'crypto';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -39,10 +41,16 @@ export class AssistantService {
   private readonly conversations = new Map<string, string>();
   private readonly pendingActions = new Map<string, StoredPendingAction>();
 
-  constructor(private readonly toolsService: AssistantToolsService) {}
+  constructor(
+    private readonly toolsService: AssistantToolsService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
 
   private getClient(): GoogleGenAI {
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    const apiKey =
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
+      this.configService?.get<string>('gemini.api_key');
     if (!apiKey) {
       throw new ServiceUnavailableException(
         'Brello AI Assistant is not configured yet (missing GEMINI_API_KEY).',

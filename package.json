@@ -31,7 +31,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1000.0",
     "@bull-board/api": "^8.1.0",
     "@bull-board/express": "^8.1.0",
-    "@google/genai": "^2.32.0",
+    "@google/genai": "^3.9.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.3",
     "@nestjs/core": "^11.0.1",

@@ -60,3 +60,6 @@ resend:
 redis:
   host: 'redis'
   port: 6379
+
+gemini:
+  api_key: ''
