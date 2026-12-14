@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
@@ -9,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
 import { randomUUID } from 'crypto';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { RedisService } from '../../../common/redis/redis.service';
 import {
   AssistantToolsService,
   PendingActionDraft,
@@ -33,18 +35,100 @@ export interface AssistantChatResponse {
   } | null;
 }
 
-const MODEL_ID = 'gemini-4-hydrogen';
+const PRIMARY_MODEL_ID = 'gemini-3.5-flash-lite';
+const FALLBACK_MODEL_ID = 'gemini-4-hydrogen';
 const PENDING_TTL_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class AssistantService {
+  private readonly logger = new Logger(AssistantService.name);
   private readonly conversations = new Map<string, string>();
   private readonly pendingActions = new Map<string, StoredPendingAction>();
 
   constructor(
     private readonly toolsService: AssistantToolsService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly redisService?: RedisService,
   ) {}
+
+  private async savePendingAction(action: StoredPendingAction): Promise<void> {
+    this.pendingActions.set(action.id, action);
+    if (this.redisService) {
+      await this.redisService
+        .setJson(`assistant:pending:${action.id}`, action, 300)
+        .catch(() => {});
+    }
+  }
+
+  private async loadPendingAction(
+    actionId: string,
+  ): Promise<StoredPendingAction | null> {
+    const local = this.pendingActions.get(actionId);
+    if (local) return local;
+    if (this.redisService) {
+      return this.redisService
+        .getJson<StoredPendingAction>(`assistant:pending:${actionId}`)
+        .catch(() => null);
+    }
+    return null;
+  }
+
+  private async deletePendingAction(actionId: string): Promise<void> {
+    this.pendingActions.delete(actionId);
+    if (this.redisService) {
+      await this.redisService
+        .del(`assistant:pending:${actionId}`)
+        .catch(() => {});
+    }
+  }
+
+  private async createInteraction(
+    ai: GoogleGenAI,
+    params: Record<string, unknown>,
+    modelOverride?: string,
+  ): Promise<{
+    interaction: {
+      id?: string;
+      output_text?: string | null;
+      steps?: Array<{
+        type?: string;
+        id?: string;
+        name?: string;
+        arguments?: Record<string, unknown>;
+      }>;
+    };
+    modelUsed: string;
+  }> {
+    const activeModel = modelOverride || PRIMARY_MODEL_ID;
+    try {
+      const interaction = await ai.interactions.create({
+        ...params,
+        model: activeModel,
+      } as never);
+      return { interaction, modelUsed: activeModel };
+    } catch (err) {
+      if (modelOverride) {
+        // Already pinned to a model for a function_result turn; retry once with same model + previous_interaction_id
+        this.logger.warn(
+          `Pinned model ${activeModel} failed (${err instanceof Error ? err.message : String(err)}); retrying once`,
+        );
+        const interaction = await ai.interactions.create({
+          ...params,
+          model: activeModel,
+        } as never);
+        return { interaction, modelUsed: activeModel };
+      }
+      this.logger.warn(
+        `Primary model ${activeModel} failed (${err instanceof Error ? err.message : String(err)}); falling back to ${FALLBACK_MODEL_ID}`,
+      );
+      const { previous_interaction_id: _prev, ...rest } = params;
+      const interaction = await ai.interactions.create({
+        ...rest,
+        model: FALLBACK_MODEL_ID,
+      } as never);
+      return { interaction, modelUsed: FALLBACK_MODEL_ID };
+    }
+  }
 
   private getClient(): GoogleGenAI {
     const apiKey =
@@ -86,8 +170,7 @@ export class AssistantService {
     const tools = await this.toolsService.getToolsForUser(user);
     const systemInstruction = this.buildSystemInstruction(user);
 
-    let interaction = await ai.interactions.create({
-      model: MODEL_ID,
+    let { interaction, modelUsed } = await this.createInteraction(ai, {
       input: message,
       system_instruction: systemInstruction,
       tools: tools as never,
@@ -111,7 +194,7 @@ export class AssistantService {
         if (this.toolsService.isWriteProposal(toolName)) {
           const draft = this.toolsService.buildPendingAction(toolName, args);
           const actionId = randomUUID();
-          this.pendingActions.set(actionId, {
+          await this.savePendingAction({
             ...draft,
             id: actionId,
             userId: user.userId,
@@ -151,13 +234,18 @@ export class AssistantService {
       }
 
       previousInteractionId = interaction.id;
-      interaction = await ai.interactions.create({
-        model: MODEL_ID,
-        previous_interaction_id: previousInteractionId,
-        system_instruction: systemInstruction,
-        tools: tools as never,
-        input: results as never,
-      });
+      const next = await this.createInteraction(
+        ai,
+        {
+          previous_interaction_id: previousInteractionId,
+          system_instruction: systemInstruction,
+          tools: tools as never,
+          input: results as never,
+        },
+        modelUsed,
+      );
+      interaction = next.interaction;
+      modelUsed = next.modelUsed;
     }
 
     if (interaction.id) {
@@ -177,7 +265,7 @@ export class AssistantService {
     user: LoggedInUser,
     actionId: string,
   ): Promise<{ executed: true; title: string; result: unknown }> {
-    const pending = this.pendingActions.get(actionId);
+    const pending = await this.loadPendingAction(actionId);
     if (
       !pending ||
       pending.userId !== user.userId ||
@@ -185,9 +273,9 @@ export class AssistantService {
     ) {
       throw new NotFoundException('Pending action not found.');
     }
-    this.pendingActions.delete(actionId);
 
     if (Date.now() > pending.expiresAt) {
+      await this.deletePendingAction(actionId);
       throw new BadRequestException(
         'This confirmation has expired. Please ask again.',
       );
@@ -198,6 +286,7 @@ export class AssistantService {
       pending.actionType,
       pending.payload,
     );
+    await this.deletePendingAction(actionId);
 
     return {
       executed: true,
@@ -206,11 +295,11 @@ export class AssistantService {
     };
   }
 
-  cancelAction(
+  async cancelAction(
     user: LoggedInUser,
     actionId: string,
-  ): { cancelled: true } {
-    const pending = this.pendingActions.get(actionId);
+  ): Promise<{ cancelled: true }> {
+    const pending = await this.loadPendingAction(actionId);
     if (
       !pending ||
       pending.userId !== user.userId ||
@@ -218,7 +307,7 @@ export class AssistantService {
     ) {
       throw new NotFoundException('Pending action not found.');
     }
-    this.pendingActions.delete(actionId);
+    await this.deletePendingAction(actionId);
     return { cancelled: true };
   }
 }

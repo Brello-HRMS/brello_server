@@ -35,3 +35,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /certs.cache
 /.cache/*
 /certs/*
+.env.prod

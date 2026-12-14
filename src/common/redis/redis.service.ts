@@ -35,6 +35,24 @@ export class RedisService implements OnModuleDestroy {
     await this.publisher.publish(channel, message);
   }
 
+  async setJson(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+    await this.publisher.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+  }
+
+  async getJson<T>(key: string): Promise<T | null> {
+    const raw = await this.publisher.get(key);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  async del(key: string): Promise<void> {
+    await this.publisher.del(key);
+  }
+
   createSubscriber(): Redis {
     return this.createClient('subscriber');
   }

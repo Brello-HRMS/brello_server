@@ -5,7 +5,7 @@ import propertiesYaml from './properties.yaml';
 @Module({
   imports: [
     ConfigModule.forRoot({
-      envFilePath: ['.env.local', '.env'],
+      envFilePath: ['.env.local', '.env.prod', '.env'],
       load: [propertiesYaml],
       isGlobal: true,
     }),
