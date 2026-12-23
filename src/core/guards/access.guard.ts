@@ -83,21 +83,25 @@ export class AccessGuard implements CanActivate {
       ),
     );
 
+    const actionNames = Array.isArray(actionName) ? actionName : [actionName];
+
     let allowed = false;
-    for (const code of moduleCodes) {
-      if (await this.permissionResolver.hasPermission(user, code, actionName)) {
-        allowed = true;
-        break;
+    outer: for (const code of moduleCodes) {
+      for (const action of actionNames) {
+        if (await this.permissionResolver.hasPermission(user, code, action)) {
+          allowed = true;
+          break outer;
+        }
       }
     }
 
     if (!allowed) {
       const codeLabel = moduleCodes.join(' | ');
       this.logger.warn(
-        `Access denied: user ${user.userId} cannot perform [${actionName}] on module [${codeLabel}]`,
+        `Access denied: user ${user.userId} cannot perform [${actionNames.join(' | ')}] on module [${codeLabel}]`,
       );
       throw new ForbiddenException(
-        `You do not have permission to perform [${actionName}] on this resource.`,
+        `You do not have permission to perform [${actionNames.join(' | ')}] on this resource.`,
       );
     }
 

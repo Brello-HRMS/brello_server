@@ -1,0 +1,1021 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { IsNull, Repository } from 'typeorm';
+import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { Status } from '../../../common/enums';
+import { WorkSprint } from '../entities/work-sprint.entity';
+import { WorkTaskLink } from '../entities/work-task-link.entity';
+import {
+  WorkAutomationRule,
+  WorkAutomationTrigger,
+} from '../entities/work-automation-rule.entity';
+import { WorkTaskActivity } from '../entities/work-task-activity.entity';
+import { WorkSpacePage } from '../entities/work-space-page.entity';
+import { WorkTimeLog } from '../entities/work-time-log.entity';
+import { WorkTask } from '../entities/work-task.entity';
+import { WorkWorkflowStatus } from '../entities/work-workflow-status.entity';
+import { WorkProject } from '../entities/work-project.entity';
+import { WorkSavedFilter } from '../entities/work-saved-filter.entity';
+import { WorkTaskAttachment } from '../entities/work-task-attachment.entity';
+import {
+  CreateAutomationRuleDto,
+  CreateSavedFilterDto,
+  CreateSpacePageDto,
+  CreateSprintDto,
+  CreateTaskAttachmentDto,
+  CreateTaskLinkDto,
+  InboundEmailTicketDto,
+  LogWorkTimeDto,
+  UpdateAutomationRuleDto,
+  UpdateSpacePageDto,
+  UpdateSprintDto,
+} from '../dto/work.dto';
+
+/** Who an automation run acts for: the user who caused it, or the project owner for email intake. */
+export interface AutomationContext {
+  organizationId: string;
+  enterpriseId: string;
+  actorId: string;
+}
+
+export const automationContextFor = (
+  user: LoggedInUser,
+): AutomationContext => ({
+  organizationId: user.organizationId,
+  enterpriseId: user.enterpriseId,
+  actorId: user.userId,
+});
+
+@Injectable()
+export class WorkExtrasService {
+  private readonly logger = new Logger(WorkExtrasService.name);
+
+  constructor(
+    @InjectRepository(WorkSprint)
+    private readonly sprintRepo: Repository<WorkSprint>,
+    @InjectRepository(WorkTaskLink)
+    private readonly linkRepo: Repository<WorkTaskLink>,
+    @InjectRepository(WorkAutomationRule)
+    private readonly ruleRepo: Repository<WorkAutomationRule>,
+    @InjectRepository(WorkSpacePage)
+    private readonly pageRepo: Repository<WorkSpacePage>,
+    @InjectRepository(WorkTimeLog)
+    private readonly timeRepo: Repository<WorkTimeLog>,
+    @InjectRepository(WorkTask)
+    private readonly taskRepo: Repository<WorkTask>,
+    @InjectRepository(WorkWorkflowStatus)
+    private readonly statusRepo: Repository<WorkWorkflowStatus>,
+    @InjectRepository(WorkProject)
+    private readonly projectRepo: Repository<WorkProject>,
+    @InjectRepository(WorkSavedFilter)
+    private readonly filterRepo: Repository<WorkSavedFilter>,
+    @InjectRepository(WorkTaskAttachment)
+    private readonly attachmentRepo: Repository<WorkTaskAttachment>,
+    @InjectRepository(WorkTaskActivity)
+    private readonly activityRepo: Repository<WorkTaskActivity>,
+  ) {}
+
+  /** Throws unless the project exists, is active and belongs to the caller's organisation. */
+  private async assertProject(user: LoggedInUser, projectId: string) {
+    const project = await this.projectRepo.findOne({
+      where: {
+        id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!project) throw new NotFoundException('Project not found.');
+    return project;
+  }
+
+  private async findSprint(user: LoggedInUser, sprintId: string) {
+    const sprint = await this.sprintRepo.findOne({
+      where: {
+        id: sprintId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!sprint) throw new NotFoundException('Sprint not found.');
+    return sprint;
+  }
+
+  // ─── Sprints / Cycles ──────────────────────────────────────────────────────
+
+  listSprints(user: LoggedInUser, projectId: string) {
+    return this.sprintRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async createSprint(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateSprintDto,
+  ) {
+    await this.assertProject(user, projectId);
+    this.assertDateRange(dto.start_date, dto.end_date);
+    return this.sprintRepo.save(
+      this.sprintRepo.create({
+        project_id: projectId,
+        name: dto.name.trim(),
+        goal: dto.goal ?? null,
+        start_date: dto.start_date ?? null,
+        end_date: dto.end_date ?? null,
+        sprint_status: 'PLANNED',
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  private assertDateRange(start?: string | null, end?: string | null) {
+    if (start && end && end < start) {
+      throw new BadRequestException('End date cannot be before start date.');
+    }
+  }
+
+  async updateSprint(
+    user: LoggedInUser,
+    sprintId: string,
+    dto: UpdateSprintDto,
+  ) {
+    const sprint = await this.findSprint(user, sprintId);
+    const start =
+      dto.start_date !== undefined ? dto.start_date : sprint.start_date;
+    const end = dto.end_date !== undefined ? dto.end_date : sprint.end_date;
+    this.assertDateRange(start, end);
+    if (dto.name !== undefined) sprint.name = dto.name.trim();
+    if (dto.goal !== undefined) sprint.goal = dto.goal;
+    sprint.start_date = start ?? null;
+    sprint.end_date = end ?? null;
+    sprint.modified_by = user.userId;
+    return this.sprintRepo.save(sprint);
+  }
+
+  /** Soft-deletes the sprint and moves its tasks back to the backlog. */
+  async deleteSprint(user: LoggedInUser, sprintId: string) {
+    const sprint = await this.findSprint(user, sprintId);
+    const moved = await this.taskRepo.update(
+      {
+        sprint_id: sprint.id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      { sprint_id: null },
+    );
+    sprint.status = Status.DELETED;
+    sprint.modified_by = user.userId;
+    await this.sprintRepo.save(sprint);
+    return { deleted: true, movedToBacklogCount: moved.affected ?? 0 };
+  }
+
+  async startSprint(user: LoggedInUser, sprintId: string) {
+    const sprint = await this.sprintRepo.findOne({
+      where: {
+        id: sprintId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!sprint) throw new NotFoundException('Sprint not found.');
+    sprint.sprint_status = 'ACTIVE';
+    if (!sprint.start_date) {
+      sprint.start_date = new Date().toISOString().split('T')[0];
+    }
+    return this.sprintRepo.save(sprint);
+  }
+
+  async completeSprint(user: LoggedInUser, sprintId: string) {
+    const sprint = await this.sprintRepo.findOne({
+      where: {
+        id: sprintId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!sprint) throw new NotFoundException('Sprint not found.');
+
+    const statuses = await this.statusRepo.find({
+      where: {
+        project_id: sprint.project_id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    const doneIds = new Set(
+      statuses.filter((s) => s.category === 'DONE').map((s) => s.id),
+    );
+
+    const tasks = await this.taskRepo.find({
+      where: {
+        sprint_id: sprint.id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+
+    let completedPoints = 0;
+    const rollover: WorkTask[] = [];
+    for (const t of tasks) {
+      if (doneIds.has(t.status_id)) {
+        completedPoints += t.story_points ?? 1;
+      } else {
+        t.sprint_id = null; // Roll back to backlog
+        rollover.push(t);
+      }
+    }
+    if (rollover.length > 0) {
+      await this.taskRepo.save(rollover);
+    }
+
+    sprint.sprint_status = 'COMPLETED';
+    sprint.completed_points = completedPoints;
+    await this.sprintRepo.save(sprint);
+    return { sprint, rolledOverCount: rollover.length, completedPoints };
+  }
+
+  // ─── Task Links / Dependencies ─────────────────────────────────────────────
+
+  async addTaskLink(
+    user: LoggedInUser,
+    sourceTaskId: string,
+    dto: CreateTaskLinkDto,
+  ) {
+    if (sourceTaskId === dto.target_task_id) {
+      throw new BadRequestException('Cannot link a task to itself.');
+    }
+    const source = await this.taskRepo.findOne({
+      where: {
+        id: sourceTaskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    const target = await this.taskRepo.findOne({
+      where: {
+        id: dto.target_task_id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!source || !target) throw new NotFoundException('Task not found.');
+
+    return this.linkRepo.save(
+      this.linkRepo.create({
+        project_id: source.project_id,
+        source_task_id: source.id,
+        target_task_id: target.id,
+        link_type: dto.link_type,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  listProjectLinks(user: LoggedInUser, projectId: string) {
+    return this.linkRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+  }
+
+  async deleteTaskLink(user: LoggedInUser, linkId: string) {
+    const link = await this.linkRepo.findOne({
+      where: {
+        id: linkId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!link) throw new NotFoundException('Link not found.');
+    link.status = Status.DELETED;
+    await this.linkRepo.save(link);
+    return { deleted: true };
+  }
+
+  // ─── Automation Rules ──────────────────────────────────────────────────────
+
+  listAutomations(user: LoggedInUser, projectId: string) {
+    return this.ruleRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async createAutomation(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateAutomationRuleDto,
+  ) {
+    await this.assertProject(user, projectId);
+    return this.ruleRepo.save(
+      this.ruleRepo.create({
+        project_id: projectId,
+        name: dto.name.trim(),
+        trigger_type: dto.trigger_type,
+        conditions: dto.conditions ?? {},
+        actions: dto.actions ?? {},
+        is_enabled: true,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  async updateAutomation(
+    user: LoggedInUser,
+    ruleId: string,
+    dto: UpdateAutomationRuleDto,
+  ) {
+    const rule = await this.ruleRepo.findOne({
+      where: {
+        id: ruleId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!rule) throw new NotFoundException('Rule not found.');
+    if (dto.name !== undefined) rule.name = dto.name.trim();
+    if (dto.is_enabled !== undefined) rule.is_enabled = dto.is_enabled;
+    if (dto.conditions !== undefined) rule.conditions = dto.conditions;
+    if (dto.actions !== undefined) rule.actions = dto.actions;
+    rule.modified_by = user.userId;
+    return this.ruleRepo.save(rule);
+  }
+
+  async deleteAutomation(user: LoggedInUser, ruleId: string) {
+    const rule = await this.ruleRepo.findOne({
+      where: {
+        id: ruleId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!rule) throw new NotFoundException('Rule not found.');
+    rule.status = Status.DELETED;
+    await this.ruleRepo.save(rule);
+    return { deleted: true };
+  }
+
+  // ─── Automation engine ─────────────────────────────────────────────────────
+  //
+  // Entry points:
+  //   runTaskCreatedAutomations   — after a task is created (UI, clone, email)
+  //   runStatusChangedAutomations — after a person changes a task's status
+  //
+  // A status that a rule sets does NOT fire ON_STATUS_CHANGE again, so rules
+  // can't loop. It does count towards ON_ALL_SUBITEMS_DONE on the parent: when
+  // a sub-item reaches a DONE-category status and every other active sub-item
+  // of its parent is DONE too, the parent's ON_ALL_SUBITEMS_DONE rules run once.
+  // Rule errors are logged and swallowed: the change that triggered them is
+  // already saved, and a broken rule must not turn it into a failed request.
+
+  async runTaskCreatedAutomations(ctx: AutomationContext, task: WorkTask) {
+    await this.safely('ON_TASK_CREATED', task.id, async () => {
+      const statuses = await this.loadStatusMap(ctx, task.project_id);
+      const before = task.status_id;
+      await this.applyRules(ctx, 'ON_TASK_CREATED', task, statuses);
+      // A sub-item created straight into Done (or moved there by a rule) can
+      // finish its parent's checklist.
+      if (task.status_id !== before || this.isDone(statuses, task.status_id)) {
+        await this.checkParentSubItemsDone(ctx, task, statuses);
+      }
+    });
+  }
+
+  async runStatusChangedAutomations(
+    ctx: AutomationContext,
+    task: WorkTask,
+    previousStatusId: string,
+  ) {
+    await this.safely('ON_STATUS_CHANGE', task.id, async () => {
+      const statuses = await this.loadStatusMap(ctx, task.project_id);
+      await this.applyRules(ctx, 'ON_STATUS_CHANGE', task, statuses);
+      if (
+        !this.isDone(statuses, previousStatusId) &&
+        this.isDone(statuses, task.status_id)
+      ) {
+        await this.checkParentSubItemsDone(ctx, task, statuses);
+      }
+    });
+  }
+
+  private async safely(
+    trigger: string,
+    taskId: string,
+    run: () => Promise<void>,
+  ) {
+    try {
+      await run();
+    } catch (err) {
+      this.logger.error(
+        `Automation run ${trigger} failed for task ${taskId}: ${(err as Error)?.message ?? err}`,
+      );
+    }
+  }
+
+  private async loadStatusMap(ctx: AutomationContext, projectId: string) {
+    const statuses = await this.statusRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: ctx.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    return new Map(statuses.map((st) => [st.id, st]));
+  }
+
+  private isDone(
+    statuses: Map<string, WorkWorkflowStatus>,
+    statusId: string | null,
+  ) {
+    return !!statusId && statuses.get(statusId)?.category === 'DONE';
+  }
+
+  private async checkParentSubItemsDone(
+    ctx: AutomationContext,
+    subItem: WorkTask,
+    statuses: Map<string, WorkWorkflowStatus>,
+  ) {
+    if (!subItem.parent_task_id) return;
+    const [parent, siblings] = await Promise.all([
+      this.taskRepo.findOne({
+        where: {
+          id: subItem.parent_task_id,
+          organization_id: ctx.organizationId,
+          status: Status.ACTIVE,
+        },
+      }),
+      this.taskRepo.find({
+        where: {
+          parent_task_id: subItem.parent_task_id,
+          organization_id: ctx.organizationId,
+          status: Status.ACTIVE,
+        },
+      }),
+    ]);
+    if (!parent || siblings.length === 0) return;
+    // `siblings` was read from the DB, so use the in-memory status for this sub-item
+    const allDone = siblings.every((t) =>
+      this.isDone(
+        statuses,
+        t.id === subItem.id ? subItem.status_id : t.status_id,
+      ),
+    );
+    if (allDone) {
+      await this.applyRules(ctx, 'ON_ALL_SUBITEMS_DONE', parent, statuses);
+    }
+  }
+
+  /**
+   * Applies every enabled rule for the trigger to the task, oldest rule first,
+   * and saves once. Each change is written to the task's history with the
+   * rule's name. A rule whose target status no longer exists in the project is
+   * skipped. Returns true when the task changed.
+   */
+  private async applyRules(
+    ctx: AutomationContext,
+    trigger: WorkAutomationTrigger,
+    task: WorkTask,
+    statuses: Map<string, WorkWorkflowStatus>,
+  ): Promise<boolean> {
+    const rules = await this.ruleRepo.find({
+      where: {
+        project_id: task.project_id,
+        organization_id: ctx.organizationId,
+        trigger_type: trigger,
+        is_enabled: true,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'ASC' },
+    });
+    if (rules.length === 0) return false;
+
+    const history: WorkTaskActivity[] = [];
+    const record = (
+      rule: WorkAutomationRule,
+      action: string,
+      oldV: string | null,
+      newV: string | null,
+    ) =>
+      history.push(
+        this.activityRepo.create({
+          task_id: task.id,
+          actor_id: ctx.actorId,
+          action,
+          field_name:
+            action === 'AUTOMATION_STATUS_CHANGED' ? 'status_id' : 'is_flagged',
+          old_value: oldV,
+          new_value: newV,
+          description: rule.name,
+          organization_id: ctx.organizationId,
+          enterprise_id: ctx.enterpriseId,
+          status: Status.ACTIVE,
+        }),
+      );
+
+    for (const rule of rules) {
+      const target = rule.actions?.set_status_id;
+      if (typeof target === 'string' && target !== task.status_id) {
+        if (statuses.has(target)) {
+          record(rule, 'AUTOMATION_STATUS_CHANGED', task.status_id, target);
+          task.status_id = target;
+        } else {
+          this.logger.warn(
+            `Automation "${rule.name}" (${rule.id}) skipped: status ${target} is not active in project ${task.project_id}`,
+          );
+        }
+      }
+      if (rule.actions?.flag_task === true && !task.is_flagged) {
+        record(rule, 'AUTOMATION_FLAGGED', 'false', 'true');
+        task.is_flagged = true;
+      }
+    }
+
+    if (history.length === 0) return false;
+    await this.taskRepo.save(task);
+    await this.activityRepo.save(history);
+    return true;
+  }
+
+  // ─── Knowledge Spaces (Confluence-style Pages) ─────────────────────────────
+
+  listSpacePages(user: LoggedInUser, projectId: string) {
+    return this.pageRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'ASC' },
+    });
+  }
+
+  async createSpacePage(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateSpacePageDto,
+  ) {
+    await this.assertProject(user, projectId);
+    if (dto.parent_page_id) {
+      const parent = await this.pageRepo.findOne({
+        where: {
+          id: dto.parent_page_id,
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+      });
+      if (!parent)
+        throw new BadRequestException('Parent page not found in this project.');
+    }
+    return this.pageRepo.save(
+      this.pageRepo.create({
+        project_id: projectId,
+        parent_page_id: dto.parent_page_id ?? null,
+        title: dto.title.trim(),
+        content: dto.content ?? '',
+        author_id: user.userId,
+        is_verified: false,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  async updateSpacePage(
+    user: LoggedInUser,
+    pageId: string,
+    dto: UpdateSpacePageDto,
+  ) {
+    const page = await this.pageRepo.findOne({
+      where: {
+        id: pageId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!page) throw new NotFoundException('Page not found.');
+    if (dto.title !== undefined) page.title = dto.title.trim();
+    if (dto.content !== undefined) page.content = dto.content;
+    if (dto.is_verified !== undefined) page.is_verified = dto.is_verified;
+    return this.pageRepo.save(page);
+  }
+
+  /** Soft-deletes the page; its child pages move up to the deleted page's parent. */
+  async deleteSpacePage(user: LoggedInUser, pageId: string) {
+    const page = await this.pageRepo.findOne({
+      where: {
+        id: pageId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!page) throw new NotFoundException('Page not found.');
+    await this.pageRepo.update(
+      {
+        parent_page_id: page.id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      { parent_page_id: page.parent_page_id },
+    );
+    page.status = Status.DELETED;
+    page.modified_by = user.userId;
+    await this.pageRepo.save(page);
+    return { deleted: true };
+  }
+
+  // ─── Time Logs & Insights ──────────────────────────────────────────────────
+
+  async listTimeLogs(user: LoggedInUser, taskId: string) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+    return this.timeRepo.find({
+      where: {
+        task_id: task.id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { logged_date: 'DESC', created_at: 'DESC' },
+    });
+  }
+
+  /** Only the person who logged the time can remove it; the task total is reduced to match. */
+  async deleteTimeLog(user: LoggedInUser, logId: string) {
+    const entry = await this.timeRepo.findOne({
+      where: {
+        id: logId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!entry) throw new NotFoundException('Time entry not found.');
+    if (entry.user_id !== user.userId && !user.isPlatformAdmin) {
+      throw new ForbiddenException(
+        'You can only remove time you logged yourself.',
+      );
+    }
+    entry.status = Status.DELETED;
+    entry.modified_by = user.userId;
+    await this.timeRepo.save(entry);
+
+    const task = await this.taskRepo.findOne({
+      where: { id: entry.task_id, organization_id: user.organizationId },
+    });
+    if (task) {
+      task.logged_minutes = Math.max(
+        0,
+        (task.logged_minutes ?? 0) - entry.minutes,
+      );
+      await this.taskRepo.save(task);
+    }
+    return { deleted: true, total_logged_minutes: task?.logged_minutes ?? 0 };
+  }
+
+  async logTime(user: LoggedInUser, taskId: string, dto: LogWorkTimeDto) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    const entry = await this.timeRepo.save(
+      this.timeRepo.create({
+        project_id: task.project_id,
+        task_id: task.id,
+        user_id: user.userId,
+        minutes: dto.minutes,
+        is_billable: dto.is_billable ?? true,
+        note: dto.note ?? null,
+        logged_date: new Date().toISOString().split('T')[0],
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+    task.logged_minutes = (task.logged_minutes ?? 0) + dto.minutes;
+    await this.taskRepo.save(task);
+    return { entry, total_logged_minutes: task.logged_minutes };
+  }
+
+  async getProjectInsights(user: LoggedInUser, projectId: string) {
+    const [statuses, tasks, sprints, timeLogs] = await Promise.all([
+      this.statusRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { position: 'ASC' },
+      }),
+      this.taskRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+          parent_task_id: IsNull(),
+        },
+      }),
+      this.sprintRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { created_at: 'ASC' },
+      }),
+      this.timeRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+      }),
+    ]);
+
+    const byStatus = statuses.map((s) => ({
+      status_id: s.id,
+      name: s.name,
+      category: s.category,
+      color: s.color,
+      count: tasks.filter((t) => t.status_id === s.id).length,
+    }));
+
+    const totalTasks = tasks.length;
+    const doneIds = new Set(
+      statuses.filter((s) => s.category === 'DONE').map((s) => s.id),
+    );
+    const completedTasks = tasks.filter((t) => doneIds.has(t.status_id)).length;
+    const totalLoggedMinutes = timeLogs.reduce((acc, l) => acc + l.minutes, 0);
+    const billableMinutes = timeLogs
+      .filter((l) => l.is_billable)
+      .reduce((acc, l) => acc + l.minutes, 0);
+
+    // Daily Burndown (active sprint or last 7 days)
+    const activeSprint =
+      sprints.find((s) => s.sprint_status === 'ACTIVE') ??
+      sprints[sprints.length - 1];
+    const sprintTasks = activeSprint
+      ? tasks.filter((t) => t.sprint_id === activeSprint.id)
+      : tasks;
+    const totalScope = sprintTasks.reduce(
+      (acc, t) => acc + (t.story_points ?? 1),
+      0,
+    );
+    const remainingScope = sprintTasks
+      .filter((t) => !doneIds.has(t.status_id))
+      .reduce((acc, t) => acc + (t.story_points ?? 1), 0);
+    const days = 7;
+    const burndown = Array.from({ length: days }, (_, idx) => {
+      const ideal = Math.max(
+        0,
+        Math.round(totalScope - (totalScope / (days - 1)) * idx),
+      );
+      const actual =
+        idx === days - 1
+          ? remainingScope
+          : Math.max(
+              remainingScope,
+              Math.round(
+                totalScope - ((totalScope - remainingScope) / (days - 1)) * idx,
+              ),
+            );
+      return { day: `D${idx + 1}`, ideal, actual };
+    });
+
+    // Epic Progress Rollups
+    const epics = tasks.filter((t) => t.task_type === 'EPIC');
+    const epicRollups = epics.map((epic) => {
+      const children = tasks.filter((t) => t.epic_id === epic.id);
+      const doneCount = children.filter((c) => doneIds.has(c.status_id)).length;
+      return {
+        epic_id: epic.id,
+        task_key: epic.task_key,
+        title: epic.title,
+        total: children.length,
+        done: doneCount,
+        pct:
+          children.length > 0
+            ? Math.round((doneCount / children.length) * 100)
+            : 0,
+      };
+    });
+
+    return {
+      totalTasks,
+      completedTasks,
+      completionPct:
+        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
+      flaggedCount: tasks.filter((t) => t.is_flagged).length,
+      triageCount: tasks.filter((t) => t.is_triage).length,
+      byStatus,
+      velocity: sprints
+        .filter((s) => s.sprint_status === 'COMPLETED')
+        .map((s) => ({ name: s.name, points: s.completed_points })),
+      burndown,
+      epicRollups,
+      totalLoggedMinutes,
+      billableMinutes,
+    };
+  }
+
+  // ─── Saved Filters ─────────────────────────────────────────────────────────
+
+  listFilters(user: LoggedInUser, projectId: string) {
+    return this.filterRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'ASC' },
+    });
+  }
+
+  async createFilter(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateSavedFilterDto,
+  ) {
+    await this.assertProject(user, projectId);
+    return this.filterRepo.save(
+      this.filterRepo.create({
+        project_id: projectId,
+        owner_id: user.userId,
+        name: dto.name.trim(),
+        query: dto.query.trim(),
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  async deleteFilter(user: LoggedInUser, filterId: string) {
+    const f = await this.filterRepo.findOne({
+      where: {
+        id: filterId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!f) throw new NotFoundException('Saved filter not found.');
+    if (f.owner_id !== user.userId && !user.isPlatformAdmin) {
+      throw new ForbiddenException(
+        'You can only delete saved filters you created.',
+      );
+    }
+    f.status = Status.DELETED;
+    await this.filterRepo.save(f);
+    return { deleted: true };
+  }
+
+  // ─── Task File Attachments ─────────────────────────────────────────────────
+
+  listAttachments(user: LoggedInUser, taskId: string) {
+    return this.attachmentRepo.find({
+      where: {
+        task_id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async addAttachment(
+    user: LoggedInUser,
+    taskId: string,
+    dto: CreateTaskAttachmentDto,
+  ) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+    return this.attachmentRepo.save(
+      this.attachmentRepo.create({
+        project_id: task.project_id,
+        task_id: task.id,
+        uploaded_by: user.userId,
+        file_name: dto.file_name.trim(),
+        file_url: dto.file_url,
+        mime_type: dto.mime_type ?? null,
+        file_size: dto.file_size ?? null,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  async deleteAttachment(user: LoggedInUser, attachmentId: string) {
+    const att = await this.attachmentRepo.findOne({
+      where: {
+        id: attachmentId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!att) throw new NotFoundException('Attachment not found.');
+    att.status = Status.DELETED;
+    await this.attachmentRepo.save(att);
+    return { deleted: true };
+  }
+
+  // ─── Email-to-Ticket Intake ────────────────────────────────────────────────
+
+  async createTicketFromInboundEmail(
+    projectToken: string,
+    dto: InboundEmailTicketDto,
+  ) {
+    const project = await this.projectRepo.findOne({
+      where: { inbound_email_token: projectToken, status: Status.ACTIVE },
+    });
+    if (!project) {
+      throw new NotFoundException('Invalid inbound email project token.');
+    }
+    const statuses = await this.statusRepo.find({
+      where: {
+        project_id: project.id,
+        organization_id: project.organization_id,
+        status: Status.ACTIVE,
+      },
+      order: { position: 'ASC' },
+    });
+    const defaultStatus = statuses.find((s) => s.is_default) ?? statuses[0];
+    if (!defaultStatus) {
+      throw new BadRequestException('Project has no active workflow status.');
+    }
+
+    project.task_seq = (project.task_seq ?? 0) + 1;
+    await this.projectRepo.save(project);
+
+    const task = await this.taskRepo.save(
+      this.taskRepo.create({
+        project_id: project.id,
+        task_key: `${project.key_prefix}-${project.task_seq}`,
+        status_id: defaultStatus.id,
+        task_type: 'TASK',
+        title: dto.subject.trim(),
+        description: [dto.from ? `From: ${dto.from}` : null, dto.body ?? '']
+          .filter(Boolean)
+          .join('\n\n'),
+        priority: 'MEDIUM',
+        reporter_id: project.owner_id,
+        is_triage: true,
+        position: project.task_seq * 1000,
+        labels: ['email-intake'],
+        custom_values: {},
+        organization_id: project.organization_id,
+        enterprise_id: project.enterprise_id,
+        status: Status.ACTIVE,
+      }),
+    );
+    await this.runTaskCreatedAutomations(
+      {
+        organizationId: project.organization_id,
+        enterpriseId: project.enterprise_id,
+        actorId: project.owner_id,
+      },
+      task,
+    );
+    return task;
+  }
+}

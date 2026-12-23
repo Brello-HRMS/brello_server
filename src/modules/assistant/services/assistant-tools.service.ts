@@ -10,6 +10,7 @@ import { ReimbursementService } from '../../reimbursement/services/reimbursement
 import { IssuedLetterService } from '../../letter-management/issued-letters/services/issued-letter.service';
 import { FeedbackService } from '../../feedback/services/feedback.service';
 import { PermissionResolverService } from '../../rbac/services/permission-resolver.service';
+import { WorkService } from '../../work/services/work.service';
 import { FeedbackCategory } from '../../feedback/enums/feedback-category.enum';
 import { FeedbackType } from '../../feedback/enums/feedback-type.enum';
 
@@ -25,7 +26,11 @@ export interface AssistantToolDeclaration {
 }
 
 export interface PendingActionDraft {
-  actionType: 'apply_leave' | 'acknowledge_letter' | 'submit_feedback';
+  actionType:
+    | 'apply_leave'
+    | 'acknowledge_letter'
+    | 'submit_feedback'
+    | 'create_work_task';
   title: string;
   summary: string;
   payload: Record<string, unknown>;
@@ -35,6 +40,7 @@ const WRITE_TOOL_NAMES = new Set([
   'propose_apply_leave',
   'propose_acknowledge_letter',
   'propose_submit_feedback',
+  'propose_create_work_task',
 ]);
 
 @Injectable()
@@ -50,6 +56,7 @@ export class AssistantToolsService {
     private readonly issuedLetterService: IssuedLetterService,
     private readonly feedbackService: FeedbackService,
     private readonly permissionResolver: PermissionResolverService,
+    private readonly workService: WorkService,
   ) {}
 
   isWriteProposal(toolName: string): boolean {
@@ -184,6 +191,31 @@ export class AssistantToolsService {
           required: ['title', 'description'],
         },
       },
+      {
+        type: 'function',
+        name: 'get_my_work_tasks',
+        description:
+          'Fetch Brello Work projects and tasks assigned to the current user.',
+        parameters: { type: 'object', properties: {} },
+      },
+      {
+        type: 'function',
+        name: 'propose_create_work_task',
+        description:
+          'Propose creating a ticket in a Brello Work project. Always call get_my_work_tasks first to get project_id.',
+        parameters: {
+          type: 'object',
+          properties: {
+            project_id: { type: 'string', description: 'UUID of the work project' },
+            title: { type: 'string', description: 'Ticket title' },
+            priority: {
+              type: 'string',
+              description: 'URGENT, HIGH, MEDIUM, or LOW',
+            },
+          },
+          required: ['project_id', 'title'],
+        },
+      },
     ];
 
     if (await this.canApproveLeave(user)) {
@@ -230,6 +262,15 @@ export class AssistantToolsService {
         return {
           actionType: 'submit_feedback',
           title: 'Submit Feedback Ticket',
+          summary: title,
+          payload: args,
+        };
+      }
+      case 'propose_create_work_task': {
+        const title = String(args.title ?? 'New Ticket');
+        return {
+          actionType: 'create_work_task',
+          title: 'Create Work Ticket',
           summary: title,
           payload: args,
         };
@@ -283,6 +324,13 @@ export class AssistantToolsService {
         );
       case 'get_my_letters':
         return this.issuedLetterService.findMine(user);
+      case 'get_my_work_tasks': {
+        const [projects, tasks] = await Promise.all([
+          this.workService.listProjects(user),
+          this.workService.getMyFocus(user),
+        ]);
+        return { projects, tasks };
+      }
       case 'get_pending_leave_approvals':
         if (!(await this.canApproveLeave(user))) {
           return { error: 'Not authorized to view team leave approvals.' };
@@ -323,6 +371,15 @@ export class AssistantToolsService {
             title: String(payload.title ?? 'Assistant Ticket'),
             ticket_description: String(payload.description ?? ''),
           } as never,
+        );
+      case 'create_work_task':
+        return this.workService.createTask(
+          user,
+          String(payload.project_id ?? ''),
+          {
+            title: String(payload.title ?? 'New Ticket'),
+            priority: (payload.priority as 'MEDIUM') ?? 'MEDIUM',
+          },
         );
     }
   }

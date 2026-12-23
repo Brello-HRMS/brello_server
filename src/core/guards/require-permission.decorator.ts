@@ -5,8 +5,8 @@ export const PERMISSION_KEY = 'require_permission';
 export interface PermissionRequirement {
   /** Module code or list of acceptable module codes (e.g., 'LEAVE', ['REIMBURSEMENT', 'EMP_REIMBURSEMENT']). WBS is for hierarchy only. */
   moduleCode: string | string[];
-  /** Action name (e.g., 'view', 'create', 'update', 'delete', 'approve') */
-  actionName: string;
+  /** Action name or list of acceptable action names (e.g., 'view', ['update', 'edit']) */
+  actionName: string | string[];
 }
 
 /**
@@ -23,7 +23,7 @@ export interface PermissionRequirement {
  */
 export const RequirePermission = (
   moduleCode: string | string[],
-  actionName: string,
+  actionName: string | string[],
 ): MethodDecorator & ClassDecorator =>
   SetMetadata(PERMISSION_KEY, {
     moduleCode,

@@ -1,0 +1,781 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { randomBytes } from 'crypto';
+import { In, IsNull, Repository } from 'typeorm';
+import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { Status } from '../../../common/enums';
+import { User } from '../../user/entities/user.entity';
+import { WorkProject } from '../entities/work-project.entity';
+import { WorkWorkflowStatus } from '../entities/work-workflow-status.entity';
+import { WorkCustomFieldDefinition } from '../entities/work-custom-field.entity';
+import { WorkTask } from '../entities/work-task.entity';
+import { WorkTaskActivity } from '../entities/work-task-activity.entity';
+import { WorkTaskComment } from '../entities/work-task-comment.entity';
+import { automationContextFor, WorkExtrasService } from './work-extras.service';
+import {
+  AddWorkCommentDto,
+  CreateCustomFieldDto,
+  CreateWorkProjectDto,
+  CreateWorkStatusDto,
+  CreateWorkTaskDto,
+  UpdateWorkCommentDto,
+  UpdateWorkProjectDto,
+  UpdateWorkStatusDto,
+  UpdateWorkTaskDto,
+} from '../dto/work.dto';
+
+const DEFAULT_STATUSES: Array<{
+  name: string;
+  category: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'BLOCKED';
+  color: string;
+  position: number;
+  is_default: boolean;
+}> = [
+  {
+    name: 'Backlog',
+    category: 'TODO',
+    color: '#64748b',
+    position: 0,
+    is_default: false,
+  },
+  {
+    name: 'Todo',
+    category: 'TODO',
+    color: '#6366f1',
+    position: 1,
+    is_default: true,
+  },
+  {
+    name: 'In Progress',
+    category: 'IN_PROGRESS',
+    color: '#f59e0b',
+    position: 2,
+    is_default: false,
+  },
+  {
+    name: 'In Review',
+    category: 'IN_PROGRESS',
+    color: '#8b5cf6',
+    position: 3,
+    is_default: false,
+  },
+  {
+    name: 'Done',
+    category: 'DONE',
+    color: '#10b981',
+    position: 4,
+    is_default: false,
+  },
+];
+
+@Injectable()
+export class WorkService {
+  constructor(
+    @InjectRepository(WorkProject)
+    private readonly projectRepo: Repository<WorkProject>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
+    @InjectRepository(WorkWorkflowStatus)
+    private readonly statusRepo: Repository<WorkWorkflowStatus>,
+    @InjectRepository(WorkCustomFieldDefinition)
+    private readonly fieldRepo: Repository<WorkCustomFieldDefinition>,
+    @InjectRepository(WorkTask)
+    private readonly taskRepo: Repository<WorkTask>,
+    @InjectRepository(WorkTaskActivity)
+    private readonly activityRepo: Repository<WorkTaskActivity>,
+    @InjectRepository(WorkTaskComment)
+    private readonly commentRepo: Repository<WorkTaskComment>,
+    @Optional() private readonly extrasService?: WorkExtrasService,
+  ) {}
+
+  private async assertProject(user: LoggedInUser, projectId: string) {
+    const project = await this.projectRepo.findOne({
+      where: {
+        id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!project) {
+      throw new NotFoundException('Project not found.');
+    }
+    return project;
+  }
+
+  private async ensureDefaultStatuses(user: LoggedInUser, projectId: string) {
+    const existing = await this.statusRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { position: 'ASC' },
+    });
+    if (existing.length > 0) return existing;
+
+    const seeded = DEFAULT_STATUSES.map((s) =>
+      this.statusRepo.create({
+        ...s,
+        project_id: projectId,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+    return this.statusRepo.save(seeded);
+  }
+
+  private async logActivity(
+    user: LoggedInUser,
+    taskId: string,
+    action: string,
+    fieldName?: string | null,
+    oldValue?: string | null,
+    newValue?: string | null,
+  ) {
+    await this.activityRepo.save(
+      this.activityRepo.create({
+        task_id: taskId,
+        actor_id: user.userId,
+        action,
+        field_name: fieldName ?? null,
+        old_value: oldValue ?? null,
+        new_value: newValue ?? null,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+  }
+
+  private validateCustomValues(
+    fields: WorkCustomFieldDefinition[],
+    values: Record<string, unknown>,
+    isCreate: boolean,
+  ) {
+    for (const field of fields) {
+      const val = values[field.key];
+      if (
+        isCreate &&
+        field.is_required &&
+        (val === undefined || val === null || val === '')
+      ) {
+        throw new BadRequestException(
+          `Custom parameter "${field.label}" is required.`,
+        );
+      }
+      if (val === undefined || val === null || val === '') continue;
+
+      if (field.field_type === 'NUMBER' && typeof val !== 'number') {
+        if (Number.isNaN(Number(val))) {
+          throw new BadRequestException(
+            `Custom parameter "${field.label}" must be a number.`,
+          );
+        }
+      }
+      if (
+        field.field_type === 'SELECT' &&
+        field.options.length > 0 &&
+        !field.options.some((o) => o.value === String(val))
+      ) {
+        throw new BadRequestException(`Invalid option for "${field.label}".`);
+      }
+    }
+  }
+
+  async listProjects(user: LoggedInUser) {
+    const projects = await this.projectRepo.find({
+      where: { organization_id: user.organizationId, status: Status.ACTIVE },
+      order: { created_at: 'DESC' },
+    });
+    const tasks = await this.taskRepo.find({
+      where: {
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+        parent_task_id: IsNull(),
+      },
+      select: ['id', 'project_id'],
+    });
+    const counts = new Map<string, number>();
+    for (const t of tasks) {
+      counts.set(t.project_id, (counts.get(t.project_id) ?? 0) + 1);
+    }
+    return projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      key_prefix: p.key_prefix,
+      color: p.color,
+      health_status: p.health_status,
+      inbound_email_token: p.inbound_email_token,
+      task_count: counts.get(p.id) ?? 0,
+    }));
+  }
+
+  async createProject(user: LoggedInUser, dto: CreateWorkProjectDto) {
+    const rawPrefix =
+      dto.key_prefix ||
+      dto.name
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 4)
+        .toUpperCase() ||
+      'WRK';
+    const keyPrefix = rawPrefix.toUpperCase().slice(0, 12);
+
+    const project = await this.projectRepo.save(
+      this.projectRepo.create({
+        name: dto.name.trim(),
+        key_prefix: keyPrefix,
+        description: dto.description ?? '',
+        color: dto.color ?? '#6d28d9',
+        owner_id: user.userId,
+        health_status: 'ON_TRACK',
+        task_seq: 0,
+        inbound_email_token: randomBytes(12).toString('hex'),
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+
+    await this.ensureDefaultStatuses(user, project.id);
+    return project;
+  }
+
+  async updateProject(
+    user: LoggedInUser,
+    projectId: string,
+    dto: UpdateWorkProjectDto,
+  ) {
+    const project = await this.assertProject(user, projectId);
+    if (dto.owner_id !== undefined && dto.owner_id !== project.owner_id) {
+      const owner = await this.userRepo.findOne({
+        where: {
+          id: dto.owner_id,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+      });
+      if (!owner) {
+        throw new BadRequestException(
+          'Owner must be an active member of this organisation.',
+        );
+      }
+      project.owner_id = dto.owner_id;
+    }
+    if (dto.name !== undefined) project.name = dto.name.trim();
+    if (dto.description !== undefined) project.description = dto.description;
+    if (dto.color !== undefined) project.color = dto.color;
+    if (dto.health_status !== undefined)
+      project.health_status = dto.health_status;
+    project.modified_by = user.userId;
+    return this.projectRepo.save(project);
+  }
+
+  /**
+   * Soft-deletes the project. Its tasks, statuses and other children are left
+   * in place but become unreachable, because every project-scoped read goes
+   * through assertProject and getMyFocus skips tasks of inactive projects.
+   */
+  async deleteProject(user: LoggedInUser, projectId: string) {
+    const project = await this.assertProject(user, projectId);
+    project.status = Status.DELETED;
+    project.inbound_email_token = null;
+    project.modified_by = user.userId;
+    await this.projectRepo.save(project);
+    return { deleted: true };
+  }
+
+  async getMyFocus(user: LoggedInUser) {
+    const projects = await this.projectRepo.find({
+      where: { organization_id: user.organizationId, status: Status.ACTIVE },
+      select: ['id'],
+    });
+    if (projects.length === 0) return [];
+    return this.taskRepo.find({
+      where: {
+        organization_id: user.organizationId,
+        assignee_id: user.userId,
+        status: Status.ACTIVE,
+        project_id: In(projects.map((p) => p.id)),
+      },
+      order: { due_date: 'ASC', updated_at: 'DESC' },
+    });
+  }
+
+  async getProjectBoard(user: LoggedInUser, projectId: string) {
+    const project = await this.assertProject(user, projectId);
+    const statuses = await this.ensureDefaultStatuses(user, projectId);
+    const customFields = await this.fieldRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { position: 'ASC' },
+    });
+    const tasks = await this.taskRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { position: 'ASC', created_at: 'DESC' },
+    });
+
+    const orgUsers = await this.userRepo.find({
+      where: { organization_id: user.organizationId, status: Status.ACTIVE },
+      take: 50,
+    });
+
+    const teamMembers = orgUsers.map((u) => ({
+      id: u.id,
+      name: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || u.email,
+      email: u.email,
+    }));
+
+    return { project, statuses, customFields, tasks, teamMembers };
+  }
+
+  async createStatus(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateWorkStatusDto,
+  ) {
+    await this.assertProject(user, projectId);
+    const existing = await this.ensureDefaultStatuses(user, projectId);
+    const nextPos = existing.length;
+
+    const entity = this.statusRepo.create({
+      project_id: projectId,
+      name: dto.name.trim(),
+      category: dto.category ?? 'TODO',
+      color: dto.color ?? '#6366f1',
+      position: nextPos,
+      wip_limit: dto.wip_limit ?? null,
+      is_default: false,
+      organization_id: user.organizationId,
+      enterprise_id: user.enterpriseId,
+      status: Status.ACTIVE,
+    });
+    return this.statusRepo.save(entity);
+  }
+
+  async updateStatus(
+    user: LoggedInUser,
+    statusId: string,
+    dto: UpdateWorkStatusDto,
+  ) {
+    const existing = await this.statusRepo.findOne({
+      where: {
+        id: statusId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!existing) throw new NotFoundException('Status not found.');
+
+    Object.assign(existing, {
+      ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+      ...(dto.category !== undefined ? { category: dto.category } : {}),
+      ...(dto.color !== undefined ? { color: dto.color } : {}),
+      ...(dto.position !== undefined ? { position: dto.position } : {}),
+      ...(dto.wip_limit !== undefined ? { wip_limit: dto.wip_limit } : {}),
+      ...(dto.allowed_next_status_ids !== undefined
+        ? { allowed_next_status_ids: dto.allowed_next_status_ids }
+        : {}),
+      ...(dto.require_resolution !== undefined
+        ? { require_resolution: dto.require_resolution }
+        : {}),
+    });
+    return this.statusRepo.save(existing);
+  }
+
+  async deleteStatus(user: LoggedInUser, statusId: string) {
+    const existing = await this.statusRepo.findOne({
+      where: {
+        id: statusId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!existing) throw new NotFoundException('Status not found.');
+
+    const tasksInStatus = await this.taskRepo.count({
+      where: {
+        status_id: statusId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (tasksInStatus > 0) {
+      throw new BadRequestException(
+        'Move or delete tasks in this status before deleting it.',
+      );
+    }
+
+    existing.status = Status.DELETED;
+    await this.statusRepo.save(existing);
+    return { deleted: true };
+  }
+
+  async createCustomField(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateCustomFieldDto,
+  ) {
+    await this.assertProject(user, projectId);
+    const existing = await this.fieldRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    const key = dto.label
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+
+    if (!key) {
+      throw new BadRequestException('Invalid field label.');
+    }
+
+    const field = this.fieldRepo.create({
+      project_id: projectId,
+      key,
+      label: dto.label.trim(),
+      field_type: dto.field_type,
+      options: dto.options ?? [],
+      is_required: dto.is_required ?? false,
+      show_on_card: dto.show_on_card ?? true,
+      position: existing.length,
+      organization_id: user.organizationId,
+      enterprise_id: user.enterpriseId,
+      status: Status.ACTIVE,
+    });
+    return this.fieldRepo.save(field);
+  }
+
+  async deleteCustomField(user: LoggedInUser, fieldId: string) {
+    const field = await this.fieldRepo.findOne({
+      where: {
+        id: fieldId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!field) throw new NotFoundException('Custom field not found.');
+    field.status = Status.DELETED;
+    await this.fieldRepo.save(field);
+    return { deleted: true };
+  }
+
+  async createTask(
+    user: LoggedInUser,
+    projectId: string,
+    dto: CreateWorkTaskDto,
+  ) {
+    const project = await this.assertProject(user, projectId);
+    const statuses = await this.ensureDefaultStatuses(user, projectId);
+    const targetStatus =
+      (dto.status_id && statuses.find((s) => s.id === dto.status_id)) ||
+      statuses.find((s) => s.is_default) ||
+      statuses[0];
+
+    const fields = await this.fieldRepo.find({
+      where: {
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    const customValues = dto.custom_values ?? {};
+    this.validateCustomValues(fields, customValues, true);
+
+    project.task_seq = (project.task_seq ?? 0) + 1;
+    await this.projectRepo.save(project);
+    const taskKey = `${project.key_prefix}-${project.task_seq}`;
+
+    const task = this.taskRepo.create({
+      project_id: projectId,
+      task_key: taskKey,
+      parent_task_id: dto.parent_task_id ?? null,
+      sprint_id: dto.sprint_id ?? null,
+      epic_id: dto.epic_id ?? null,
+      status_id: targetStatus.id,
+      task_type: dto.parent_task_id ? 'SUB_ITEM' : (dto.task_type ?? 'TASK'),
+      title: dto.title.trim(),
+      description: dto.description ?? '',
+      priority: dto.priority ?? 'MEDIUM',
+      assignee_id: dto.assignee_id ?? null,
+      reporter_id: user.userId,
+      start_date: dto.start_date ?? null,
+      due_date: dto.due_date ?? null,
+      story_points: dto.story_points ?? null,
+      is_triage: dto.is_triage ?? false,
+      position: project.task_seq * 1000,
+      is_flagged: false,
+      labels: dto.labels ?? [],
+      custom_values: customValues,
+      organization_id: user.organizationId,
+      enterprise_id: user.enterpriseId,
+      status: Status.ACTIVE,
+    });
+
+    const saved = await this.taskRepo.save(task);
+    await this.logActivity(user, saved.id, 'CREATED', null, null, saved.title);
+    await this.extrasService?.runTaskCreatedAutomations(
+      automationContextFor(user),
+      saved,
+    );
+    return saved;
+  }
+
+  async getTaskDetail(user: LoggedInUser, taskId: string) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    const [subItems, comments, activities] = await Promise.all([
+      this.taskRepo.find({
+        where: {
+          parent_task_id: task.id,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { created_at: 'ASC' },
+      }),
+      this.commentRepo.find({
+        where: {
+          task_id: task.id,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { created_at: 'ASC' },
+      }),
+      this.activityRepo.find({
+        where: {
+          task_id: task.id,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { created_at: 'DESC' },
+      }),
+    ]);
+
+    return { task, subItems, comments, activities };
+  }
+
+  async updateTask(user: LoggedInUser, taskId: string, dto: UpdateWorkTaskDto) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    if (dto.custom_values) {
+      const fields = await this.fieldRepo.find({
+        where: {
+          project_id: task.project_id,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+      });
+      const merged = { ...task.custom_values, ...dto.custom_values };
+      this.validateCustomValues(fields, merged, false);
+      task.custom_values = merged;
+    }
+
+    const previousStatusId = task.status_id;
+    if (dto.status_id && dto.status_id !== task.status_id) {
+      const [currentStatus, nextStatus] = await Promise.all([
+        this.statusRepo.findOne({
+          where: { id: task.status_id, status: Status.ACTIVE },
+        }),
+        this.statusRepo.findOne({
+          where: { id: dto.status_id, status: Status.ACTIVE },
+        }),
+      ]);
+      if (
+        currentStatus?.allowed_next_status_ids &&
+        currentStatus.allowed_next_status_ids.length > 0 &&
+        !currentStatus.allowed_next_status_ids.includes(dto.status_id)
+      ) {
+        throw new BadRequestException(
+          `Transition from "${currentStatus.name}" to "${nextStatus?.name ?? 'target'}" is not allowed by workflow rules.`,
+        );
+      }
+      const nextResolution =
+        dto.resolution !== undefined ? dto.resolution : task.resolution;
+      if (nextStatus?.require_resolution && !nextResolution) {
+        throw new BadRequestException(
+          `Resolution is required before moving to "${nextStatus.name}".`,
+        );
+      }
+
+      await this.logActivity(
+        user,
+        task.id,
+        'STATUS_CHANGED',
+        'status_id',
+        task.status_id,
+        dto.status_id,
+      );
+      task.status_id = dto.status_id;
+    }
+
+    if (dto.assignee_id !== undefined && dto.assignee_id !== task.assignee_id) {
+      await this.logActivity(
+        user,
+        task.id,
+        'ASSIGNEE_CHANGED',
+        'assignee_id',
+        task.assignee_id,
+        dto.assignee_id,
+      );
+      task.assignee_id = dto.assignee_id;
+    }
+
+    if (dto.title !== undefined) task.title = dto.title.trim();
+    if (dto.description !== undefined) task.description = dto.description;
+    if (dto.task_type !== undefined) task.task_type = dto.task_type;
+    if (dto.priority !== undefined) task.priority = dto.priority;
+    if (dto.due_date !== undefined) task.due_date = dto.due_date;
+    if (dto.start_date !== undefined) task.start_date = dto.start_date;
+    if (dto.sprint_id !== undefined) task.sprint_id = dto.sprint_id;
+    if (dto.epic_id !== undefined) task.epic_id = dto.epic_id;
+    if (dto.story_points !== undefined) task.story_points = dto.story_points;
+    if (dto.resolution !== undefined) task.resolution = dto.resolution;
+    if (dto.is_triage !== undefined) task.is_triage = dto.is_triage;
+    if (dto.position !== undefined) task.position = dto.position;
+    if (dto.is_flagged !== undefined) task.is_flagged = dto.is_flagged;
+    if (dto.labels !== undefined) task.labels = dto.labels;
+
+    const saved = await this.taskRepo.save(task);
+    // Only a real change fires rules; re-sending the same status does not.
+    if (saved.status_id !== previousStatusId) {
+      await this.extrasService?.runStatusChangedAutomations(
+        automationContextFor(user),
+        saved,
+        previousStatusId,
+      );
+    }
+    return saved;
+  }
+
+  async cloneTask(user: LoggedInUser, taskId: string) {
+    const original = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!original) throw new NotFoundException('Task not found.');
+    return this.createTask(user, original.project_id, {
+      title: `${original.title} (Copy)`,
+      description: original.description,
+      status_id: original.status_id,
+      task_type: original.task_type,
+      priority: original.priority,
+      assignee_id: original.assignee_id,
+      sprint_id: original.sprint_id,
+      epic_id: original.epic_id,
+      story_points: original.story_points,
+      labels: original.labels,
+      custom_values: original.custom_values,
+    });
+  }
+
+  async deleteTask(user: LoggedInUser, taskId: string) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+    task.status = Status.DELETED;
+    await this.taskRepo.save(task);
+    return { deleted: true };
+  }
+
+  async addComment(user: LoggedInUser, taskId: string, dto: AddWorkCommentDto) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    const comment = await this.commentRepo.save(
+      this.commentRepo.create({
+        task_id: taskId,
+        author_id: user.userId,
+        body: dto.body.trim(),
+        is_internal: dto.is_internal ?? false,
+        organization_id: user.organizationId,
+        enterprise_id: user.enterpriseId,
+        status: Status.ACTIVE,
+      }),
+    );
+    await this.logActivity(user, taskId, 'COMMENTED');
+    return comment;
+  }
+
+  private async findOwnComment(user: LoggedInUser, commentId: string) {
+    const comment = await this.commentRepo.findOne({
+      where: {
+        id: commentId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!comment) throw new NotFoundException('Comment not found.');
+    if (comment.author_id !== user.userId && !user.isPlatformAdmin) {
+      throw new ForbiddenException('You can only change your own comments.');
+    }
+    return comment;
+  }
+
+  async updateComment(
+    user: LoggedInUser,
+    commentId: string,
+    dto: UpdateWorkCommentDto,
+  ) {
+    const comment = await this.findOwnComment(user, commentId);
+    comment.body = dto.body.trim();
+    if (dto.is_internal !== undefined) comment.is_internal = dto.is_internal;
+    comment.modified_by = user.userId;
+    const saved = await this.commentRepo.save(comment);
+    await this.logActivity(user, comment.task_id, 'COMMENT_EDITED');
+    return saved;
+  }
+
+  async deleteComment(user: LoggedInUser, commentId: string) {
+    const comment = await this.findOwnComment(user, commentId);
+    comment.status = Status.DELETED;
+    comment.modified_by = user.userId;
+    await this.commentRepo.save(comment);
+    await this.logActivity(user, comment.task_id, 'COMMENT_DELETED');
+    return { deleted: true };
+  }
+}

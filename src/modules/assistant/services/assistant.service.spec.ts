@@ -51,6 +51,7 @@ describe('AssistantToolsService & AssistantService', () => {
       issuedLetterService as never,
       feedbackService as never,
       permissionResolver as never,
+      { listProjects: jest.fn(), getMyFocus: jest.fn(), createTask: jest.fn() } as never,
     );
     return { tools, leaveRequestService, issuedLetterService, feedbackService };
   };

@@ -13,6 +13,7 @@ import { IssuedLettersModule } from '../letter-management/issued-letters/issued-
 import { FeedbackModule } from '../feedback/feedback.module';
 import { RbacModule } from '../rbac/rbac.module';
 import { RedisModule } from '../../common/redis/redis.module';
+import { WorkModule } from '../work/work.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { RedisModule } from '../../common/redis/redis.module';
     FeedbackModule,
     RbacModule,
     RedisModule,
+    WorkModule,
   ],
   controllers: [AssistantController],
   providers: [AssistantService, AssistantToolsService],
