@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { WorkService } from './work.service';
+import { previewText, WorkService } from './work.service';
 import { WorkExtrasService } from './work-extras.service';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 
@@ -81,16 +81,41 @@ describe('WORK performance paths', () => {
     expect(taskRepo.find).not.toHaveBeenCalled();
   });
 
-  it('leaves descriptions out of the board, except for triage items', async () => {
+  it('sends a short preview instead of descriptions, and comment counts', async () => {
     const taskRepo = repo({
       find: jest.fn().mockResolvedValue([
         { id: 't-1', description: 'long markdown', is_triage: false },
         { id: 't-2', description: 'From: a@b.c\nbody', is_triage: true },
       ]),
     });
-    const board = await makeWorkService(taskRepo).getProjectBoard(user, 'p-1');
+    const service = makeWorkService(taskRepo);
+    (
+      service as unknown as { commentRepo: Record<string, unknown> }
+    ).commentRepo = repo({
+      createQueryBuilder: jest.fn(() =>
+        queryBuilder({ raw: [{ task_id: 't-1', count: '3' }] }),
+      ),
+    });
+    const board = await service.getProjectBoard(user, 'p-1');
     expect(board.tasks[0]).not.toHaveProperty('description');
+    expect(board.tasks[0]).toMatchObject({
+      description_preview: 'long markdown',
+      comment_count: 3,
+    });
     expect(board.tasks[1]).toHaveProperty('description', 'From: a@b.c\nbody');
+    expect(board.tasks[1]).toHaveProperty('comment_count', 0);
+  });
+
+  it('turns Markdown descriptions into short plain-text previews', () => {
+    expect(
+      previewText(
+        '## Goal\n\n**Ship** the [new page](http://x) for @[Ana](user:1)',
+      ),
+    ).toBe('Goal Ship the new page for @Ana');
+    expect(previewText(null)).toBe('');
+    const long = previewText('word '.repeat(60));
+    expect(long.length).toBeLessThanOrEqual(140);
+    expect(long.endsWith('…')).toBe(true);
   });
 
   it('bulk update applies each task and reports the ones that fail', async () => {

@@ -86,6 +86,25 @@ const DEFAULT_STATUSES: Array<{
   },
 ];
 
+const PREVIEW_LENGTH = 140;
+
+/** First few words of a Markdown description as plain text, for board cards. */
+export function previewText(markdown: string | null | undefined): string {
+  if (!markdown) return '';
+  const text = markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/@\[([^\]]+)\]\(user:[^)]+\)/g, '@$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_~`]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > PREVIEW_LENGTH
+    ? `${text.slice(0, PREVIEW_LENGTH - 1).trimEnd()}…`
+    : text;
+}
+
 @Injectable()
 export class WorkService {
   constructor(
@@ -355,15 +374,44 @@ export class WorkService {
       email: u.email,
     }));
 
-    // Descriptions can be long Markdown; the task drawer loads them on its own.
-    // Triage items keep theirs, the triage view shows the sender and body.
+    const commentCounts = await this.countComments(
+      user.organizationId,
+      tasks.map((t) => t.id),
+    );
+
+    // Descriptions can be long Markdown; the task drawer loads them on its own,
+    // so cards get a short plain-text preview. Triage items keep theirs, the
+    // triage view shows the sender and body.
     const boardTasks = tasks.map((t) => {
-      if (t.is_triage) return t;
-      const { description: _omitted, ...rest } = t;
-      return rest;
+      const comment_count = commentCounts.get(t.id) ?? 0;
+      if (t.is_triage) return { ...t, comment_count };
+      const { description, ...rest } = t;
+      return {
+        ...rest,
+        description_preview: previewText(description),
+        comment_count,
+      };
     });
 
     return { project, statuses, customFields, tasks: boardTasks, teamMembers };
+  }
+
+  /** Active comments per task, in one grouped query. */
+  private async countComments(
+    organizationId: string,
+    taskIds: string[],
+  ): Promise<Map<string, number>> {
+    if (!taskIds.length) return new Map();
+    const rows = await this.commentRepo
+      .createQueryBuilder('c')
+      .select('c.task_id', 'task_id')
+      .addSelect('COUNT(*)', 'count')
+      .where('c.organization_id = :organizationId', { organizationId })
+      .andWhere('c.status = :status', { status: Status.ACTIVE })
+      .andWhere('c.task_id IN (:...taskIds)', { taskIds })
+      .groupBy('c.task_id')
+      .getRawMany<{ task_id: string; count: string }>();
+    return new Map(rows.map((r) => [r.task_id, Number(r.count)]));
   }
 
   async createStatus(
