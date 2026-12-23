@@ -3,6 +3,7 @@ import { BaseEntity } from '../../../common/entities/base.entity';
 
 @Entity('work_time_logs')
 @Index(['organization_id', 'task_id'])
+@Index('IDX_work_time_logs_org_project', ['organization_id', 'project_id'])
 export class WorkTimeLog extends BaseEntity {
   @Column({ type: 'uuid' })
   project_id: string;

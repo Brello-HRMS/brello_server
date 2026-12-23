@@ -392,54 +392,65 @@ export class LeaveBalanceService {
         leaveYear: year,
       });
 
-    const data: GroupedBalanceView[] = [];
-
-    for (const emp of employees) {
-      const persisted = await this.balanceRepo.findForEmployee(
-        emp.employee_id,
+    const [persistedByEmployee, lwpTypes] = await Promise.all([
+      this.balanceRepo.findForEmployees(
+        employees.map((e) => e.employee_id),
         user.organizationId,
         year,
-      );
+      ),
+      employees.length
+        ? this.findLwpLeaveTypes(user.organizationId)
+        : Promise.resolve([]),
+    ]);
 
-      const lwpTypes = await this.findLwpLeaveTypes(user.organizationId);
-      const persistedLwpTypeIds = new Set(
-        persisted.filter((b) => b.is_unlimited).map((b) => b.leave_type_id),
-      );
-
-      const balanceViews: BalanceView[] = persisted.map((b) =>
-        this.toBalanceView(b, b.leave_type),
-      );
-
-      for (const lwp of lwpTypes) {
-        if (persistedLwpTypeIds.has(lwp.id)) continue;
-        const usage = await this.aggregateRequestsForLwp(
-          emp.employee_id,
-          lwp.id,
-          year,
-          user.organizationId,
+    const data: GroupedBalanceView[] = await Promise.all(
+      employees.map(async (emp): Promise<GroupedBalanceView> => {
+        const persisted = persistedByEmployee.get(emp.employee_id) ?? [];
+        const persistedLwpTypeIds = new Set(
+          persisted.filter((b) => b.is_unlimited).map((b) => b.leave_type_id),
         );
-        balanceViews.push(this.synthesizeUnlimitedView(lwp, usage));
-      }
 
-      const fullName = [emp.first_name, emp.middle_name, emp.last_name]
-        .filter(Boolean)
-        .join(' ');
+        const balanceViews: BalanceView[] = persisted.map((b) =>
+          this.toBalanceView(b, b.leave_type),
+        );
 
-      data.push({
-        employee_id: emp.employee_id,
-        employee_name: fullName || 'Unknown',
-        employee_code: emp.code,
-        department_name: emp.department_name,
-        designation_name: emp.designation_name,
-        employee_avatar_url:
-          emp.avatar_bucket && emp.avatar_key
-            ? `https://${emp.avatar_bucket}.s3.us-east-1.amazonaws.com/${emp.avatar_key}`
-            : null,
-        total_allocated: Number(emp.total_allocated),
-        total_available: Number(emp.total_available),
-        balances: balanceViews,
-      });
-    }
+        const missingLwp = lwpTypes.filter(
+          (lwp) => !persistedLwpTypeIds.has(lwp.id),
+        );
+        const usages = await Promise.all(
+          missingLwp.map((lwp) =>
+            this.aggregateRequestsForLwp(
+              emp.employee_id,
+              lwp.id,
+              year,
+              user.organizationId,
+            ),
+          ),
+        );
+        missingLwp.forEach((lwp, i) =>
+          balanceViews.push(this.synthesizeUnlimitedView(lwp, usages[i])),
+        );
+
+        const fullName = [emp.first_name, emp.middle_name, emp.last_name]
+          .filter(Boolean)
+          .join(' ');
+
+        return {
+          employee_id: emp.employee_id,
+          employee_name: fullName || 'Unknown',
+          employee_code: emp.code,
+          department_name: emp.department_name,
+          designation_name: emp.designation_name,
+          employee_avatar_url:
+            emp.avatar_bucket && emp.avatar_key
+              ? `https://${emp.avatar_bucket}.s3.us-east-1.amazonaws.com/${emp.avatar_key}`
+              : null,
+          total_allocated: Number(emp.total_allocated),
+          total_available: Number(emp.total_available),
+          balances: balanceViews,
+        };
+      }),
+    );
 
     return {
       data,

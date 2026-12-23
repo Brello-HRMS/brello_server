@@ -13,6 +13,9 @@ import { Department } from '../../departments/entities/department.entity';
 import { Designation } from '../../designations/entities/designation.entity';
 
 @Entity('users')
+@Index('IDX_users_org_status', ['organization_id', 'status'])
+@Index('IDX_users_department', ['department_id'])
+@Index('IDX_users_reports_to', ['reports_to_id'])
 export class User extends BaseEntity {
   @Column({ type: 'varchar', length: 100 })
   first_name: string;

@@ -63,6 +63,24 @@ export class OrganizationSubscriptionRepository {
     });
   }
 
+  // Lean variant of findLatestByOrganization for the per-write
+  // ActiveSubscriptionGuard: only the columns it reads, no plan join.
+  async findLatestStatusByOrganization(
+    organizationId: string,
+  ): Promise<Pick<
+    OrganizationSubscription,
+    'sub_status' | 'grace_period_ends_at'
+  > | null> {
+    return this.repository.findOne({
+      select: { id: true, sub_status: true, grace_period_ends_at: true },
+      where: {
+        organization_id: organizationId,
+        status: Status.ACTIVE,
+      },
+      order: { created_at: 'DESC' },
+    });
+  }
+
   // Returns the newest subscription row for the org regardless of sub_status
   // (including CANCELLED) so billing overview & re-subscription can inspect it.
   async findLatestByOrganization(

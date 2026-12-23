@@ -20,6 +20,17 @@ describe('WorkService', () => {
         task_seq: 2,
       }),
       save: jest.fn(async (x) => x),
+      // Atomic task_seq increment: UPDATE … RETURNING task_seq
+      createQueryBuilder: jest.fn(() => {
+        const qb = {
+          update: () => qb,
+          set: () => qb,
+          where: () => qb,
+          returning: () => qb,
+          execute: jest.fn().mockResolvedValue({ raw: [{ task_seq: 3 }] }),
+        };
+        return qb;
+      }),
     };
     const userRepo = { find: jest.fn().mockResolvedValue([]) };
     const statusRepo = {

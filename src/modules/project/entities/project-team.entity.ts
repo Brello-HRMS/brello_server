@@ -5,11 +5,14 @@ import {
   ManyToOne,
   JoinColumn,
   CreateDateColumn,
+  Index,
 } from 'typeorm';
 import { Project } from './project.entity';
 import { User } from '../../user/entities/user.entity';
 
 @Entity('project_team_mappings')
+@Index('IDX_project_team_user', ['user_id'])
+@Index('IDX_project_team_project', ['project_id'])
 export class ProjectTeam {
   @PrimaryGeneratedColumn('uuid')
   id: string;

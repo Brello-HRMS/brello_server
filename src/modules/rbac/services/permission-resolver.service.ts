@@ -41,6 +41,35 @@ export interface PermissionResult {
 }
 
 /**
+ * Short-lived, per-process cache of resolved permissions.
+ *
+ * AccessGuard can call hasPermission several times per request (module ×
+ * action), and the webapp fires many requests in parallel on page load. Each
+ * uncached resolve costs ~5–7 queries, so results are cached per
+ * (user, org, app) for a few seconds and concurrent lookups share one promise.
+ * Writes that change roles, module access or subscriptions call
+ * invalidatePermissionCache(); other instances converge within the TTL.
+ */
+const PERMISSION_CACHE_TTL_MS = 15_000;
+const PERMISSION_CACHE_MAX_ENTRIES = 2_000;
+const permissionCache = new Map<
+  string,
+  { expiresAt: number; value: Promise<PermissionResult> }
+>();
+
+/** Drop cached permissions (all, or only those of one organization). */
+export function invalidatePermissionCache(organizationId?: string): void {
+  if (!organizationId) {
+    permissionCache.clear();
+    return;
+  }
+  const marker = `:${organizationId}:`;
+  for (const key of permissionCache.keys()) {
+    if (key.includes(marker)) permissionCache.delete(key);
+  }
+}
+
+/**
  * PermissionResolverService
  *
  * Core engine for resolving a user's effective permissions within an app.
@@ -84,15 +113,36 @@ export class PermissionResolverService {
    * Resolve effective permissions for a user within a specific app.
    */
   async resolve(user: LoggedInUser): Promise<PermissionResult> {
-    const { userId, organizationId, appId } = user;
-    const planId = await this.getActivePlanId(organizationId);
+    const key = `${user.userId}:${user.organizationId}:${user.appId}`;
+    const now = Date.now();
+    const hit = permissionCache.get(key);
+    if (hit && hit.expiresAt > now) return hit.value;
 
-    // Step 1: Get active roles for this user in this org + app (including role_apps)
-    const activeRoles = await this.getRolesForUser(
-      userId,
-      organizationId,
-      appId,
-    );
+    const value = this.resolveUncached(user);
+    if (permissionCache.size >= PERMISSION_CACHE_MAX_ENTRIES) {
+      const oldest = permissionCache.keys().next().value;
+      if (oldest !== undefined) permissionCache.delete(oldest);
+    }
+    permissionCache.set(key, {
+      expiresAt: now + PERMISSION_CACHE_TTL_MS,
+      value,
+    });
+    // Never keep a failed lookup.
+    value.catch(() => {
+      if (permissionCache.get(key)?.value === value)
+        permissionCache.delete(key);
+    });
+    return value;
+  }
+
+  private async resolveUncached(user: LoggedInUser): Promise<PermissionResult> {
+    const { userId, organizationId, appId } = user;
+
+    // Step 1: plan + active roles for this user in this org + app (including role_apps)
+    const [planId, activeRoles] = await Promise.all([
+      this.getActivePlanId(organizationId),
+      this.getRolesForUser(userId, organizationId, appId),
+    ]);
     if (!activeRoles.length) {
       return this.emptyResult(planId);
     }
@@ -104,28 +154,31 @@ export class PermissionResolverService {
         (r.roleName ?? '').toUpperCase() === 'OWNER',
     );
 
-    const allModules = await this.appModuleRepo.find({
-      where: { app_id: appId, status: Status.ACTIVE },
-      order: { wbs_code: 'ASC' },
-    });
-
     // Step 2: Role-based permissions.
     // An org OWNER with an active/trial/grace plan receives full access to every
     // module & action in this app before applyPlanRestrictions narrows it strictly
     // to the chosen subscription plan.
+    const ownerFullAccess = isOwner && !!planId;
+    const [allModules, ownerActionNames, roleAggregate] = await Promise.all([
+      this.appModuleRepo.find({
+        where: { app_id: appId, status: Status.ACTIVE },
+        order: { wbs_code: 'ASC' },
+      }),
+      ownerFullAccess ? this.getAllActiveActionNames() : Promise.resolve([]),
+      ownerFullAccess
+        ? Promise.resolve(null)
+        : this.aggregateRolePermissions(roleIds),
+    ]);
+
     let rolePermissions: Map<string, Set<string>>;
-    if (isOwner && planId) {
-      const allActionNames = await this.getAllActiveActionNames();
-      rolePermissions = new Map<string, Set<string>>();
-      if (allActionNames.length > 0) {
-        for (const mod of allModules) {
-          rolePermissions.set(mod.id, new Set(allActionNames));
-        }
-      } else {
-        rolePermissions = await this.aggregateRolePermissions(roleIds);
+    if (ownerActionNames.length > 0) {
+      rolePermissions = new Map();
+      for (const mod of allModules) {
+        rolePermissions.set(mod.id, new Set(ownerActionNames));
       }
     } else {
-      rolePermissions = await this.aggregateRolePermissions(roleIds);
+      rolePermissions =
+        roleAggregate ?? (await this.aggregateRolePermissions(roleIds));
     }
 
     // Step 3 & 4: Apply plan restrictions (AND logic)

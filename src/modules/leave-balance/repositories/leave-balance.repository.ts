@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { LeaveBalance } from '../entities/leave-balance.entity';
 import { Status } from '../../../common/enums';
 
@@ -86,6 +86,32 @@ export class LeaveBalanceRepository {
       relations: ['leave_type'],
       order: { created_at: 'ASC' },
     });
+  }
+
+  /** Balances for many employees in one query, in created_at order. */
+  async findForEmployees(
+    employeeIds: string[],
+    organizationId: string,
+    leaveYear: number,
+  ): Promise<Map<string, LeaveBalance[]>> {
+    const byEmployee = new Map<string, LeaveBalance[]>();
+    if (!employeeIds.length) return byEmployee;
+    const rows = await this.repo.find({
+      where: {
+        employee_id: In(employeeIds),
+        organization_id: organizationId,
+        leave_year: leaveYear,
+        status: Status.ACTIVE,
+      },
+      relations: ['leave_type'],
+      order: { created_at: 'ASC' },
+    });
+    for (const row of rows) {
+      const list = byEmployee.get(row.employee_id);
+      if (list) list.push(row);
+      else byEmployee.set(row.employee_id, [row]);
+    }
+    return byEmployee;
   }
 
   async findOneFor(

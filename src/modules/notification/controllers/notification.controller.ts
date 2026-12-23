@@ -9,6 +9,7 @@ import {
   Param,
   UseGuards,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
@@ -25,9 +26,35 @@ import {
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  NOTIFICATION_PAGE_DEFAULT,
+  NOTIFICATION_PAGE_MAX,
+  NotificationPage,
+} from '../repositories/notification.repository';
+
+function toPage(limit?: string, before?: string): NotificationPage {
+  return {
+    limit: limit ? Number(limit) : undefined,
+    before: before ? new Date(before) : undefined,
+  };
+}
+
+const PAGE_QUERY_DOCS = [
+  {
+    name: 'limit',
+    required: false,
+    description: `Max items (default ${NOTIFICATION_PAGE_DEFAULT}, max ${NOTIFICATION_PAGE_MAX})`,
+  },
+  {
+    name: 'before',
+    required: false,
+    description: 'ISO timestamp; return items created before it',
+  },
+] as const;
 
 @ApiTags('Notifications')
 @ApiBearerAuth()
@@ -45,10 +72,16 @@ export class NotificationController {
   @ApiOperation({
     summary: 'Get all active in-app notifications for the current user',
   })
+  @ApiQuery(PAGE_QUERY_DOCS[0])
+  @ApiQuery(PAGE_QUERY_DOCS[1])
   @ApiResponse({ status: 200, description: 'List of in-app notifications' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getAll(@LoggedInUser() user: LoggedInUserInterface) {
-    return this.inAppNotificationService.getAll(user);
+  async getAll(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Query('limit') limit?: string,
+    @Query('before') before?: string,
+  ) {
+    return this.inAppNotificationService.getAll(user, toPage(limit, before));
   }
 
   @Get('unread-count')
@@ -74,9 +107,15 @@ export class NotificationController {
     status: 200,
     description: 'List of unread in-app notifications',
   })
+  @ApiQuery(PAGE_QUERY_DOCS[0])
+  @ApiQuery(PAGE_QUERY_DOCS[1])
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getUnread(@LoggedInUser() user: LoggedInUserInterface) {
-    return this.inAppNotificationService.getUnread(user);
+  async getUnread(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Query('limit') limit?: string,
+    @Query('before') before?: string,
+  ) {
+    return this.inAppNotificationService.getUnread(user, toPage(limit, before));
   }
 
   @Patch('read-all')

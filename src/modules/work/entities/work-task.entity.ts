@@ -7,6 +7,10 @@ export type WorkTaskPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
 @Entity('work_tasks')
 @Index(['organization_id', 'project_id', 'status_id'])
 @Index(['organization_id', 'assignee_id'])
+// Named so the migration and TypeORM sync agree on them
+@Index('IDX_work_tasks_org_sprint', ['organization_id', 'sprint_id'])
+@Index('IDX_work_tasks_parent', ['parent_task_id'])
+@Index('IDX_work_tasks_org_epic', ['organization_id', 'epic_id'])
 export class WorkTask extends BaseEntity {
   @Column({ type: 'uuid' })
   project_id: string;

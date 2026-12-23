@@ -1,5 +1,8 @@
 import { Status } from '../../../common/enums';
-import { PermissionResolverService } from './permission-resolver.service';
+import {
+  PermissionResolverService,
+  invalidatePermissionCache,
+} from './permission-resolver.service';
 import { SubscriptionStatus } from '../../plan/entities/organization-subscription.entity';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 
@@ -12,6 +15,8 @@ const user: LoggedInUser = {
 };
 
 describe('PermissionResolverService', () => {
+  afterEach(() => invalidatePermissionCache());
+
   it('returns empty permissions when user has no active roles in org + app', async () => {
     const userRoleMapRepo: any = {
       createQueryBuilder: jest.fn(() => ({
@@ -253,5 +258,67 @@ describe('PermissionResolverService', () => {
     expect(res.planId).toBe('plan-free');
     expect(res.modules.map((m) => m.code)).toEqual(['DASHBOARD']);
     expect([...res.modules[0].actions]).toEqual(['View', 'Create']);
+  });
+
+  describe('caching', () => {
+    function build() {
+      const getRawMany = jest.fn().mockResolvedValue([]);
+      const userRoleMapRepo: any = {
+        createQueryBuilder: jest.fn(() => ({
+          innerJoin: jest.fn().mockReturnThis(),
+          leftJoin: jest.fn().mockReturnThis(),
+          select: jest.fn().mockReturnThis(),
+          addSelect: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          distinct: jest.fn().mockReturnThis(),
+          getRawMany,
+        })),
+      };
+      const subRepo: any = { findOne: jest.fn().mockResolvedValue(null) };
+      const service = new PermissionResolverService(
+        userRoleMapRepo,
+        {} as any,
+        {} as any,
+        subRepo,
+        {} as any,
+        {} as any,
+      );
+      return { service, getRawMany, subRepo };
+    }
+
+    it('shares one resolution across concurrent and repeated checks', async () => {
+      const { service, getRawMany } = build();
+      await Promise.all([
+        service.hasPermission(user, 'A', 'view'),
+        service.hasPermission(user, 'A', 'edit'),
+        service.resolve(user),
+      ]);
+      await service.hasPermission(user, 'B', 'view');
+      expect(getRawMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('keys the cache by user, organization and app', async () => {
+      const { service, getRawMany } = build();
+      await service.resolve(user);
+      await service.resolve({ ...user, appId: 'app-employee' });
+      await service.resolve({ ...user, organizationId: 'org-2' });
+      expect(getRawMany).toHaveBeenCalledTimes(3);
+    });
+
+    it('resolves again after invalidation', async () => {
+      const { service, getRawMany } = build();
+      await service.resolve(user);
+      invalidatePermissionCache('org-1');
+      await service.resolve(user);
+      expect(getRawMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not keep a failed resolution', async () => {
+      const { service, subRepo } = build();
+      subRepo.findOne.mockRejectedValueOnce(new Error('db down'));
+      await expect(service.resolve(user)).rejects.toThrow('db down');
+      await expect(service.resolve(user)).resolves.toBeDefined();
+    });
   });
 });

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { Status } from '../../../common/enums';
 import { User } from '../../user/entities/user.entity';
@@ -22,6 +22,8 @@ import { WorkNotificationService } from './work-notification.service';
 import { extractMentionedUserIds } from '../utils/work-mentions';
 import {
   AddWorkCommentDto,
+  BulkDeleteWorkTasksDto,
+  BulkUpdateWorkTasksDto,
   CreateCustomFieldDto,
   CreateWorkProjectDto,
   CreateWorkStatusDto,
@@ -201,18 +203,17 @@ export class WorkService {
       where: { organization_id: user.organizationId, status: Status.ACTIVE },
       order: { created_at: 'DESC' },
     });
-    const tasks = await this.taskRepo.find({
-      where: {
-        organization_id: user.organizationId,
-        status: Status.ACTIVE,
-        parent_task_id: IsNull(),
-      },
-      select: ['id', 'project_id'],
-    });
-    const counts = new Map<string, number>();
-    for (const t of tasks) {
-      counts.set(t.project_id, (counts.get(t.project_id) ?? 0) + 1);
-    }
+    // Counted in the database, not by loading every task id
+    const rows = await this.taskRepo
+      .createQueryBuilder('t')
+      .select('t.project_id', 'project_id')
+      .addSelect('COUNT(*)', 'count')
+      .where('t.organization_id = :org', { org: user.organizationId })
+      .andWhere('t.status = :active', { active: Status.ACTIVE })
+      .andWhere('t.parent_task_id IS NULL')
+      .groupBy('t.project_id')
+      .getRawMany<{ project_id: string; count: string }>();
+    const counts = new Map(rows.map((r) => [r.project_id, Number(r.count)]));
     return projects.map((p) => ({
       id: p.id,
       name: p.name,
@@ -346,7 +347,15 @@ export class WorkService {
       email: u.email,
     }));
 
-    return { project, statuses, customFields, tasks, teamMembers };
+    // Descriptions can be long Markdown; the task drawer loads them on its own.
+    // Triage items keep theirs, the triage view shows the sender and body.
+    const boardTasks = tasks.map((t) => {
+      if (t.is_triage) return t;
+      const { description: _omitted, ...rest } = t;
+      return rest;
+    });
+
+    return { project, statuses, customFields, tasks: boardTasks, teamMembers };
   }
 
   async createStatus(
@@ -506,8 +515,16 @@ export class WorkService {
     const customValues = dto.custom_values ?? {};
     this.validateCustomValues(fields, customValues, true);
 
-    project.task_seq = (project.task_seq ?? 0) + 1;
-    await this.projectRepo.save(project);
+    // One atomic increment, so two tasks created at once never share a key
+    const seqResult = await this.projectRepo
+      .createQueryBuilder()
+      .update(WorkProject)
+      .set({ task_seq: () => 'COALESCE(task_seq, 0) + 1' })
+      .where('id = :id', { id: project.id })
+      .returning('task_seq')
+      .execute();
+    const raw = seqResult.raw as Array<{ task_seq: number }>;
+    project.task_seq = Number(raw[0].task_seq);
     const taskKey = `${project.key_prefix}-${project.task_seq}`;
 
     const task = this.taskRepo.create({
@@ -612,14 +629,14 @@ export class WorkService {
     const previousStatusId = task.status_id;
     const previousAssigneeId = task.assignee_id;
     if (dto.status_id && dto.status_id !== task.status_id) {
-      const [currentStatus, nextStatus] = await Promise.all([
-        this.statusRepo.findOne({
-          where: { id: task.status_id, status: Status.ACTIVE },
-        }),
-        this.statusRepo.findOne({
-          where: { id: dto.status_id, status: Status.ACTIVE },
-        }),
-      ]);
+      const pair = await this.statusRepo.find({
+        where: {
+          id: In([task.status_id, dto.status_id]),
+          status: Status.ACTIVE,
+        },
+      });
+      const currentStatus = pair.find((s) => s.id === task.status_id);
+      const nextStatus = pair.find((s) => s.id === dto.status_id);
       if (
         currentStatus?.allowed_next_status_ids &&
         currentStatus.allowed_next_status_ids.length > 0 &&
@@ -693,6 +710,64 @@ export class WorkService {
       );
     }
     return saved;
+  }
+
+  /**
+   * Applies one change to many tasks in a single request. Each task goes
+   * through updateTask, so workflow rules, history, automations and
+   * notifications behave exactly as for a single edit. A task that fails
+   * (e.g. a blocked transition) is reported and the rest still apply.
+   */
+  async bulkUpdateTasks(
+    user: LoggedInUser,
+    projectId: string,
+    dto: BulkUpdateWorkTasksDto,
+  ) {
+    await this.assertProject(user, projectId);
+    const inProject = await this.taskRepo.find({
+      where: {
+        id: In(dto.task_ids),
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      select: ['id'],
+    });
+    const valid = new Set(inProject.map((t) => t.id));
+
+    const updated: WorkTask[] = [];
+    const failed: Array<{ id: string; message: string }> = [];
+    for (const id of dto.task_ids) {
+      if (!valid.has(id)) {
+        failed.push({ id, message: 'Task not found in this project.' });
+        continue;
+      }
+      try {
+        updated.push(await this.updateTask(user, id, dto.patch));
+      } catch (err) {
+        failed.push({ id, message: (err as Error).message });
+      }
+    }
+    return { updated, failed };
+  }
+
+  /** Soft-deletes many tasks of one project with a single statement */
+  async bulkDeleteTasks(
+    user: LoggedInUser,
+    projectId: string,
+    dto: BulkDeleteWorkTasksDto,
+  ) {
+    await this.assertProject(user, projectId);
+    const result = await this.taskRepo.update(
+      {
+        id: In(dto.task_ids),
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      { status: Status.DELETED, modified_by: user.userId },
+    );
+    return { deleted: result.affected ?? 0 };
   }
 
   async cloneTask(user: LoggedInUser, taskId: string) {

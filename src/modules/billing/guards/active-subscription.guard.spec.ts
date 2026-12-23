@@ -26,7 +26,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
 
   beforeEach(() => {
     reflector = { getAllAndOverride: jest.fn(() => false) };
-    subRepo = { findLatestByOrganization: jest.fn() };
+    subRepo = { findLatestStatusByOrganization: jest.fn() };
     jwtService = {
       verifyAsync: jest.fn(async () => ({
         userId: 'u-1',
@@ -44,7 +44,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
   });
 
   it('allows GET/HEAD/OPTIONS read requests even when subscription is EXPIRED', async () => {
-    subRepo.findLatestByOrganization.mockResolvedValue({
+    subRepo.findLatestStatusByOrganization.mockResolvedValue({
       sub_status: SubscriptionStatus.EXPIRED,
     });
 
@@ -59,7 +59,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
   });
 
   it('blocks POST/PUT/PATCH/DELETE mutating requests with 403 SUBSCRIPTION_EXPIRED when expired', async () => {
-    subRepo.findLatestByOrganization.mockResolvedValue({
+    subRepo.findLatestStatusByOrganization.mockResolvedValue({
       sub_status: SubscriptionStatus.EXPIRED,
     });
 
@@ -77,7 +77,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
   });
 
   it('blocks writes when GRACE period has also passed', async () => {
-    subRepo.findLatestByOrganization.mockResolvedValue({
+    subRepo.findLatestStatusByOrganization.mockResolvedValue({
       sub_status: SubscriptionStatus.GRACE,
       grace_period_ends_at: new Date(Date.now() - 3600_000),
     });
@@ -94,7 +94,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
   });
 
   it('allows billing and auth mutations even when subscription is EXPIRED', async () => {
-    subRepo.findLatestByOrganization.mockResolvedValue({
+    subRepo.findLatestStatusByOrganization.mockResolvedValue({
       sub_status: SubscriptionStatus.EXPIRED,
     });
 
@@ -120,7 +120,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
   });
 
   it('allows writes when subscription is ACTIVE or user is platform admin', async () => {
-    subRepo.findLatestByOrganization.mockResolvedValue({
+    subRepo.findLatestStatusByOrganization.mockResolvedValue({
       sub_status: SubscriptionStatus.ACTIVE,
     });
 
@@ -134,7 +134,7 @@ describe('ActiveSubscriptionGuard (Read-Only on Expiry)', () => {
       ),
     ).resolves.toBe(true);
 
-    subRepo.findLatestByOrganization.mockResolvedValue({
+    subRepo.findLatestStatusByOrganization.mockResolvedValue({
       sub_status: SubscriptionStatus.EXPIRED,
     });
     jwtService.verifyAsync.mockResolvedValue({

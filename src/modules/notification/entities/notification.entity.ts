@@ -1,8 +1,17 @@
-import { Entity, Column } from 'typeorm';
+import { Entity, Column, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { NotificationType } from '../../../common/enums/notification-type.enum';
 
 @Entity('notifications')
+@Index('IDX_notifications_user_feed', [
+  'user_id',
+  'type',
+  'status',
+  'created_at',
+])
+@Index('IDX_notifications_user_unread', ['user_id'], {
+  where: '"is_read" = false',
+})
 export class Notification extends BaseEntity {
   @Column({ name: 'user_id', type: 'uuid' })
   user_id: string;

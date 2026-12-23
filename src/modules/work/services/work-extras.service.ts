@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { Status } from '../../../common/enums';
 import { WorkSprint } from '../entities/work-sprint.entity';
@@ -756,78 +756,114 @@ export class WorkExtrasService {
   }
 
   async getProjectInsights(user: LoggedInUser, projectId: string) {
-    const [statuses, tasks, sprints, timeLogs] = await Promise.all([
-      this.statusRepo.find({
-        where: {
-          project_id: projectId,
-          organization_id: user.organizationId,
-          status: Status.ACTIVE,
-        },
-        order: { position: 'ASC' },
-      }),
-      this.taskRepo.find({
-        where: {
-          project_id: projectId,
-          organization_id: user.organizationId,
-          status: Status.ACTIVE,
-          parent_task_id: IsNull(),
-        },
-      }),
-      this.sprintRepo.find({
-        where: {
-          project_id: projectId,
-          organization_id: user.organizationId,
-          status: Status.ACTIVE,
-        },
-        order: { created_at: 'ASC' },
-      }),
-      this.timeRepo.find({
-        where: {
-          project_id: projectId,
-          organization_id: user.organizationId,
-          status: Status.ACTIVE,
-        },
-      }),
-    ]);
+    const org = user.organizationId;
+    // Counts and sums run in the database: only aggregates come back, not rows
+    const topLevel = () =>
+      this.taskRepo
+        .createQueryBuilder('t')
+        .where('t.organization_id = :org', { org })
+        .andWhere('t.project_id = :projectId', { projectId })
+        .andWhere('t.status = :active', { active: Status.ACTIVE })
+        .andWhere('t.parent_task_id IS NULL');
+
+    const [statuses, statusRows, sprints, epics, epicRows, timeRow] =
+      await Promise.all([
+        this.statusRepo.find({
+          where: {
+            project_id: projectId,
+            organization_id: org,
+            status: Status.ACTIVE,
+          },
+          order: { position: 'ASC' },
+        }),
+        topLevel()
+          .select('t.status_id', 'status_id')
+          .addSelect('COUNT(*)', 'count')
+          .addSelect('SUM(CASE WHEN t.is_flagged THEN 1 ELSE 0 END)', 'flagged')
+          .addSelect('SUM(CASE WHEN t.is_triage THEN 1 ELSE 0 END)', 'triage')
+          .groupBy('t.status_id')
+          .getRawMany<{
+            status_id: string;
+            count: string;
+            flagged: string;
+            triage: string;
+          }>(),
+        this.sprintRepo.find({
+          where: {
+            project_id: projectId,
+            organization_id: org,
+            status: Status.ACTIVE,
+          },
+          order: { created_at: 'ASC' },
+        }),
+        topLevel()
+          .andWhere('t.task_type = :epic', { epic: 'EPIC' })
+          .select(['t.id', 't.task_key', 't.title'])
+          .getMany(),
+        topLevel()
+          .andWhere('t.epic_id IS NOT NULL')
+          .select('t.epic_id', 'epic_id')
+          .addSelect('t.status_id', 'status_id')
+          .addSelect('COUNT(*)', 'count')
+          .groupBy('t.epic_id')
+          .addGroupBy('t.status_id')
+          .getRawMany<{ epic_id: string; status_id: string; count: string }>(),
+        this.timeRepo
+          .createQueryBuilder('l')
+          .select('COALESCE(SUM(l.minutes), 0)', 'total')
+          .addSelect(
+            'COALESCE(SUM(CASE WHEN l.is_billable THEN l.minutes ELSE 0 END), 0)',
+            'billable',
+          )
+          .where('l.organization_id = :org', { org })
+          .andWhere('l.project_id = :projectId', { projectId })
+          .andWhere('l.status = :active', { active: Status.ACTIVE })
+          .getRawOne<{ total: string; billable: string }>(),
+      ]);
+
+    const doneIds = new Set(
+      statuses.filter((s) => s.category === 'DONE').map((s) => s.id),
+    );
+    const countByStatus = new Map(
+      statusRows.map((r) => [r.status_id, Number(r.count)]),
+    );
+    const sum = (pick: (r: (typeof statusRows)[number]) => string) =>
+      statusRows.reduce((acc, r) => acc + Number(pick(r)), 0);
 
     const byStatus = statuses.map((s) => ({
       status_id: s.id,
       name: s.name,
       category: s.category,
       color: s.color,
-      count: tasks.filter((t) => t.status_id === s.id).length,
+      count: countByStatus.get(s.id) ?? 0,
     }));
-
-    const totalTasks = tasks.length;
-    const doneIds = new Set(
-      statuses.filter((s) => s.category === 'DONE').map((s) => s.id),
-    );
-    const completedTasks = tasks.filter((t) => doneIds.has(t.status_id)).length;
-    const totalLoggedMinutes = timeLogs.reduce((acc, l) => acc + l.minutes, 0);
-    const billableMinutes = timeLogs
-      .filter((l) => l.is_billable)
-      .reduce((acc, l) => acc + l.minutes, 0);
+    const totalTasks = sum((r) => r.count);
+    const completedTasks = statusRows
+      .filter((r) => doneIds.has(r.status_id))
+      .reduce((acc, r) => acc + Number(r.count), 0);
 
     // Burndown from daily snapshots (active sprint, else the last completed one)
     const sprintBurndown = this.burndown
-      ? await this.burndown.getBurndown(user.organizationId, sprints)
+      ? await this.burndown.getBurndown(org, sprints)
       : { sprint: null, tracked_since: null, points: [] };
 
-    // Epic Progress Rollups
-    const epics = tasks.filter((t) => t.task_type === 'EPIC');
+    // Epic progress: top-level work items linked to each epic
+    const epicTotals = new Map<string, { total: number; done: number }>();
+    for (const row of epicRows) {
+      const entry = epicTotals.get(row.epic_id) ?? { total: 0, done: 0 };
+      entry.total += Number(row.count);
+      if (doneIds.has(row.status_id)) entry.done += Number(row.count);
+      epicTotals.set(row.epic_id, entry);
+    }
     const epicRollups = epics.map((epic) => {
-      const children = tasks.filter((t) => t.epic_id === epic.id);
-      const doneCount = children.filter((c) => doneIds.has(c.status_id)).length;
+      const { total, done } = epicTotals.get(epic.id) ?? { total: 0, done: 0 };
       return {
         epic_id: epic.id,
         task_key: epic.task_key,
         title: epic.title,
-        total: children.length,
-        done: doneCount,
-        pct:
-          children.length > 0
-            ? Math.round((doneCount / children.length) * 100)
-            : 0,
+        total,
+        done,
+        pct: total > 0 ? Math.round((done / total) * 100) : 0,
       };
     });
 
@@ -836,8 +872,8 @@ export class WorkExtrasService {
       completedTasks,
       completionPct:
         totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
-      flaggedCount: tasks.filter((t) => t.is_flagged).length,
-      triageCount: tasks.filter((t) => t.is_triage).length,
+      flaggedCount: sum((r) => r.flagged),
+      triageCount: sum((r) => r.triage),
       byStatus,
       velocity: sprints
         .filter((s) => s.sprint_status === 'COMPLETED')
@@ -846,8 +882,8 @@ export class WorkExtrasService {
       burndownSprint: sprintBurndown.sprint,
       burndownTrackedSince: sprintBurndown.tracked_since,
       epicRollups,
-      totalLoggedMinutes,
-      billableMinutes,
+      totalLoggedMinutes: Number(timeRow?.total ?? 0),
+      billableMinutes: Number(timeRow?.billable ?? 0),
     };
   }
 

@@ -8,26 +8,17 @@ describe('OffboardingCronService', () => {
   let offboardingRepository: any;
   let service: OffboardingCronService;
 
-  const record = {
-    user_id: 'user-1',
-    last_working_day: new Date('2020-01-01'),
-    is_cancelled: false,
-  };
-  const offboardingProfile = {
-    id: 'profile-1',
-    employee_status: EmployeeStatus.OFFBOARDING,
-  };
+  const record = { user_id: 'user-1', profile_id: 'profile-1' };
 
   beforeEach(() => {
     profileRepository = {
-      findByUserId: jest.fn().mockResolvedValue(offboardingProfile),
       update: jest.fn().mockResolvedValue(undefined),
     };
     userRepository = {
       update: jest.fn().mockResolvedValue(undefined),
     };
     offboardingRepository = {
-      find: jest.fn().mockResolvedValue([record]),
+      findDueForDeactivation: jest.fn().mockResolvedValue([record]),
     };
     service = new OffboardingCronService(
       profileRepository,
@@ -40,7 +31,7 @@ describe('OffboardingCronService', () => {
     await service.handleOffboarding();
 
     expect(profileRepository.update).toHaveBeenCalledWith(
-      offboardingProfile.id,
+      record.profile_id,
       expect.objectContaining({
         employee_status: EmployeeStatus.INACTIVE,
         status: Status.INACTIVE,
@@ -52,15 +43,20 @@ describe('OffboardingCronService', () => {
     );
   });
 
-  it('is idempotent — skips a profile that has already been offboarded', async () => {
-    profileRepository.findByUserId.mockResolvedValue({
-      id: 'profile-1',
-      employee_status: EmployeeStatus.INACTIVE,
-    });
+  it('is idempotent — the due query returns nothing once offboarded', async () => {
+    offboardingRepository.findDueForDeactivation.mockResolvedValue([]);
 
     await service.handleOffboarding();
 
     expect(profileRepository.update).not.toHaveBeenCalled();
     expect(userRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('asks only for records due today or earlier', async () => {
+    await service.handleOffboarding();
+    const day: Date =
+      offboardingRepository.findDueForDeactivation.mock.calls[0][0];
+    expect(day.getHours()).toBe(0);
+    expect(day.getMinutes()).toBe(0);
   });
 });

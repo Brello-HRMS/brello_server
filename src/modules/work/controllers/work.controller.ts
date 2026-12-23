@@ -20,6 +20,8 @@ import { WorkService } from '../services/work.service';
 import { WorkExtrasService } from '../services/work-extras.service';
 import {
   AddWorkCommentDto,
+  BulkDeleteWorkTasksDto,
+  BulkUpdateWorkTasksDto,
   CreateAutomationRuleDto,
   CreateCustomFieldDto,
   CreateSavedFilterDto,
@@ -148,6 +150,28 @@ export class WorkController {
     @Body() dto: CreateWorkTaskDto,
   ) {
     return this.workService.createTask(user, projectId, dto);
+  }
+
+  @Post('projects/:projectId/tasks/bulk-update')
+  @RequirePermission(WORK, EDIT)
+  @HttpCode(HttpStatus.OK)
+  bulkUpdateTasks(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: BulkUpdateWorkTasksDto,
+  ) {
+    return this.workService.bulkUpdateTasks(user, projectId, dto);
+  }
+
+  @Post('projects/:projectId/tasks/bulk-delete')
+  @RequirePermission(WORK, 'delete')
+  @HttpCode(HttpStatus.OK)
+  bulkDeleteTasks(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: BulkDeleteWorkTasksDto,
+  ) {
+    return this.workService.bulkDeleteTasks(user, projectId, dto);
   }
 
   @Get('tasks/:id')

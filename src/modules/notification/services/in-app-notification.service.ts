@@ -1,5 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NotificationRepository } from '../repositories/notification.repository';
+import {
+  NotificationPage,
+  NotificationRepository,
+} from '../repositories/notification.repository';
 import { SendNotificationDto } from '../dto/send-notification.dto';
 import { Notification } from '../entities/notification.entity';
 import { Status } from '../../../common/enums/status.enum';
@@ -70,15 +73,21 @@ export class InAppNotificationService {
   /**
    * Fetch unread in-app notifications
    */
-  async getUnread(user: LoggedInUser): Promise<Notification[]> {
-    return this.notificationRepository.findUnreadInApp(user.userId);
+  async getUnread(
+    user: LoggedInUser,
+    page?: NotificationPage,
+  ): Promise<Notification[]> {
+    return this.notificationRepository.findUnreadInApp(user.userId, page);
   }
 
   /**
    * Fetch all in-app notifications
    */
-  async getAll(user: LoggedInUser): Promise<Notification[]> {
-    return this.notificationRepository.findAllInApp(user.userId);
+  async getAll(
+    user: LoggedInUser,
+    page?: NotificationPage,
+  ): Promise<Notification[]> {
+    return this.notificationRepository.findAllInApp(user.userId, page);
   }
 
   /**

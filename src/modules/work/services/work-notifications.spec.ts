@@ -176,6 +176,7 @@ describe('WorkService notification hooks', () => {
       save: jest.fn(async (x) => x),
     };
     const statusRepo = {
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue({
         id: 'st-todo',
         allowed_next_status_ids: null,

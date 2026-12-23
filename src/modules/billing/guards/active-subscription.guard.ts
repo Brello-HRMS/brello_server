@@ -60,7 +60,7 @@ export class ActiveSubscriptionGuard implements CanActivate {
     const user = await this.resolveUser(req);
     if (!user?.organizationId || user.isPlatformAdmin) return true;
 
-    const sub = await this.subRepo.findLatestByOrganization(
+    const sub = await this.subRepo.findLatestStatusByOrganization(
       user.organizationId,
     );
     if (!sub) return true;

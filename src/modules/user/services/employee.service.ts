@@ -1217,31 +1217,30 @@ export class EmployeeService {
     const now = new Date();
     const schema = (this.dataSource.options as any).schema ?? 'public';
 
-    // --- Employee stats ---
-    const totalEmployees =
-      await this.userRepository.countActive(organizationId);
-    const newHiresThisMonth =
-      await this.userRepository.findNewHiresThisMonth(organizationId);
-    const previousCount = totalEmployees - newHiresThisMonth.length;
-    const employeeTrendNum =
-      previousCount > 0 ? (newHiresThisMonth.length / previousCount) * 100 : 0;
-    const employeeTrend = `${employeeTrendNum >= 0 ? '+' : ''}${employeeTrendNum.toFixed(1)}%`;
-
-    // --- Attendance stats ---
     // Use local date to avoid UTC-shift issues when the server runs in a non-UTC timezone
     const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    const [todayRow] = await this.dataSource.query<
-      { attended: string; total: string }[]
-    >(
-      `SELECT
+    // Independent queries run together.
+    const [totalEmployees, newHiresCount, [todayRow]] = await Promise.all([
+      this.userRepository.countActive(organizationId),
+      this.userRepository.countNewHiresThisMonth(organizationId),
+      this.dataSource.query<{ attended: string; total: string }[]>(
+        `SELECT
         SUM(CASE WHEN attendance_status IN ('PRESENT','LATE','HALF_DAY') THEN 1 ELSE 0 END)::int AS attended,
         COUNT(*)::int AS total
        FROM "${schema}".attendance_records
        WHERE organization_id = $1 AND date = $2 AND is_deleted = false`,
-      [organizationId, localDate],
-    );
+        [organizationId, localDate],
+      ),
+    ]);
 
+    // --- Employee stats ---
+    const previousCount = totalEmployees - newHiresCount;
+    const employeeTrendNum =
+      previousCount > 0 ? (newHiresCount / previousCount) * 100 : 0;
+    const employeeTrend = `${employeeTrendNum >= 0 ? '+' : ''}${employeeTrendNum.toFixed(1)}%`;
+
+    // --- Attendance stats ---
     const attended = Number(todayRow?.attended ?? 0);
     const attendancePercent =
       totalEmployees > 0
@@ -1298,47 +1297,45 @@ export class EmployeeService {
     const endOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    // Leaves Left (Using central LeaveBalanceService)
-    let leavesRemaining = 0;
-    try {
-      const balanceRes = await this.leaveBalanceService.getBalanceForEmployee(
-        user,
-        userId,
-      );
-      leavesRemaining = balanceRes.total_available;
-    } catch (err) {
-      this.logger.warn(
-        `Failed to fetch employee leave balance for dashboard: ${err}`,
-      );
-    }
-
-    // Days Worked This Month
-    const workedCount = await this.dataSource.manager
-      .createQueryBuilder(AttendanceRecord, 'ar')
-      .where('ar.employee_id = :userId', { userId })
-      .andWhere('ar.organization_id = :organizationId', { organizationId })
-      .andWhere('ar.date >= :startOfMonth', { startOfMonth })
-      .andWhere('ar.date <= :endOfMonth', { endOfMonth })
-      .andWhere('ar.attendance_status IN (:...statuses)', {
-        statuses: ['PRESENT', 'HALF_DAY', 'LATE'],
-      })
-      .andWhere('ar.is_deleted = false')
-      .getCount();
-
-    // Total Team Members (active users in the organization)
-    const teamCount = await this.dataSource.manager
-      .createQueryBuilder(User, 'u')
-      .where('u.organization_id = :organizationId', { organizationId })
-      .andWhere('u.status = :status', { status: Status.ACTIVE })
-      .getCount();
-
-    // Holidays Ahead (Upcoming holidays this year)
-    const holidaysCount = await this.dataSource.manager
-      .createQueryBuilder(Holiday, 'h')
-      .where('h.organization_id = :organizationId', { organizationId })
-      .andWhere('h.date >= :todayStr', { todayStr })
-      .andWhere('h.is_deleted = false')
-      .getCount();
+    // Independent lookups run together.
+    const [leavesRemaining, workedCount, teamCount, holidaysCount] =
+      await Promise.all([
+        // Leaves Left (Using central LeaveBalanceService)
+        this.leaveBalanceService
+          .getBalanceForEmployee(user, userId)
+          .then((res) => res.total_available)
+          .catch((err) => {
+            this.logger.warn(
+              `Failed to fetch employee leave balance for dashboard: ${err}`,
+            );
+            return 0;
+          }),
+        // Days Worked This Month
+        this.dataSource.manager
+          .createQueryBuilder(AttendanceRecord, 'ar')
+          .where('ar.employee_id = :userId', { userId })
+          .andWhere('ar.organization_id = :organizationId', { organizationId })
+          .andWhere('ar.date >= :startOfMonth', { startOfMonth })
+          .andWhere('ar.date <= :endOfMonth', { endOfMonth })
+          .andWhere('ar.attendance_status IN (:...statuses)', {
+            statuses: ['PRESENT', 'HALF_DAY', 'LATE'],
+          })
+          .andWhere('ar.is_deleted = false')
+          .getCount(),
+        // Total Team Members (active users in the organization)
+        this.dataSource.manager
+          .createQueryBuilder(User, 'u')
+          .where('u.organization_id = :organizationId', { organizationId })
+          .andWhere('u.status = :status', { status: Status.ACTIVE })
+          .getCount(),
+        // Holidays Ahead (Upcoming holidays this year)
+        this.dataSource.manager
+          .createQueryBuilder(Holiday, 'h')
+          .where('h.organization_id = :organizationId', { organizationId })
+          .andWhere('h.date >= :todayStr', { todayStr })
+          .andWhere('h.is_deleted = false')
+          .getCount(),
+      ]);
 
     return {
       leaves_remaining: leavesRemaining,

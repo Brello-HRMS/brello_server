@@ -8,6 +8,9 @@ import { AttendanceRecord } from './attendance-record.entity';
 @Entity('attendance_sessions')
 @Index(['organization_id', 'employee_id', 'check_in_at'])
 @Index(['attendance_record_id'])
+@Index('IDX_attendance_sessions_open', ['check_in_at'], {
+  where: '"check_out_at" IS NULL',
+})
 export class AttendanceSession extends BaseEntity {
   @Column({ type: 'uuid' })
   attendance_record_id: string;

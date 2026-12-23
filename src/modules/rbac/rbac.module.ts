@@ -20,6 +20,7 @@ import { Role } from '../role/entities/role.entity';
 import { RoleApp } from '../role/entities/role-app.entity';
 import { User } from '../user/entities/user.entity';
 import { GlobalSearchModule } from '../global-search/global-search.module';
+import { PermissionCacheSubscriber } from './subscribers/permission-cache.subscriber';
 
 /**
  * RbacModule
@@ -52,6 +53,7 @@ import { GlobalSearchModule } from '../global-search/global-search.module';
   controllers: [MenuController, RoleController, UserRoleMapController],
   providers: [
     PermissionResolverService,
+    PermissionCacheSubscriber,
     RoleService,
     UserRoleMapService,
     RoleRepository,

@@ -244,6 +244,18 @@ export class UserRepository {
   }
 
   async findNewHiresThisMonth(organizationId: string): Promise<User[]> {
+    return this.newHiresThisMonthQuery(organizationId)
+      .leftJoinAndSelect('user.department', 'department')
+      .orderBy('profile.joining_date', 'ASC')
+      .getMany();
+  }
+
+  /** Same filter as findNewHiresThisMonth, counted in SQL. */
+  async countNewHiresThisMonth(organizationId: string): Promise<number> {
+    return this.newHiresThisMonthQuery(organizationId).getCount();
+  }
+
+  private newHiresThisMonthQuery(organizationId: string) {
     const now = new Date();
     const oneMonthAgo = new Date();
     oneMonthAgo.setMonth(now.getMonth() - 1);
@@ -261,13 +273,10 @@ export class UserRepository {
     return this.repository
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.user_profile', 'profile')
-      .leftJoinAndSelect('user.department', 'department')
       .where('user.organization_id = :organizationId', { organizationId })
       .andWhere('user.status = :status', { status: Status.ACTIVE })
       .andWhere('profile.joining_date IS NOT NULL')
       .andWhere('profile.joining_date >= :firstDay', { firstDay })
-      .andWhere('profile.joining_date <= :lastDay', { lastDay })
-      .orderBy('profile.joining_date', 'ASC')
-      .getMany();
+      .andWhere('profile.joining_date <= :lastDay', { lastDay });
   }
 }

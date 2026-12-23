@@ -1,4 +1,7 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -11,6 +14,7 @@ import {
   IsUUID,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateWorkProjectDto {
@@ -485,4 +489,27 @@ export class UpdateWorkCommentDto {
   @IsBoolean()
   @IsOptional()
   is_internal?: boolean;
+}
+
+/** Most tasks one bulk request may change */
+export const WORK_BULK_LIMIT = 200;
+
+export class BulkUpdateWorkTasksDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(WORK_BULK_LIMIT)
+  @IsUUID('all', { each: true })
+  task_ids: string[];
+
+  @ValidateNested()
+  @Type(() => UpdateWorkTaskDto)
+  patch: UpdateWorkTaskDto;
+}
+
+export class BulkDeleteWorkTasksDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(WORK_BULK_LIMIT)
+  @IsUUID('all', { each: true })
+  task_ids: string[];
 }
