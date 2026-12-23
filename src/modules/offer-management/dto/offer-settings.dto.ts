@@ -8,6 +8,7 @@ import {
   IsArray,
   IsNotEmpty,
   Min,
+  Max,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -16,6 +17,10 @@ class ApprovalChainItemDto {
   @IsString()
   @IsNotEmpty()
   role_name: string;
+
+  @IsUUID()
+  @IsOptional()
+  role_id?: string;
 
   @IsNumber()
   @Min(0)
@@ -81,6 +86,18 @@ export class UpdateOfferSettingsDto {
   @Type(() => ApprovalChainItemDto)
   @IsOptional()
   approval_chain?: ApprovalChainItemDto[];
+
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  @IsOptional()
+  default_probation_days?: number | null;
+
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  @IsOptional()
+  default_notice_period_days?: number | null;
 
   @IsArray()
   @ValidateNested({ each: true })

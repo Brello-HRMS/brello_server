@@ -26,6 +26,7 @@ import { WorkSavedFilter } from '../entities/work-saved-filter.entity';
 import { WorkTaskAttachment } from '../entities/work-task-attachment.entity';
 import { WorkNotificationService } from './work-notification.service';
 import { WorkBurndownService } from './work-burndown.service';
+import { TimesheetService } from '../../timesheet/services/timesheet.service';
 import {
   CreateAutomationRuleDto,
   CreateSavedFilterDto,
@@ -85,6 +86,7 @@ export class WorkExtrasService {
     private readonly activityRepo: Repository<WorkTaskActivity>,
     @Optional() private readonly notifier?: WorkNotificationService,
     @Optional() private readonly burndown?: WorkBurndownService,
+    @Optional() private readonly timesheets?: TimesheetService,
   ) {}
 
   /** Throws unless the project exists, is active and belongs to the caller's organisation. */
@@ -778,6 +780,7 @@ export class WorkExtrasService {
     entry.status = Status.DELETED;
     entry.modified_by = user.userId;
     await this.timeRepo.save(entry);
+    const timesheetEntryRemoved = await this.removeTimesheetDraft(user, entry);
 
     const task = await this.taskRepo.findOne({
       where: { id: entry.task_id, organization_id: user.organizationId },
@@ -789,7 +792,11 @@ export class WorkExtrasService {
       );
       await this.taskRepo.save(task);
     }
-    return { deleted: true, total_logged_minutes: task?.logged_minutes ?? 0 };
+    return {
+      deleted: true,
+      total_logged_minutes: task?.logged_minutes ?? 0,
+      timesheet_entry_removed: timesheetEntryRemoved,
+    };
   }
 
   async logTime(user: LoggedInUser, taskId: string, dto: LogWorkTimeDto) {
@@ -818,7 +825,74 @@ export class WorkExtrasService {
     );
     task.logged_minutes = (task.logged_minutes ?? 0) + dto.minutes;
     await this.taskRepo.save(task);
-    return { entry, total_logged_minutes: task.logged_minutes };
+    const timesheetEntryId = await this.syncToTimesheet(user, task, entry);
+    return {
+      entry,
+      total_logged_minutes: task.logged_minutes,
+      timesheet_entry_id: timesheetEntryId,
+    };
+  }
+
+  /**
+   * When the task's project is linked to a client project, the logged time
+   * becomes a draft, hours-only timesheet entry ("KEY-12 Title"). The link is
+   * stored on the time log, so a log never creates a second entry. Failures
+   * are logged and never undo the time log itself.
+   */
+  private async syncToTimesheet(
+    user: LoggedInUser,
+    task: WorkTask,
+    log: WorkTimeLog,
+  ): Promise<string | null> {
+    if (!this.timesheets || log.timesheet_entry_id) {
+      return log.timesheet_entry_id ?? null;
+    }
+    try {
+      const project = await this.projectRepo.findOne({
+        where: { id: task.project_id, organization_id: user.organizationId },
+        select: ['id', 'client_project_id'],
+      });
+      if (!project?.client_project_id) return null;
+      const entryId = await this.timesheets.createFromWorkTimeLog({
+        organizationId: user.organizationId,
+        enterpriseId: user.enterpriseId,
+        userId: log.user_id,
+        projectId: project.client_project_id,
+        entryDate: log.logged_date,
+        minutes: log.minutes,
+        description: `${task.task_key} ${task.title}`,
+        note: log.note,
+      });
+      if (!entryId) return null;
+      log.timesheet_entry_id = entryId;
+      await this.timeRepo.update(log.id, { timesheet_entry_id: entryId });
+      return entryId;
+    } catch (err) {
+      this.logger.warn(
+        `Timesheet sync failed for time log ${log.id}: ${(err as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /** Removes the draft timesheet entry a time log created, if it is still a draft. */
+  private async removeTimesheetDraft(
+    user: LoggedInUser,
+    log: WorkTimeLog,
+  ): Promise<boolean> {
+    if (!this.timesheets || !log.timesheet_entry_id) return false;
+    try {
+      return await this.timesheets.removeWorkTimeLogEntry(
+        user.organizationId,
+        log.timesheet_entry_id,
+        user.userId,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Could not remove timesheet entry for time log ${log.id}: ${(err as Error).message}`,
+      );
+      return false;
+    }
   }
 
   async getProjectInsights(user: LoggedInUser, projectId: string) {

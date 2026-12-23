@@ -28,4 +28,11 @@ export class WorkProject extends BaseEntity {
   /** Sprints mode: backlog, sprints and story points. Off = simple board. */
   @Column({ type: 'boolean', default: true })
   sprints_enabled: boolean;
+
+  /**
+   * Client project (projects.id) this board's time feeds into. When set, time
+   * logged on a task also becomes a draft timesheet entry on that project.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  client_project_id: string | null;
 }

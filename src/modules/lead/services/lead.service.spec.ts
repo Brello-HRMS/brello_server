@@ -148,4 +148,44 @@ describe('LeadService', () => {
       }),
     );
   });
+
+  it('accepts a sign-up without last name or phone and returns the new user on verification', async () => {
+    const { last_name: _l, phone: _p, ...minimal } = baseDto;
+    await service.registerLead(minimal as any);
+
+    expect(leadRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ last_name: '', phone: '' }),
+    );
+    // No phone: no phone-uniqueness lookup (only the email one)
+    expect(userRepo.findOne).toHaveBeenCalledTimes(1);
+
+    leadRepository.findByEmail.mockResolvedValueOnce({
+      id: 'lead-1',
+      email: 'owner@acme.com',
+      first_name: 'Ada',
+      last_name: '',
+      phone: '',
+      plan_id: validPlanId,
+      is_verified: false,
+    } as Partial<Lead>);
+    otpRepository.findByIdentifierAndPurpose.mockResolvedValueOnce({
+      id: 'otp-1',
+      otp_hash: 'irrelevant-dev-bypass',
+      expires_at: new Date(Date.now() + 60_000),
+      attempts_count: 0,
+    });
+
+    const user = await service.verifyLeadOtp({
+      email: 'owner@acme.com',
+      otp: '123456',
+    });
+
+    expect(user).toEqual(
+      expect.objectContaining({ id: 'u-new', email: 'owner@acme.com' }),
+    );
+    const saved = userRepo.save.mock.calls[0][0];
+    expect(saved.last_name).toBe('');
+    // users.phone is unique: an empty phone must be stored as null, never ''
+    expect(saved.phone).toBeUndefined();
+  });
 });

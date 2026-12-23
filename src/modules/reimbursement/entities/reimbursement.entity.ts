@@ -1,6 +1,9 @@
 import { Entity, Column, Index, OneToMany } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
-import { ReimbursementStatus } from '../enums/reimbursement.enum';
+import {
+  ReimbursementCategory,
+  ReimbursementStatus,
+} from '../enums/reimbursement.enum';
 import { ReimbursementAttachment } from './reimbursement-attachment.entity';
 
 @Entity('reimbursement')
@@ -12,6 +15,9 @@ import { ReimbursementAttachment } from './reimbursement-attachment.entity';
 })
 @Index('idx_reimbursement_status', ['reimb_status'])
 @Index('idx_reimbursement_is_paid', ['is_paid'])
+@Index('idx_reimbursement_category', ['organization_id', 'category'], {
+  where: 'deleted_at IS NULL',
+})
 export class Reimbursement extends BaseEntity {
   @Column({ type: 'uuid' })
   employee_id: string;
@@ -24,6 +30,10 @@ export class Reimbursement extends BaseEntity {
 
   @Column({ type: 'date' })
   expense_date: Date;
+
+  /** Optional — see ReimbursementCategory. Stored as text, validated in DTOs. */
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  category: ReimbursementCategory | null;
 
   @Column({ type: 'decimal', precision: 12, scale: 2 })
   amount: number;
@@ -47,6 +57,13 @@ export class Reimbursement extends BaseEntity {
 
   @Column({ type: 'timestamp', nullable: true })
   approved_at: Date;
+
+  /** Who approved or rejected the claim, and when (drives the undo window). */
+  @Column({ type: 'uuid', nullable: true })
+  reviewed_by: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  reviewed_at: Date | null;
 
   @Column({ type: 'boolean', default: false })
   is_paid: boolean;

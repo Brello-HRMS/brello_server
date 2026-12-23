@@ -102,7 +102,7 @@ export class InvoiceRepository {
   async findAllForOrg(
     organizationId: string,
     opts: {
-      invoice_status?: InvoiceStatus;
+      invoice_status?: InvoiceStatus[];
       from?: Date;
       to?: Date;
       page: number;
@@ -113,7 +113,12 @@ export class InvoiceRepository {
       organization_id: organizationId,
       status: Status.ACTIVE,
     };
-    if (opts.invoice_status) where.invoice_status = opts.invoice_status;
+    if (opts.invoice_status?.length) {
+      where.invoice_status =
+        opts.invoice_status.length === 1
+          ? opts.invoice_status[0]
+          : In(opts.invoice_status);
+    }
     if (opts.from && opts.to) where.invoice_date = Between(opts.from, opts.to);
 
     const [data, total] = await this.repository.findAndCount({

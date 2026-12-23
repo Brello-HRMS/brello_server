@@ -236,4 +236,43 @@ describe('AuthService', () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(sessionRepo.logout).toHaveBeenCalledWith('sess-1');
   });
+
+  describe('loginAfterSignupVerification', () => {
+    it('issues a setup-required session through the normal token path and logs the login', async () => {
+      userService.findByEmail.mockResolvedValueOnce({
+        id: 'u-new',
+        email: 'owner@acme.com',
+        status: Status.ACTIVE,
+        organization_id: null,
+        enterprise_id: null,
+        is_platform_admin: false,
+      });
+
+      const res = await service.loginAfterSignupVerification(
+        'owner@acme.com',
+        'web',
+        { ip: '1.2.3.4' },
+      );
+
+      expect(tokenService.createSessionAndTokens).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'u-new', deviceFingerprint: 'web' }),
+      );
+      expect(res.access_token).toBe('acc-tok');
+      expect(res.refresh_token).toBe('ref-tok');
+      expect(res.setup_required).toBe(true);
+      expect(auditService.log).toHaveBeenCalled();
+    });
+
+    it('refuses an inactive account like a normal login', async () => {
+      userService.findByEmail.mockResolvedValueOnce({
+        id: 'u-x',
+        email: 'x@acme.com',
+        status: Status.INACTIVE,
+      });
+      await expect(
+        service.loginAfterSignupVerification('x@acme.com'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(tokenService.createSessionAndTokens).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -63,6 +63,18 @@ export class UserDesignationRepository {
     await this.repository.update(userId, { designation_id: designationId });
   }
 
+  // True when the designation exists, is not deleted and belongs to the organization
+  async designationBelongsToOrg(
+    designationId: string,
+    organizationId: string,
+  ): Promise<boolean> {
+    const rows: unknown[] = await this.repository.manager.query(
+      'SELECT 1 FROM designations WHERE id = $1 AND org_id = $2 AND is_deleted = false LIMIT 1',
+      [designationId, organizationId],
+    );
+    return rows.length > 0;
+  }
+
   // Unmap (clear) the designation from a user
   async unmapDesignation(userId: string): Promise<void> {
     await this.repository.update(userId, { designation_id: null as any });

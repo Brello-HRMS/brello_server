@@ -77,6 +77,25 @@ export class AttendanceRecordRepository {
     });
   }
 
+  /**
+   * Like {@link findForEmployeeOnDate} but also returns a soft-deleted row —
+   * (organization_id, employee_id, date) is unique across deleted rows too, so
+   * a deleted record must be revived rather than re-inserted.
+   */
+  async findAnyForEmployeeOnDate(
+    organizationId: string,
+    employeeId: string,
+    date: string,
+  ): Promise<AttendanceRecord | null> {
+    return this.repo.findOne({
+      where: {
+        organization_id: organizationId,
+        employee_id: employeeId,
+        date,
+      },
+    });
+  }
+
   async update(id: string, data: Partial<AttendanceRecord>): Promise<void> {
     await this.repo.update(id, data);
   }

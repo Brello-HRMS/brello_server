@@ -438,11 +438,15 @@ export class PaymentService {
     if (!sub) return null;
 
     const now = new Date();
+    // A renewal invoice for a scheduled change (tier and/or cycle) extends
+    // from the current end date like a plain renewal does.
+    const hasPendingChange =
+      !!sub.pending_plan_id || !!sub.pending_billing_cycle;
     const isScheduledDowngrade =
-      !!sub.pending_plan_id &&
-      sub.pending_plan_id === invoice.plan_id_snapshot &&
-      (!sub.pending_billing_cycle ||
-        sub.pending_billing_cycle === invoice.billing_cycle);
+      hasPendingChange &&
+      (sub.pending_plan_id ?? sub.plan_id) === invoice.plan_id_snapshot &&
+      (sub.pending_billing_cycle ?? sub.billing_cycle) ===
+        invoice.billing_cycle;
 
     const isImmediateSwitchOrReactivation =
       !isScheduledDowngrade &&
@@ -461,12 +465,8 @@ export class PaymentService {
     } else {
       const baseDate = sub.end_date && sub.end_date > now ? sub.end_date : now;
       nextRenewal = addCycle(baseDate, invoice.billing_cycle);
-      if (sub.pending_plan_id === invoice.plan_id_snapshot) {
-        sub.plan_id = sub.pending_plan_id;
-      }
-      if (sub.pending_billing_cycle === invoice.billing_cycle) {
-        sub.billing_cycle = sub.pending_billing_cycle;
-      }
+      sub.plan_id = invoice.plan_id_snapshot;
+      sub.billing_cycle = invoice.billing_cycle;
     }
 
     sub.sub_status = SubscriptionStatus.ACTIVE;

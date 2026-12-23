@@ -14,6 +14,7 @@ import { PayrollRunService } from '../services/payroll-run.service';
 import { PayrollPreparationService } from '../services/payroll-preparation.service';
 import { PayrollProcessingService } from '../services/payroll-processing.service';
 import { PayrollAdjustmentService } from '../services/payroll-adjustment.service';
+import { PayrollCalculateService } from '../services/payroll-calculate.service';
 import {
   CreatePayrollRunDto,
   PayrollRunQueryDto,
@@ -38,6 +39,7 @@ export class PayrollRunController {
     private readonly preparationService: PayrollPreparationService,
     private readonly processingService: PayrollProcessingService,
     private readonly adjustmentService: PayrollAdjustmentService,
+    private readonly calculateService: PayrollCalculateService,
   ) {}
 
   @AuditLog(AuditLogModule.PAYROLL, AuditAction.CREATE, 'payroll_run')
@@ -128,6 +130,18 @@ export class PayrollRunController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.processingService.process(user, id);
+  }
+
+  /** Prepare (while Draft) then process, in one call. */
+  @AuditLog(AuditLogModule.PAYROLL, AuditAction.PROCESS, 'payroll_run')
+  @Post(':id/calculate')
+  @HttpCode(200)
+  @RequirePermission('PAYROLL_OVERVIEW', 'update')
+  calculate(
+    @CurrentUser() user: LoggedInUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.calculateService.calculate(user, id);
   }
 
   @AuditLog(AuditLogModule.PAYROLL, AuditAction.UPDATE, 'payroll_run_item')

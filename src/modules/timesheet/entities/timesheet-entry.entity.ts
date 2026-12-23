@@ -12,6 +12,8 @@ import { Project } from '../../project/entities/project.entity';
  *
  * Duplicate prevention is enforced at DB level:
  * UNIQUE (organization_id, user_id, project_id, entry_date, start_time)
+ * Hours-only entries have a null start_time, which the constraint never
+ * treats as equal, so several of them can share a day.
  *
  * Soft delete is controlled by the `is_deleted` flag (not the BaseEntity
  * `status` field) — consistent with the attendance module pattern.
@@ -54,15 +56,21 @@ export class TimesheetEntry extends BaseEntity {
   @Column({ type: 'date' })
   entry_date: string;
 
-  /** 24-hour HH:MM format — e.g. "09:00" */
-  @Column({ type: 'varchar', length: 5 })
-  start_time: string;
+  /**
+   * 24-hour HH:MM format — e.g. "09:00". Null for an hours-only entry, which
+   * records a duration without saying when in the day the work happened.
+   */
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  start_time: string | null;
 
-  /** 24-hour HH:MM format — e.g. "17:30" */
-  @Column({ type: 'varchar', length: 5 })
-  end_time: string;
+  /** 24-hour HH:MM format — e.g. "17:30". Null for an hours-only entry. */
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  end_time: string | null;
 
-  /** Computed field: (end_time − start_time) in minutes */
+  /**
+   * Duration in minutes: (end_time − start_time) for timed entries, or the
+   * hours given for an hours-only entry. Totals, approvals and exports use it.
+   */
   @Column({ type: 'int', default: 0 })
   worked_minutes: number;
 

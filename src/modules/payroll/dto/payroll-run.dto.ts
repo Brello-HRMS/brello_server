@@ -12,6 +12,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   FinancialMonth,
+  PayoutStatus,
   PayrollItemStatus,
   PayrollRunStatus,
 } from '../enums/payroll.enum';
@@ -31,6 +32,14 @@ export class PayrollRunQueryDto {
   @IsOptional()
   @IsEnum(PayrollRunStatus)
   status?: PayrollRunStatus;
+
+  /**
+   * Payout state of locked runs: `pending` = published, not yet paid;
+   * `paid` = disbursed. Implies status=locked.
+   */
+  @IsOptional()
+  @IsEnum(PayoutStatus)
+  payout_status?: PayoutStatus;
 
   @IsOptional()
   @Type(() => Number)

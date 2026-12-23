@@ -9,7 +9,9 @@ import {
   IsArray,
   IsUUID,
   MaxLength,
+  IsEnum,
 } from 'class-validator';
+import { ReimbursementCategory } from '../enums/reimbursement.enum';
 
 export class UpdateReimbursementDto {
   @IsString()
@@ -20,6 +22,10 @@ export class UpdateReimbursementDto {
   @IsString()
   @IsOptional()
   expense_description?: string;
+
+  @IsOptional()
+  @IsEnum(ReimbursementCategory)
+  category?: ReimbursementCategory | null;
 
   @IsDateString()
   @IsOptional()

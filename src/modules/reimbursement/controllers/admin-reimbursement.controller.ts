@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Patch,
+  Post,
   Body,
   Param,
   ParseUUIDPipe,
@@ -58,6 +59,22 @@ export class AdminReimbursementController {
     return this.adminReimbursementService.updateStatus(
       id,
       dto,
+      user.userId,
+      user.organizationId,
+    );
+  }
+
+  /** Undo an approve/reject within 2 minutes (same reviewer, not yet paid). */
+  @AuditLog(AuditLogModule.REIMBURSEMENT, AuditAction.UPDATE, 'reimbursement')
+  @Post(':id/revert')
+  @RequirePermission('REIMBURSEMENT', 'update')
+  @HttpCode(200)
+  async revert(
+    @CurrentUser() user: AuthPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.adminReimbursementService.revertToPending(
+      id,
       user.userId,
       user.organizationId,
     );

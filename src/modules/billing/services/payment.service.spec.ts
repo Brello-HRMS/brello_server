@@ -218,6 +218,76 @@ describe('PaymentService', () => {
     );
   });
 
+  it.each([
+    [
+      'plain renewal of the same plan',
+      null,
+      null,
+      'plan-std',
+      BillingCycle.MONTHLY,
+    ],
+    [
+      'scheduled cycle-only change',
+      null,
+      BillingCycle.MONTHLY,
+      'plan-std',
+      BillingCycle.MONTHLY,
+    ],
+  ])(
+    'extends from sub.end_date on paying a renewal invoice (%s)',
+    async (_label, pendingPlan, pendingCycle, invPlan, invCycle) => {
+      const futureEnd = new Date(Date.now() + 2 * 86400_000);
+      const originalStart = new Date(Date.now() - 28 * 86400_000);
+      const sub = {
+        id: 'sub-1',
+        plan_id: 'plan-std',
+        billing_cycle: pendingCycle
+          ? BillingCycle.ANNUAL
+          : BillingCycle.MONTHLY,
+        sub_status: SubscriptionStatus.ACTIVE,
+        is_trial: false,
+        start_date: originalStart,
+        end_date: futureEnd,
+        next_renewal_date: futureEnd,
+        pending_plan_id: pendingPlan,
+        pending_billing_cycle: pendingCycle,
+      };
+      const invoice = {
+        id: 'inv-ren',
+        subscription_id: 'sub-1',
+        organization_id: 'org-1',
+        plan_id_snapshot: invPlan,
+        plan_name_snapshot: 'Standard',
+        billing_cycle: invCycle,
+        total: 590,
+        invoice_status: InvoiceStatus.PENDING,
+      };
+      paymentRepo.findByRazorpayOrderId.mockResolvedValue({
+        id: 'pay-3',
+        invoice_id: 'inv-ren',
+        organization_id: 'org-1',
+        payment_status: PaymentStatus.INITIATED,
+      });
+      invoiceRepo.findOneById.mockResolvedValue(invoice);
+      subscriptionRepo.findOneById.mockResolvedValue(sub);
+
+      await service.verify({
+        organizationId: 'org-1',
+        razorpay_order_id: 'order_ren',
+        razorpay_payment_id: 'pay_rzp_3',
+        razorpay_signature: 'sig_ok',
+      });
+
+      // Remaining days are kept: the new period runs from the old end date.
+      expect(sub.end_date.getTime()).toBeGreaterThan(
+        futureEnd.getTime() + 27 * 86400_000,
+      );
+      expect(sub.start_date).toBe(originalStart);
+      expect(sub.billing_cycle).toBe(invCycle);
+      expect(sub.pending_billing_cycle).toBeNull();
+    },
+  );
+
   it('handles payment_link.paid webhook idempotently', async () => {
     const sub = {
       id: 'sub-1',

@@ -92,9 +92,18 @@ export class PayrollRunService {
     user: LoggedInUser,
     query: PayrollRunQueryDto,
   ): Promise<PayrollRun[]> {
+    if (
+      query.payout_status &&
+      query.status &&
+      query.status !== PayrollRunStatus.LOCKED
+    ) {
+      // Only locked runs are published or paid.
+      return [];
+    }
     return this.runRepo.list(user.enterpriseId, user.organizationId, {
       status: query.status,
       year: query.year,
+      payout_status: query.payout_status,
     });
   }
 

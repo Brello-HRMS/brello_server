@@ -20,6 +20,17 @@ import {
 import { AuditContextService } from '../../../audit/services/audit-context.service';
 import { RenderModelBuilderService } from '../../shared/services/render-model-builder.service';
 import type { LoggedInUser } from '../../../auth/interfaces/logged-in-user.interface';
+import { formatDate } from '../../shared/utils/formatters';
+import type { LetterBlock } from '../../shared/interfaces/render-model.interface';
+import {
+  blocksFromLegacy,
+  resolveBlocks,
+  splitBlocks,
+} from '../../shared/utils/blocks';
+import {
+  inferTemplateType,
+  LetterTemplateType,
+} from '../enums/template-type.enum';
 
 const SAMPLE_VALUES: Record<string, string> = {
   employee_name: 'John Doe',
@@ -30,7 +41,7 @@ const SAMPLE_VALUES: Record<string, string> = {
   ctc: '7,20,000',
   organization_name: 'Acme Pvt Ltd',
   organization_address: '221B Baker Street, Bengaluru',
-  today_date: new Date().toDateString(),
+  today_date: formatDate(new Date()),
   letter_number: 'BRLO-2026-000001',
   signatory_name: 'Sarah Thomas',
   signatory_designation: 'HR Manager',
@@ -48,14 +59,43 @@ export class LetterTemplateService {
 
   private fragments(dto: {
     heading?: string | null;
+    blocks?: LetterBlock[] | null;
     paragraphs?: string[];
     bullet_list?: string[];
   }): string[] {
-    return [
-      dto.heading ?? '',
-      ...(dto.paragraphs ?? []),
-      ...(dto.bullet_list ?? []),
-    ];
+    return [dto.heading ?? '', ...resolveBlocks(dto).map((b) => b.text)];
+  }
+
+  /**
+   * Works out the body to store. `blocks` wins when sent; otherwise legacy
+   * paragraphs/bullet_list (from an older client) are turned into blocks.
+   * The legacy arrays are always re-derived so both shapes stay in sync.
+   * Returns null when the request does not touch the body.
+   */
+  private normalizeBody(
+    dto: {
+      blocks?: LetterBlock[];
+      paragraphs?: string[];
+      bullet_list?: string[];
+    },
+    existing?: LetterTemplate,
+  ): {
+    blocks: LetterBlock[];
+    paragraphs: string[];
+    bullet_list: string[];
+  } | null {
+    let blocks: LetterBlock[];
+    if (dto.blocks !== undefined) {
+      blocks = dto.blocks.map((b) => ({ type: b.type, text: b.text }));
+    } else if (dto.paragraphs !== undefined || dto.bullet_list !== undefined) {
+      blocks = blocksFromLegacy(
+        dto.paragraphs ?? existing?.paragraphs ?? [],
+        dto.bullet_list ?? existing?.bullet_list ?? [],
+      );
+    } else {
+      return null;
+    }
+    return { blocks, ...splitBlocks(blocks) };
   }
 
   /** Validates every {{placeholder}} used resolves against the Variable Registry. */
@@ -101,19 +141,30 @@ export class LetterTemplateService {
     user: LoggedInUser,
     dto: CreateLetterTemplateDto,
   ): Promise<LetterTemplate> {
-    await this.assertCategoryAccessible(dto.category_id, user.organizationId);
+    const category = await this.assertCategoryAccessible(
+      dto.category_id,
+      user.organizationId,
+    );
     await this.assertSignatoryAccessible(dto.signatory_id, user.organizationId);
 
-    const variables = extractVariableKeys(this.fragments(dto));
+    const body = this.normalizeBody(dto) ?? {
+      blocks: [],
+      paragraphs: [],
+      bullet_list: [],
+    };
+    const variables = extractVariableKeys(
+      this.fragments({ heading: dto.heading, blocks: body.blocks }),
+    );
     this.assertKnownVariables(variables);
 
     return this.templateRepository.create({
       category_id: dto.category_id,
       name: dto.name,
       description: dto.description,
+      template_type:
+        dto.template_type ?? inferTemplateType(category.name, dto.name),
       heading: dto.heading ?? null,
-      paragraphs: dto.paragraphs ?? [],
-      bullet_list: dto.bullet_list ?? [],
+      ...body,
       include_salary_table: dto.include_salary_table ?? false,
       signatory_id: dto.signatory_id ?? null,
       variables,
@@ -130,6 +181,7 @@ export class LetterTemplateService {
     filters?: {
       category_id?: string;
       template_status?: TemplateStatus;
+      template_type?: LetterTemplateType;
       search?: string;
     },
   ): Promise<LetterTemplate[]> {
@@ -171,10 +223,10 @@ export class LetterTemplateService {
       existing as unknown as Record<string, unknown>,
     );
 
+    const body = this.normalizeBody(dto, existing);
     const merged = {
       heading: dto.heading ?? existing.heading,
-      paragraphs: dto.paragraphs ?? existing.paragraphs,
-      bullet_list: dto.bullet_list ?? existing.bullet_list,
+      blocks: body ? body.blocks : resolveBlocks(existing),
     };
     const variables = extractVariableKeys(this.fragments(merged));
     this.assertKnownVariables(variables);
@@ -185,8 +237,10 @@ export class LetterTemplateService {
     const versionBump =
       existing.template_status === TemplateStatus.PUBLISHED ? 1 : 0;
 
+    const { blocks: _blocks, paragraphs: _p, bullet_list: _b, ...rest } = dto;
     const updated = await this.templateRepository.update(id, {
-      ...dto,
+      ...rest,
+      ...(body ?? {}),
       variables,
       version: existing.version + versionBump,
       modified_by: user.userId,
@@ -204,7 +258,10 @@ export class LetterTemplateService {
     if (existing.template_status !== TemplateStatus.DRAFT) {
       throw new ConflictException('Only draft templates can be published');
     }
-    if (!existing.heading && existing.paragraphs.length === 0) {
+    if (
+      !existing.heading &&
+      !resolveBlocks(existing).some((b) => b.type === 'paragraph')
+    ) {
       throw new BadRequestException(
         'Template must have a heading or at least one paragraph',
       );
@@ -242,7 +299,9 @@ export class LetterTemplateService {
       category_id: existing.category_id,
       name: `${existing.name} (Copy)`,
       description: existing.description,
+      template_type: existing.template_type,
       heading: existing.heading,
+      blocks: resolveBlocks(existing),
       paragraphs: existing.paragraphs,
       bullet_list: existing.bullet_list,
       include_salary_table: existing.include_salary_table,

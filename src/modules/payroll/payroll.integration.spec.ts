@@ -39,6 +39,7 @@ import { PayrollRunItemRepository } from './repositories/payroll-run-item.reposi
 import { PayrollAdjustmentRepository } from './repositories/payroll-adjustment.repository';
 import { PayrollReimbursementRepository } from './repositories/payroll-reimbursement.repository';
 import { PayrollSourceRepository } from './repositories/payroll-source.repository';
+import { PayrollCalculateService } from './services/payroll-calculate.service';
 
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { AccessGuard } from '../../core/guards/access.guard';
@@ -111,6 +112,7 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
         PayrollRunService,
         PayrollPreparationService,
         PayrollProcessingService,
+        PayrollCalculateService,
         PayrollAdjustmentService,
         PayrollCalculationEngine,
         PayslipService,
@@ -662,6 +664,13 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
       .post(`/api/v1/payroll/runs/${runId}/process`)
       .expect(200);
     expect(procRes.body.data.processed).toBe(1);
+
+    // One-step calculate on an already calculated run just re-processes it.
+    const calcRes = await request(app.getHttpServer())
+      .post(`/api/v1/payroll/runs/${runId}/calculate`)
+      .expect(200);
+    expect(calcRes.body.data.processed).toBe(1);
+    expect(calcRes.body.data.prepared).toBeNull();
 
     const itemsRes = await request(app.getHttpServer())
       .get(`/api/v1/payroll/runs/${runId}/items`)

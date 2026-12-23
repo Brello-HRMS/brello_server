@@ -18,6 +18,10 @@ export class EmployeeSalary extends BaseEntity {
   @Column({ type: 'decimal', precision: 12, scale: 2 })
   ctc: number;
 
+  /** Salary template this version was built from; null for ad-hoc salaries. */
+  @Column({ type: 'uuid', nullable: true })
+  template_id: string | null;
+
   @Column({ type: 'date' })
   effective_from: Date;
 

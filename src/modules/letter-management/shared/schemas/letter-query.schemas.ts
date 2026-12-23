@@ -5,10 +5,12 @@ import {
   uuidSchema,
 } from '../../../../common/schemas/common.schema';
 import { TemplateStatus } from '../../templates/enums/template-status.enum';
+import { LetterTemplateType } from '../../templates/enums/template-type.enum';
 
 export const listLetterTemplatesQuerySchema = z.object({
   category_id: uuidSchema.optional(),
   status: z.nativeEnum(TemplateStatus).optional(),
+  type: z.nativeEnum(LetterTemplateType).optional(),
   search: optionalTrimmedString(200),
 });
 

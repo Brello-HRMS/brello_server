@@ -37,6 +37,7 @@ import { PayrollReimbursementRepository } from './repositories/payroll-reimburse
 import { PayrollRunService } from './services/payroll-run.service';
 import { PayrollPreparationService } from './services/payroll-preparation.service';
 import { PayrollProcessingService } from './services/payroll-processing.service';
+import { PayrollCalculateService } from './services/payroll-calculate.service';
 import { PayrollAdjustmentService } from './services/payroll-adjustment.service';
 import { PayslipService } from './services/payslip.service';
 import { PayslipPdfService } from './services/payslip-pdf.service';
@@ -91,6 +92,7 @@ import { Reimbursement } from '../reimbursement/entities/reimbursement.entity';
     PayrollRunService,
     PayrollPreparationService,
     PayrollProcessingService,
+    PayrollCalculateService,
     PayrollAdjustmentService,
     PayslipService,
     PayslipPdfService,

@@ -25,4 +25,8 @@ export class WorkTimeLog extends BaseEntity {
 
   @Column({ type: 'date' })
   logged_date: string;
+
+  /** Timesheet entry this log created (project linked to a client project). */
+  @Column({ type: 'uuid', nullable: true })
+  timesheet_entry_id: string | null;
 }

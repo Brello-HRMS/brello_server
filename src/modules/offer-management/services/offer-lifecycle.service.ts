@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { randomUUID } from 'crypto';
@@ -13,6 +14,11 @@ import { OfferSettingsRepository } from '../repositories/offer-settings.reposito
 import { OfferNumberService } from './offer-number.service';
 import { OfferNotificationService } from './offer-notification.service';
 import { OfferPdfService } from './offer-pdf.service';
+import {
+  OfferLetterModelService,
+  type OfferLetterInput,
+} from './offer-letter-model.service';
+import { OfferApprovalService } from './offer-approval.service';
 import { OfferStatus } from '../enums/offer-status.enum';
 import { OfferTimelineEvent } from '../enums/offer-timeline-event.enum';
 import { Offer } from '../entities/offer.entity';
@@ -25,6 +31,7 @@ import {
   WithdrawOfferDto,
   ExtendExpiryDto,
   FilterOffersDto,
+  PreviewOfferLetterDto,
 } from '../dto/offer.dto';
 import type { PaginatedResponse } from '../../../common/dto/pagination.dto';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -63,6 +70,8 @@ export class OfferLifecycleService {
     private readonly notificationService: OfferNotificationService,
     private readonly offerPdfService: OfferPdfService,
     private readonly dataSource: DataSource,
+    private readonly letterModel?: OfferLetterModelService,
+    private readonly approvalService?: OfferApprovalService,
   ) {}
 
   async createDraft(user: LoggedInUser, dto: CreateOfferDto): Promise<Offer> {
@@ -141,6 +150,20 @@ export class OfferLifecycleService {
     dto: SendOfferDto,
   ): Promise<Offer> {
     const offer = await this.findByOrg(user, id);
+
+    // A first send that the org's approval chain covers goes to the
+    // approvers instead; HR sends it once it comes back APPROVED.
+    if (
+      this.approvalService &&
+      (await this.approvalService.approvalRequiredBeforeSend(offer))
+    ) {
+      await this.approvalService.submitForApproval(user, id);
+      const pending = await this.offerRepo.findById(id);
+      if (!pending)
+        throw new NotFoundException(`Offer "${id}" not found after submit`);
+      return pending;
+    }
+
     this.assertSendable(offer);
 
     const settings = await this.settingsRepo.findOrCreateByOrg(
@@ -343,6 +366,13 @@ export class OfferLifecycleService {
       {
         offer_status: filters.offer_status as OfferStatus,
         candidate_id: filters.candidate_id,
+        stage: filters.stage,
+        sent_from: filters.sent_from ? new Date(filters.sent_from) : undefined,
+        sent_to: filters.sent_to
+          ? /^\d{4}-\d{2}-\d{2}$/.test(filters.sent_to)
+            ? new Date(`${filters.sent_to}T23:59:59.999Z`)
+            : new Date(filters.sent_to)
+          : undefined,
       },
       { page, limit },
     );
@@ -353,8 +383,79 @@ export class OfferLifecycleService {
     };
   }
 
-  async findOne(user: LoggedInUser, id: string): Promise<Offer> {
-    return this.findByOrg(user, id);
+  async findOne(
+    user: LoggedInUser,
+    id: string,
+  ): Promise<Offer & { approval_required: boolean }> {
+    const offer = await this.findByOrg(user, id);
+    const approval_required = this.approvalService
+      ? await this.approvalService.approvalRequiredBeforeSend(offer)
+      : false;
+    return Object.assign(offer, { approval_required });
+  }
+
+  /**
+   * Renders the letter template with this offer's values — the same model
+   * the PDF is built from. With an offerId the stored offer is the base and
+   * the body fields override it (unsaved edits); without one the body is a
+   * wizard draft and must name the candidate and template.
+   */
+  async previewLetter(
+    user: LoggedInUser,
+    dto: PreviewOfferLetterDto,
+    offerId?: string,
+  ) {
+    if (!this.letterModel) {
+      throw new NotFoundException('Letter preview is not available');
+    }
+    const base = offerId ? await this.findByOrg(user, offerId) : null;
+    const candidateId = dto.candidate_id ?? base?.candidate_id;
+    const templateId = dto.template_id ?? base?.template_id ?? null;
+    if (!candidateId) {
+      throw new BadRequestException('candidate_id is required');
+    }
+    if (!templateId) {
+      throw new BadRequestException('Choose a letter template to preview');
+    }
+
+    const overrides = Object.fromEntries(
+      Object.entries(this.flattenDetails(dto)).filter(
+        ([, value]) => value !== undefined,
+      ),
+    ) as Partial<Offer>;
+
+    const input: OfferLetterInput = {
+      ...(base ?? {}),
+      ...overrides,
+      organization_id: user.organizationId,
+      candidate_id: candidateId,
+      template_id: templateId,
+      offer_number: base?.offer_number ?? null,
+    };
+
+    const settings = await this.settingsRepo.findOrCreateByOrg(
+      user.organizationId,
+      user.enterpriseId,
+    );
+    const rendered = await this.letterModel.render(
+      input,
+      settings.default_signatory_id,
+    );
+    if (!rendered) {
+      throw new NotFoundException('Template or candidate not found');
+    }
+
+    const { model, missing, values } = rendered;
+    return {
+      heading: model.heading || null,
+      blocks: model.blocks,
+      paragraphs: model.paragraphs,
+      bulletList: model.bulletList,
+      salaryTable: model.salaryTable,
+      signatory: model.signatory,
+      values,
+      missing,
+    };
   }
 
   // ── Private Helpers ────────────────────────────────────────────────────────

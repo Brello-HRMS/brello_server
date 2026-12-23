@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { PartialType } from '@nestjs/mapped-types';
 import {
   EmergencyRelation,
   ExitType,
@@ -175,6 +176,11 @@ export class UpdateEmergencyContactDto {
   @IsNotEmpty()
   relation: EmergencyRelation;
 }
+
+/** Edit an existing emergency contact: send only the fields that change. */
+export class EditEmergencyContactDto extends PartialType(
+  UpdateEmergencyContactDto,
+) {}
 
 export class EmployeeExitDto {
   @IsEnum(ExitType)

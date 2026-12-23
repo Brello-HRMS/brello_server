@@ -2,6 +2,7 @@ import { Entity, Column, Index } from 'typeorm';
 import { BaseEntity } from '../../../../common/entities/base.entity';
 import { IssuedLetterDeliveryStatus } from '../enums/issued-letter-delivery-status.enum';
 import type {
+  LetterBlock,
   SalaryTableModel,
   SignatoryModel,
 } from '../../shared/interfaces/render-model.interface';
@@ -55,6 +56,10 @@ export class IssuedLetter extends BaseEntity {
 
   @Column({ type: 'jsonb', default: [] })
   bullets_snapshot: string[];
+
+  /** Ordered body as printed (null for letters issued before blocks existed — those printed paragraphs then bullets). */
+  @Column({ type: 'jsonb', nullable: true })
+  blocks_snapshot: LetterBlock[] | null;
 
   @Column({ type: 'jsonb', nullable: true })
   salary_snapshot: SalaryTableModel | null;

@@ -440,6 +440,7 @@ describe('PayrollProcessingService', () => {
   describe('live attendance + overtime refresh during processing', () => {
     it('refreshes live attendance, half-day LOP, and overtime before computing payout', async () => {
       const sourceRepo = {
+        findEmployeesWithPendingCorrections: jest.fn().mockResolvedValue([]),
         getAttendanceSummary: jest.fn().mockResolvedValue({
           no_data: false,
           working_days: 22,
@@ -516,6 +517,7 @@ describe('PayrollProcessingService', () => {
 
     it('recalculates full-month LOP on process() when an employee has zero attendance (no_data) and zero paid leave', async () => {
       const sourceRepo = {
+        findEmployeesWithPendingCorrections: jest.fn().mockResolvedValue([]),
         getAttendanceSummary: jest.fn().mockResolvedValue({
           no_data: true,
           working_days: 0,
@@ -708,6 +710,66 @@ describe('PayrollProcessingService', () => {
       });
       expect(payslipPdf.generateForRun).toHaveBeenCalledWith(user, run);
       expect(notificationService.broadcastAllChannels).toHaveBeenCalledTimes(1);
+    });
+  });
+  describe('pending attendance corrections', () => {
+    const run = {
+      id: 'run-c',
+      run_status: PayrollRunStatus.COMPLETED,
+      pay_period_from: new Date('2026-06-01T00:00:00Z'),
+      pay_period_to: new Date('2026-06-30T00:00:00Z'),
+      total_working_days: 30,
+    };
+
+    const build = (pending: string[]) => {
+      const sourceRepo = {
+        findEmployeesWithPendingCorrections: jest
+          .fn()
+          .mockResolvedValue(pending),
+      } as any;
+      const settingRepo = { findOne: jest.fn().mockResolvedValue(null) } as any;
+      const svc = new PayrollProcessingService(
+        runRepo,
+        itemRepo,
+        adjustmentRepo,
+        reimbursementRepo,
+        salaryRepo,
+        calcEngine,
+        runService,
+        payslipPdf,
+        auditContext,
+        notificationService,
+        sourceRepo,
+        settingRepo,
+      );
+      return { svc, sourceRepo };
+    };
+
+    it('rejects processing while corrections are pending, before touching the run', async () => {
+      const { svc, sourceRepo } = build(['emp1', 'emp2']);
+      runService.getRun.mockResolvedValue({ ...run });
+      itemRepo.findAllByRun.mockResolvedValue([makeItem()]);
+
+      await expect(svc.process(user, 'run-c')).rejects.toThrow(
+        /2 employees have attendance corrections waiting for review/,
+      );
+      expect(
+        sourceRepo.findEmployeesWithPendingCorrections,
+      ).toHaveBeenCalledWith(user.organizationId, '2026-06-01', '2026-06-30');
+      expect(runRepo.save).not.toHaveBeenCalled();
+      expect(calcEngine.calculate).not.toHaveBeenCalled();
+    });
+
+    it('returns a machine-readable error code', async () => {
+      const { svc } = build(['emp1']);
+      runService.getRun.mockResolvedValue({ ...run });
+      itemRepo.findAllByRun.mockResolvedValue([makeItem()]);
+
+      const err = await svc.process(user, 'run-c').catch((e) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(err.getResponse()).toMatchObject({
+        errorCode: 'PENDING_ATTENDANCE_CORRECTIONS',
+      });
     });
   });
 });

@@ -48,6 +48,9 @@ import { NotificationEventType } from '../../../common/enums/notification-event-
 
 const LWP_CODE = 'LWP';
 
+/** How long an approver has to undo an approve/reject. */
+export const LEAVE_UNDO_WINDOW_MS = 2 * 60 * 1000;
+
 export interface DaysBreakdown {
   calendar_days: number;
   weekends: number;
@@ -922,6 +925,169 @@ export class LeaveRequestService {
         rejection_reason: dto.rejection_reason,
       };
     });
+  }
+
+  /**
+   * Undo an approve/reject: the request goes back to PENDING. Allowed only for
+   * the approver who decided, within {@link LEAVE_UNDO_WINDOW_MS}, and only
+   * when the period isn't payroll-locked. Balance is restored exactly:
+   * - from APPROVED: used −= days, pending += days (release + hold ledger rows),
+   *   and ON_LEAVE attendance is reverted post-commit;
+   * - from REJECTED: pending += days (hold ledger row), refused if that would
+   *   overdraw the balance.
+   */
+  async revertDecision(
+    user: LoggedInUser,
+    id: string,
+  ): Promise<{
+    id: string;
+    status: LeaveRequestStatus;
+    reverted_from: LeaveRequestStatus;
+  }> {
+    const result = await this.dataSource.transaction(async (manager) => {
+      const request = await this.requestRepo.lockById(id, manager);
+      if (!request || request.organization_id !== user.organizationId) {
+        throw new NotFoundException(`REQUEST_NOT_FOUND: ${id}`);
+      }
+      const from = request.request_status;
+      if (
+        from !== LeaveRequestStatus.APPROVED &&
+        from !== LeaveRequestStatus.REJECTED
+      ) {
+        throw new UnprocessableEntityException(
+          `INVALID_STATE: only APPROVED or REJECTED can be undone (current: ${from})`,
+        );
+      }
+      const wasApproved = from === LeaveRequestStatus.APPROVED;
+      const decidedBy = wasApproved ? request.approved_by : request.rejected_by;
+      const decidedAt = wasApproved ? request.approved_at : request.rejected_at;
+      if (!decidedBy || decidedBy !== user.userId) {
+        throw new ForbiddenException(
+          'UNDO_FORBIDDEN: only the approver who made this decision can undo it',
+        );
+      }
+      if (
+        !decidedAt ||
+        Date.now() - new Date(decidedAt).getTime() > LEAVE_UNDO_WINDOW_MS
+      ) {
+        throw new UnprocessableEntityException(
+          'UNDO_WINDOW_EXPIRED: the decision can only be undone within 2 minutes',
+        );
+      }
+      if (wasApproved) {
+        await this.assertPayrollUnlockedForRange(
+          user.organizationId,
+          String(request.from_date).slice(0, 10),
+          String(request.to_date).slice(0, 10),
+        );
+      }
+
+      const isLwp = request.leave_type?.code === LWP_CODE;
+      const balance = await this.balanceService.ensureBalanceForRequest(
+        user,
+        request.employee_id,
+        request.leave_type,
+        request.leave_year,
+        manager,
+      );
+      const totalDays = Number(request.total_days);
+      const newPending = Number(balance.pending_days) + totalDays;
+      const newUsed = wasApproved
+        ? Math.max(0, Number(balance.used_days) - totalDays)
+        : Number(balance.used_days);
+
+      if (!wasApproved && !isLwp) {
+        const available = this.balanceService.computeAvailable({
+          ...balance,
+          pending_days: newPending.toFixed(2),
+        } as LeaveBalance);
+        if (available !== null && available < 0) {
+          throw new UnprocessableEntityException(
+            `INSUFFICIENT_BALANCE: holding these days again would leave ${available}`,
+          );
+        }
+      }
+
+      await manager.update(LeaveBalance, balance.id, {
+        pending_days: newPending.toFixed(2),
+        used_days: newUsed.toFixed(2),
+        modified_by: user.userId,
+      });
+      const refreshed = (await manager.findOne(LeaveBalance, {
+        where: { id: balance.id },
+      }))!;
+      if (wasApproved) {
+        await this.balanceService.writeLedger(
+          manager,
+          user,
+          refreshed,
+          LedgerEntryType.REQUEST_RELEASE,
+          LedgerDirection.CREDIT,
+          totalDays,
+          request.id,
+          'Approval undone',
+        );
+      }
+      await this.balanceService.writeLedger(
+        manager,
+        user,
+        refreshed,
+        LedgerEntryType.REQUEST_HOLD,
+        LedgerDirection.DEBIT,
+        totalDays,
+        request.id,
+        wasApproved
+          ? 'Back to pending (approval undone)'
+          : 'Back to pending (rejection undone)',
+      );
+
+      await manager.update(LeaveRequest, id, {
+        request_status: LeaveRequestStatus.PENDING,
+        approved_by: null,
+        approved_at: null,
+        approver_comment: null,
+        balance_snapshot_at_approval: null,
+        rejected_by: null,
+        rejected_at: null,
+        rejection_reason: null,
+        modified_by: user.userId,
+      });
+
+      await this.historyRepo.append(
+        {
+          leave_request_id: id,
+          from_status: from,
+          to_status: LeaveRequestStatus.PENDING,
+          actor_id: user.userId,
+          comment: wasApproved ? 'Approval undone' : 'Rejection undone',
+          organization_id: user.organizationId,
+          enterprise_id: user.enterpriseId,
+          modified_by: user.userId,
+        },
+        manager,
+      );
+
+      this.logger.log(
+        `Leave request ${id} ${from} → PENDING (undo) by ${user.userId}`,
+      );
+      return {
+        id,
+        status: LeaveRequestStatus.PENDING,
+        reverted_from: from,
+      };
+    });
+
+    if (result.reverted_from === LeaveRequestStatus.APPROVED) {
+      await this.materialization
+        .reverseLeaveSync(id)
+        .catch((err) =>
+          this.logger.error(
+            `Leave→attendance reverse failed for ${id}: ${(err as Error).message}`,
+          ),
+        );
+    }
+
+    return result;
   }
 
   async adminCancel(

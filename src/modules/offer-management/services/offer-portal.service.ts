@@ -26,6 +26,12 @@ import {
 import type { OfferVersion } from '../entities/offer-version.entity';
 import type { Offer } from '../entities/offer.entity';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { OrganizationProfileService } from '../../organization/services/organization-profile.service';
+
+export interface PortalOrganizationBranding {
+  name: string | null;
+  logo_url: string | null;
+}
 
 /** All operations are authenticated via the access_token in each DTO — no JWT. */
 @Injectable()
@@ -43,7 +49,32 @@ export class OfferPortalService {
     private readonly companyPolicyService: CompanyPolicyService,
     private readonly configService: ConfigService,
     private readonly documentService: DocumentService,
+    private readonly organizationProfileService?: OrganizationProfileService,
   ) {}
+
+  /** Org name + logo for the candidate portal header. Never fails the portal: missing profile → nulls. */
+  async getOrganizationBranding(
+    organizationId: string,
+  ): Promise<PortalOrganizationBranding> {
+    if (!this.organizationProfileService) return { name: null, logo_url: null };
+    try {
+      const profile =
+        await this.organizationProfileService.findByOrganizationId(
+          organizationId,
+        );
+      return {
+        name: profile?.name ?? null,
+        logo_url: profile?.logo
+          ? this.documentService.buildViewUrl(profile.logo)
+          : null,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `No organization profile for portal branding (${organizationId}): ${(error as Error).message}`,
+      );
+      return { name: null, logo_url: null };
+    }
+  }
 
   async getPortalData(token: string) {
     const { version, offer } = await this.resolveToken(token);
@@ -65,7 +96,11 @@ export class OfferPortalService {
       offer.enterprise_id,
     );
 
-    return { offer, version, candidate, policies, settings };
+    const organization = await this.getOrganizationBranding(
+      offer.organization_id,
+    );
+
+    return { offer, version, candidate, policies, settings, organization };
   }
 
   async accept(

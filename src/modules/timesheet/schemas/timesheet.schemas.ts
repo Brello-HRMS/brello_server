@@ -50,3 +50,22 @@ export const rejectTimesheetSchema = z.object({
 });
 
 export type RejectTimesheetInput = z.infer<typeof rejectTimesheetSchema>;
+
+/** Approve many entries in one call (POST /timesheet/bulk-approve). */
+export const bulkApproveTimesheetSchema = z.object({
+  ids: z.array(uuidSchema).min(1).max(200),
+});
+
+export type BulkApproveTimesheetInput = z.infer<
+  typeof bulkApproveTimesheetSchema
+>;
+
+/** Reject many entries with one reason (POST /timesheet/bulk-reject). */
+export const bulkRejectTimesheetSchema = z.object({
+  ids: z.array(uuidSchema).min(1).max(200),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export type BulkRejectTimesheetInput = z.infer<
+  typeof bulkRejectTimesheetSchema
+>;

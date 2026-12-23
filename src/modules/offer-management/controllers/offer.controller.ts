@@ -32,6 +32,7 @@ import {
   ExtendExpiryDto,
   FilterOffersDto,
   LinkEmployeeDto,
+  PreviewOfferLetterDto,
 } from '../dto/offer.dto';
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
 
@@ -67,8 +68,26 @@ export class OfferController {
     return this.lifecycleService.findAll(user, filters);
   }
 
+  /**
+   * Preview a letter template filled with an unsaved wizard draft's values
+   * (candidate + template + details/compensation) — same model as the PDF.
+   */
+  @Post('preview-letter')
+  @RequirePermission('OFFER_CANDIDATES', ['create', 'edit'])
+  @HttpCode(HttpStatus.OK)
+  previewDraftLetter(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body() dto: PreviewOfferLetterDto,
+  ) {
+    return this.lifecycleService.previewLetter(user, dto);
+  }
+
+  /** Lists only the caller's own pending steps, so approvers who can't browse all offers can still see them. */
   @Get('approvals/pending')
-  @RequirePermission('OFFER_CANDIDATES', 'view')
+  @RequirePermission(
+    ['OFFER_CANDIDATES', 'OFFER_APPROVALS'],
+    ['view', 'approve'],
+  )
   getPendingApprovals(@LoggedInUser() user: LoggedInUserInterface) {
     return this.approvalService.getPendingForApprover(user);
   }
@@ -80,6 +99,18 @@ export class OfferController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.lifecycleService.findOne(user, id);
+  }
+
+  /** Preview the letter with this offer's stored values, optionally overridden by unsaved edits in the body. */
+  @Post(':id/preview-letter')
+  @RequirePermission('OFFER_CANDIDATES', 'view')
+  @HttpCode(HttpStatus.OK)
+  previewOfferLetter(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PreviewOfferLetterDto,
+  ) {
+    return this.lifecycleService.previewLetter(user, dto, id);
   }
 
   @Get(':id/timeline')

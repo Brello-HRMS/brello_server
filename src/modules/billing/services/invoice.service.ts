@@ -27,6 +27,16 @@ export interface GenerateInvoiceInput {
   description?: string;
 }
 
+/** Amounts an invoice for this plan/cycle would carry, computed without saving anything. */
+export interface InvoiceQuote {
+  employee_count: number;
+  price_per_employee: number;
+  subtotal: number;
+  gst_rate: number;
+  gst_amount: number;
+  total: number;
+}
+
 @Injectable()
 export class InvoiceService {
   private readonly logger = new Logger(InvoiceService.name);
@@ -57,7 +67,7 @@ export class InvoiceService {
   async list(
     organizationId: string,
     opts: {
-      invoice_status?: InvoiceStatus;
+      invoice_status?: InvoiceStatus[];
       from?: Date;
       to?: Date;
       page: number;
@@ -71,7 +81,17 @@ export class InvoiceService {
     return { data, total, page: opts.page, limit: opts.limit };
   }
 
-  async generate(input: GenerateInvoiceInput): Promise<Invoice> {
+  /**
+   * Exact amounts generate() would put on the invoice right now (same headcount
+   * snapshot, unit price and GST), without creating anything.
+   */
+  async quote(input: {
+    organizationId: string;
+    plan: Plan;
+    billingCycle: BillingCycle;
+    employeeCountOverride?: number;
+    unitPriceOverride?: number;
+  }): Promise<InvoiceQuote> {
     const headcount =
       input.employeeCountOverride ??
       (await this.employeeCount.getActiveEmployeeCount(input.organizationId));
@@ -82,8 +102,28 @@ export class InvoiceService {
         ? Number(input.plan.price_per_employee_annual)
         : Number(input.plan.price));
 
-    const subtotal = round2(headcount * unitPrice);
-    const breakdown = this.gst.compute(subtotal);
+    const breakdown = this.gst.compute(round2(headcount * unitPrice));
+    return {
+      employee_count: headcount,
+      price_per_employee: unitPrice,
+      subtotal: breakdown.subtotal,
+      gst_rate: breakdown.gst_rate,
+      gst_amount: breakdown.gst_amount,
+      total: breakdown.total,
+    };
+  }
+
+  async generate(input: GenerateInvoiceInput): Promise<Invoice> {
+    const q = await this.quote(input);
+    const headcount = q.employee_count;
+    const unitPrice = q.price_per_employee;
+    const subtotal = q.subtotal;
+    const breakdown = {
+      subtotal: q.subtotal,
+      gst_rate: q.gst_rate,
+      gst_amount: q.gst_amount,
+      total: q.total,
+    };
 
     const yyyymm = monthKey(input.periodStart);
     const seq = await this.invoiceRepo.nextSequenceForMonth(yyyymm);

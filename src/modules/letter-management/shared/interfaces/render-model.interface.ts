@@ -25,8 +25,18 @@ export interface WatermarkModel {
   note: string;
 }
 
+export type LetterBlockType = 'paragraph' | 'bullet';
+
+/** One entry of a template body, in the order it is printed. */
+export interface LetterBlock {
+  type: LetterBlockType;
+  text: string;
+}
+
 export interface RenderModel {
   heading: string;
+  /** Ordered body — the renderer prints these; paragraphs/bulletList are kept for older readers. */
+  blocks: LetterBlock[];
   paragraphs: string[];
   bulletList: string[];
   salaryTable: SalaryTableModel | null;
@@ -39,6 +49,7 @@ export interface LetterSnapshots {
   heading_snapshot: string;
   paragraphs_snapshot: string[];
   bullets_snapshot: string[];
+  blocks_snapshot: LetterBlock[] | null;
   salary_snapshot: SalaryTableModel | null;
   signatory_snapshot: SignatoryModel | null;
   variable_snapshot: Record<string, string>;

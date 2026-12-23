@@ -26,9 +26,10 @@ export class SetupCompanyDto {
   })
   subdomain: string;
 
+  /** Industry. Optional: it can be set later on the organisation profile. */
+  @IsOptional()
   @IsUUID()
-  @IsNotEmpty({ message: 'Business type ID is required' })
-  business_type_id: string;
+  business_type_id?: string;
 
   @IsUUID()
   @IsNotEmpty({ message: 'User ID is required' })

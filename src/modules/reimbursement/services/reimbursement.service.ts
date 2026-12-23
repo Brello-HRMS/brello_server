@@ -98,6 +98,7 @@ export class ReimbursementService {
           organization_id: orgId,
           title: dto.title,
           expense_description: dto.expense_description,
+          category: dto.category ?? null,
           expense_date: expenseDate,
           amount: dto.amount,
           created_by: userId,
@@ -252,6 +253,7 @@ export class ReimbursementService {
     }
     if (dto.expense_description !== undefined)
       changes.expense_description = dto.expense_description;
+    if (dto.category !== undefined) changes.category = dto.category ?? null;
     if (dto.expense_date) {
       const expDate = new Date(dto.expense_date);
       if (isNaN(expDate.getTime()))

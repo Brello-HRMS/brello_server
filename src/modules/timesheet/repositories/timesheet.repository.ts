@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { TimesheetEntry } from '../entities/timesheet-entry.entity';
 import { ProjectTeam } from '../../project/entities/project-team.entity';
 
@@ -9,8 +9,9 @@ import { ProjectTeam } from '../../project/entities/project-team.entity';
 export interface CalendarEntryRow {
   id: string;
   entry_date: string;
-  start_time: string;
-  end_time: string;
+  /** Null for hours-only entries */
+  start_time: string | null;
+  end_time: string | null;
   worked_minutes: number;
   task_description: string;
   note: string | null;
@@ -44,6 +45,15 @@ export class TimesheetRepository {
 
   async update(id: string, data: Partial<TimesheetEntry>): Promise<void> {
     await this.timesheetRepo.update(id, data);
+  }
+
+  /** One statement for many entries (bulk approve / reject). */
+  async updateMany(
+    ids: string[],
+    data: Partial<TimesheetEntry>,
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    await this.timesheetRepo.update({ id: In(ids) }, data);
   }
 
   async softDelete(id: string, deletedBy: string): Promise<void> {
@@ -89,6 +99,20 @@ export class TimesheetRepository {
   ): Promise<TimesheetEntry | null> {
     return this.timesheetRepo.findOne({
       where: { id, organization_id: organizationId, is_deleted: false },
+    });
+  }
+
+  async findByIds(
+    ids: string[],
+    organizationId: string,
+  ): Promise<TimesheetEntry[]> {
+    if (ids.length === 0) return [];
+    return this.timesheetRepo.find({
+      where: {
+        id: In(ids),
+        organization_id: organizationId,
+        is_deleted: false,
+      },
     });
   }
 

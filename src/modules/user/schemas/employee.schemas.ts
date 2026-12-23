@@ -28,7 +28,8 @@ export const updateEmploymentDetailsSchema = z
       .trim()
       .regex(/^\+?[1-9]\d{1,14}$/, 'Valid E.164 phone number required')
       .optional(),
-    reportsTo: uuidSchema.optional(),
+    /** null clears the reporting manager */
+    reportsTo: uuidSchema.nullable().optional(),
     departmentId: uuidSchema.optional(),
     designationId: uuidSchema.optional(),
     employeeId: z.string().trim().max(100).optional(),

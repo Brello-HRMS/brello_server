@@ -2,6 +2,7 @@ import { AccessGuard } from '../../../core/guards/access.guard';
 import { RequirePermission } from '../../../core/guards/require-permission.decorator';
 import {
   Controller,
+  Get,
   Post,
   Body,
   HttpCode,
@@ -35,6 +36,44 @@ export class SubscriptionController {
       enterpriseId: user.enterpriseId ?? null,
       newPlanId: dto.plan_id,
       newCycle: dto.billing_cycle,
+    });
+  }
+
+  /** Exact amounts for a proposed change. Creates nothing. */
+  @Post('change-plan/preview')
+  @RequirePermission('BILLING', 'view')
+  @HttpCode(HttpStatus.OK)
+  previewChangePlan(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body() dto: ChangePlanDto,
+  ) {
+    return this.subService.previewChange({
+      organizationId: user.organizationId,
+      newPlanId: dto.plan_id,
+      newCycle: dto.billing_cycle,
+    });
+  }
+
+  /** Exact amounts for renewing the current (or scheduled) plan. Creates nothing. */
+  @Get('renew/preview')
+  @RequirePermission('BILLING', 'view')
+  @HttpCode(HttpStatus.OK)
+  previewRenew(@LoggedInUser() user: LoggedInUserInterface) {
+    return this.subService.previewRenewal(user.organizationId);
+  }
+
+  /**
+   * Issues the invoice for the next period. Returns the existing unpaid
+   * renewal invoice when there is one. Paying it extends the subscription.
+   */
+  @AuditLog(AuditLogModule.SUBSCRIPTION, AuditAction.UPDATE, 'subscription')
+  @Post('renew')
+  @RequirePermission('BILLING', 'create')
+  @HttpCode(HttpStatus.OK)
+  renew(@LoggedInUser() user: LoggedInUserInterface) {
+    return this.subService.renew({
+      organizationId: user.organizationId,
+      enterpriseId: user.enterpriseId ?? null,
     });
   }
 

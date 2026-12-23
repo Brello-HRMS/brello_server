@@ -14,10 +14,15 @@
  * Usage:
  *   npx ts-node src/seeds/backfill-starter-letter-content.ts
  *   DB_SCHEMA=brello_dev npx ts-node src/seeds/backfill-starter-letter-content.ts
+ *
+ * Run it after migration 1797340000000-AddLetterTemplateTypeAndBlocks: it
+ * writes the template_type and blocks columns that migration adds.
  */
 import { createClient, getSchema } from './_db';
 import { STARTER_LETTER_CATEGORIES } from '../modules/letter-management/shared/seed/starter-letter-content';
 import { extractVariableKeys } from '../modules/letter-management/shared/registry/variable-registry';
+import { inferTemplateType } from '../modules/letter-management/templates/enums/template-type.enum';
+import { blocksFromLegacy } from '../modules/letter-management/shared/utils/blocks';
 
 const SCHEMA = getSchema();
 
@@ -77,10 +82,10 @@ async function main(): Promise<void> {
             `INSERT INTO letter_templates
                (id, category_id, name, heading, paragraphs, bullet_list, include_salary_table,
                 variables, version, template_status, organization_id, enterprise_id, status,
-                created_at, updated_at)
+                template_type, blocks, created_at, updated_at)
              VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, $5::jsonb, $6,
                      $7::jsonb, 1, 'DRAFT', $8, $9, 'ACTIVE',
-                     now(), now())`,
+                     $10, $11::jsonb, now(), now())`,
             [
               categoryId,
               template.name,
@@ -91,6 +96,10 @@ async function main(): Promise<void> {
               JSON.stringify(variables),
               organizationId,
               enterpriseId,
+              inferTemplateType(categorySeed.name, template.name),
+              JSON.stringify(
+                blocksFromLegacy(template.paragraphs, template.bullet_list),
+              ),
             ],
           );
         }

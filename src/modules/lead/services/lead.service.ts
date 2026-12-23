@@ -47,15 +47,18 @@ export class LeadService {
       `Lead registration initiated for email: ${createLeadDto.email}`,
     );
 
+    const phone = createLeadDto.phone?.trim() || '';
     await this.ensureEmailNotTaken(createLeadDto.email);
-    await this.ensurePhoneNotTaken(createLeadDto.phone);
+    await this.ensurePhoneNotTaken(phone);
     await this.ensureValidActivePlan(createLeadDto.plan_id);
 
     const lead = await this.leadRepository.create({
       email: createLeadDto.email,
       first_name: createLeadDto.first_name,
-      last_name: createLeadDto.last_name,
-      phone: createLeadDto.phone,
+      // Optional at sign-up. The columns are NOT NULL, so a missing value is
+      // stored as '' (leads.phone has no unique index).
+      last_name: createLeadDto.last_name?.trim() || '',
+      phone,
       location: createLeadDto.location || undefined,
       device: createLeadDto.device || undefined,
       source: LeadSource.WEBSITE,
@@ -70,11 +73,14 @@ export class LeadService {
     this.logger.log(`Lead registered successfully: ${lead.id}`);
   }
 
-  // Verify OTP and create user transactionally
+  /**
+   * Verify OTP and create the user transactionally. Returns the new user so the
+   * caller can start a session (sign-up doesn't need a second login code).
+   */
   async verifyLeadOtp(
     verifyDto: VerifyLeadOtpDto,
     _user?: LoggedInUser,
-  ): Promise<void> {
+  ): Promise<User> {
     this.logger.log(`Lead OTP verification for email: ${verifyDto.email}`);
 
     const lead = await this.findLeadByEmailOrFail(verifyDto.email);
@@ -85,9 +91,10 @@ export class LeadService {
 
     await this.validateAndConsumeOtp(verifyDto.email, verifyDto.otp);
 
-    await this.verifyLeadAndCreateUser(lead);
+    const user = await this.verifyLeadAndCreateUser(lead);
 
     this.logger.log(`Lead ${lead.id} verified and user created successfully`);
+    return user;
   }
 
   // --- Admin Methods ---
@@ -269,9 +276,9 @@ export class LeadService {
     await this.otpRepository.delete(otpRecord.id);
   }
 
-  private async verifyLeadAndCreateUser(lead: Lead): Promise<void> {
+  private async verifyLeadAndCreateUser(lead: Lead): Promise<User> {
     try {
-      await this.dataSource.transaction(async (manager) => {
+      return await this.dataSource.transaction(async (manager) => {
         // Mark lead as verified
         await manager.update(Lead, lead.id, { is_verified: true });
 
@@ -279,14 +286,16 @@ export class LeadService {
         const userRepo = manager.getRepository(User);
         const newUser = userRepo.create({
           first_name: lead.first_name,
-          last_name: lead.last_name,
+          // users.last_name is NOT NULL: keep '' when it wasn't given
+          last_name: lead.last_name || '',
           email: lead.email,
-          phone: lead.phone,
+          // users.phone is unique and nullable: never store ''
+          phone: lead.phone || undefined,
           status: Status.ACTIVE,
           plan_id: lead.plan_id,
           enterprise_id: lead.enterprise_id,
         });
-        await userRepo.save(newUser);
+        return userRepo.save(newUser);
       });
     } catch (error) {
       this.logger.error(

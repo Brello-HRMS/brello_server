@@ -61,9 +61,10 @@ export class CreateAnnouncementDto {
   @MaxLength(255)
   title: string;
 
+  /** Required unless saving as a draft (checked in the service). */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  description_html: string;
+  description_html?: string;
 
   @IsOptional()
   @IsEnum(AnnouncementPriority)
@@ -72,7 +73,14 @@ export class CreateAnnouncementDto {
   @IsEnum(AnnouncementPublishType)
   publish_type: AnnouncementPublishType;
 
-  @ValidateIf((o) => o.publish_type === AnnouncementPublishType.SCHEDULED)
+  @ValidateIf(
+    (o: CreateAnnouncementDto) =>
+      (o.publish_type === AnnouncementPublishType.SCHEDULED &&
+        !o.save_as_draft) ||
+      (o.scheduled_at !== undefined &&
+        o.scheduled_at !== null &&
+        o.scheduled_at !== ''),
+  )
   @IsNotEmpty({
     message: 'scheduled_at is required when publish_type is SCHEDULED',
   })
@@ -90,6 +98,14 @@ export class CreateAnnouncementDto {
   @IsOptional()
   @IsBoolean()
   send_email?: boolean;
+
+  /**
+   * Save without publishing. Drafts never notify anyone; publish later with
+   * POST /announcements/:id/publish, or PUT with save_as_draft: false.
+   */
+  @IsOptional()
+  @IsBoolean()
+  save_as_draft?: boolean;
 
   @IsOptional()
   @IsArray()

@@ -1,6 +1,11 @@
 import { ConflictException, BadRequestException } from '@nestjs/common';
 import { PayrollRunService } from './payroll-run.service';
-import { FinancialMonth, PayrollRunStatus } from '../enums/payroll.enum';
+import {
+  FinancialMonth,
+  PayoutStatus,
+  PayrollRunStatus,
+} from '../enums/payroll.enum';
+import { PayrollRunRepository } from '../repositories/payroll-run.repository';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 
 const user: LoggedInUser = {
@@ -99,6 +104,54 @@ describe('PayrollRunService', () => {
 
       expect(auditContext.setPreValue).toHaveBeenCalledWith(run);
       expect(runRepo.remove).toHaveBeenCalledWith(run);
+    });
+  });
+  describe('listRuns payout_status', () => {
+    it('passes payout_status through to the repository', async () => {
+      runRepo.list.mockResolvedValue([]);
+      await service.listRuns(user, {
+        payout_status: PayoutStatus.PAID,
+        year: 2026,
+      });
+      expect(runRepo.list).toHaveBeenCalledWith('ent1', 'org1', {
+        status: undefined,
+        year: 2026,
+        payout_status: PayoutStatus.PAID,
+      });
+    });
+
+    it('returns nothing when payout_status is combined with a non-locked status', async () => {
+      const res = await service.listRuns(user, {
+        status: PayrollRunStatus.DRAFT,
+        payout_status: PayoutStatus.PENDING,
+      });
+      expect(res).toEqual([]);
+      expect(runRepo.list).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PayrollRunRepository.list payout_status', () => {
+    const build = () => {
+      const orm = { find: jest.fn().mockResolvedValue([]) };
+      return { orm, repo: new PayrollRunRepository(orm as any) };
+    };
+
+    it('maps published (pending payout) to locked and not disbursed', async () => {
+      const { orm, repo } = build();
+      await repo.list('ent1', 'org1', { payout_status: PayoutStatus.PENDING });
+      expect(orm.find.mock.calls[0][0].where).toMatchObject({
+        run_status: PayrollRunStatus.LOCKED,
+        is_disbursed: false,
+      });
+    });
+
+    it('maps paid to locked and disbursed', async () => {
+      const { orm, repo } = build();
+      await repo.list('ent1', 'org1', { payout_status: PayoutStatus.PAID });
+      expect(orm.find.mock.calls[0][0].where).toMatchObject({
+        run_status: PayrollRunStatus.LOCKED,
+        is_disbursed: true,
+      });
     });
   });
 });

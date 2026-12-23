@@ -19,6 +19,10 @@ import { GeoFence } from './geo-fence.entity';
 @Index(['organization_id', 'is_deleted'])
 @Index(['shift_id', 'status', 'is_deleted'])
 @Index(['weekly_off_id', 'status', 'is_deleted'])
+@Index('IDX_attendance_rules_org_default', ['organization_id'], {
+  unique: true,
+  where: '"is_default" = true AND "is_deleted" = false',
+})
 export class AttendanceRule extends BaseEntity {
   @Column({ type: 'varchar', length: 100 })
   name: string;
@@ -63,6 +67,13 @@ export class AttendanceRule extends BaseEntity {
 
   @Column({ type: 'boolean', default: false })
   remote_approval_required: boolean;
+
+  /**
+   * Org-wide fallback: employees with no employee- or department-level
+   * assignment get this rule. Seeded for every new org (default 9–6 policy).
+   */
+  @Column({ type: 'boolean', default: false })
+  is_default: boolean;
 
   @OneToOne(() => GeoFence, (geoFence) => geoFence.rule, { cascade: true })
   geo_fence: GeoFence;

@@ -9,6 +9,42 @@ export interface OfferFilters {
   candidate_id?: string;
   recruiter_id?: string;
   search?: string;
+  /** Funnel stage (see OFFER_STAGE_SQL); implies the offer was sent. */
+  stage?: OfferFunnelStage;
+  /** Inclusive lower bound on sent_at. */
+  sent_from?: Date;
+  /** Inclusive upper bound on sent_at. */
+  sent_to?: Date;
+}
+
+export const OFFER_FUNNEL_STAGES = [
+  'sent',
+  'viewed',
+  'accepted',
+  'joined',
+  'awaiting',
+] as const;
+export type OfferFunnelStage = (typeof OFFER_FUNNEL_STAGES)[number];
+
+/**
+ * SQL predicate (alias `o`) for each funnel stage. A stage counts offers that
+ * reached it even if they later moved on (an accepted offer was also viewed).
+ */
+export const OFFER_STAGE_SQL: Record<OfferFunnelStage, string> = {
+  sent: 'o.sent_at IS NOT NULL',
+  viewed: `(o.viewed_at IS NOT NULL OR o.offer_status IN ('VIEWED','NEGOTIATING','ACCEPTED','REJECTED','SYNCED'))`,
+  accepted: `(o.accepted_at IS NOT NULL OR o.offer_status IN ('ACCEPTED','SYNCED'))`,
+  joined: `(o.synced_at IS NOT NULL OR o.offer_status = 'SYNCED')`,
+  awaiting: `o.offer_status IN ('SENT','VIEWED','NEGOTIATING')`,
+};
+
+export interface OfferFunnelCounts {
+  sent: number;
+  viewed: number;
+  accepted: number;
+  joined: number;
+  awaiting: number;
+  avg_days_to_accept: number | null;
 }
 
 @Injectable()
@@ -45,6 +81,18 @@ export class OfferRepository {
       qb.andWhere('o.candidate_id = :candidateId', {
         candidateId: filters.candidate_id,
       });
+    }
+    if (filters.stage || filters.sent_from || filters.sent_to) {
+      qb.andWhere(OFFER_STAGE_SQL.sent);
+    }
+    if (filters.stage) {
+      qb.andWhere(OFFER_STAGE_SQL[filters.stage]);
+    }
+    if (filters.sent_from) {
+      qb.andWhere('o.sent_at >= :sentFrom', { sentFrom: filters.sent_from });
+    }
+    if (filters.sent_to) {
+      qb.andWhere('o.sent_at <= :sentTo', { sentTo: filters.sent_to });
     }
 
     const [data, total] = await qb
@@ -190,5 +238,60 @@ export class OfferRepository {
 
     if (!result || result.avg_days === null) return null;
     return parseFloat(Number(result.avg_days).toFixed(1));
+  }
+
+  /**
+   * Funnel for offers SENT within [from, to] (either bound optional): how
+   * many were sent, viewed, accepted, joined, and are still awaiting a
+   * response, plus the average days from send to acceptance.
+   */
+  async funnelCounts(
+    organizationId: string,
+    range: { from?: Date; to?: Date } = {},
+  ): Promise<OfferFunnelCounts> {
+    const qb = this.repo
+      .createQueryBuilder('o')
+      .select(`COUNT(*) FILTER (WHERE ${OFFER_STAGE_SQL.sent})`, 'sent')
+      .addSelect(`COUNT(*) FILTER (WHERE ${OFFER_STAGE_SQL.viewed})`, 'viewed')
+      .addSelect(
+        `COUNT(*) FILTER (WHERE ${OFFER_STAGE_SQL.accepted})`,
+        'accepted',
+      )
+      .addSelect(`COUNT(*) FILTER (WHERE ${OFFER_STAGE_SQL.joined})`, 'joined')
+      .addSelect(
+        `COUNT(*) FILTER (WHERE ${OFFER_STAGE_SQL.awaiting})`,
+        'awaiting',
+      )
+      .addSelect(
+        'AVG(EXTRACT(EPOCH FROM (o.accepted_at - o.sent_at)) / 86400) FILTER (WHERE o.accepted_at IS NOT NULL)',
+        'avg_days',
+      )
+      .where('o.organization_id = :organizationId', { organizationId })
+      .andWhere(OFFER_STAGE_SQL.sent);
+
+    if (range.from) qb.andWhere('o.sent_at >= :from', { from: range.from });
+    if (range.to) qb.andWhere('o.sent_at <= :to', { to: range.to });
+
+    const row = await qb.getRawOne<{
+      sent: string;
+      viewed: string;
+      accepted: string;
+      joined: string;
+      awaiting: string;
+      avg_days: string | null;
+    }>();
+
+    const n = (v: string | undefined) => parseInt(v ?? '0', 10) || 0;
+    return {
+      sent: n(row?.sent),
+      viewed: n(row?.viewed),
+      accepted: n(row?.accepted),
+      joined: n(row?.joined),
+      awaiting: n(row?.awaiting),
+      avg_days_to_accept:
+        row?.avg_days === null || row?.avg_days === undefined
+          ? null
+          : parseFloat(Number(row.avg_days).toFixed(1)),
+    };
   }
 }

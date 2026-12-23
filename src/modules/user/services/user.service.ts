@@ -275,14 +275,40 @@ export class UserService {
 
     const user = await this.findOne(dto.userId, loggedInUser);
 
-    if (!user.department_id && dto.departmentId) {
+    const overwrite = dto.overwrite === true;
+
+    if (
+      dto.departmentId &&
+      !(await this.departmentRepository.departmentBelongsToOrg(
+        dto.departmentId,
+        loggedInUser.organizationId,
+      ))
+    ) {
+      throw new NotFoundException(
+        `Department with ID '${dto.departmentId}' not found`,
+      );
+    }
+
+    if (
+      dto.designationId &&
+      !(await this.designationRepository.designationBelongsToOrg(
+        dto.designationId,
+        loggedInUser.organizationId,
+      ))
+    ) {
+      throw new NotFoundException(
+        `Designation with ID '${dto.designationId}' not found`,
+      );
+    }
+
+    if (dto.departmentId && (overwrite || !user.department_id)) {
       await this.departmentRepository.mapDepartment(
         dto.userId,
         dto.departmentId,
       );
     }
 
-    if (!user.designation_id && dto.designationId) {
+    if (dto.designationId && (overwrite || !user.designation_id)) {
       await this.designationRepository.mapDesignation(
         dto.userId,
         dto.designationId,

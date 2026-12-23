@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LetterTemplate } from '../entities/letter-template.entity';
 import { TemplateStatus } from '../enums/template-status.enum';
+import { LetterTemplateType } from '../enums/template-type.enum';
 
 @Injectable()
 export class LetterTemplateRepository {
@@ -21,10 +22,11 @@ export class LetterTemplateRepository {
     filters: {
       category_id?: string;
       template_status?: TemplateStatus;
+      template_type?: LetterTemplateType;
       search?: string;
     } = {},
   ): Promise<LetterTemplate[]> {
-    const { category_id, template_status, search } = filters;
+    const { category_id, template_status, template_type, search } = filters;
 
     const queryBuilder = this.repo
       .createQueryBuilder('template')
@@ -39,6 +41,12 @@ export class LetterTemplateRepository {
     if (template_status) {
       queryBuilder.andWhere('template.template_status = :template_status', {
         template_status,
+      });
+    }
+
+    if (template_type) {
+      queryBuilder.andWhere('template.template_type = :template_type', {
+        template_type,
       });
     }
 

@@ -69,6 +69,6 @@ import { AuditCoreModule } from '../audit/audit.module';
     JwtRefreshStrategy,
     OtpCleanupTask,
   ],
-  exports: [AuthService, PlatformAdminAuthService],
+  exports: [AuthService, PlatformAdminAuthService, CookieService],
 })
 export class AuthModule {}

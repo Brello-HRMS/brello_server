@@ -25,7 +25,7 @@ import { AuditLog } from '../../audit/decorators/audit-log.decorator';
 import { AuditLogModule } from '../../audit/enums/audit-log-module.enum';
 import { AuditAction } from '../../audit/enums/audit-action.enum';
 
-/** Employee self-service for auto-checkout corrections. */
+/** Employee self-service corrections (auto-checkout disputes and day fixes). */
 @Controller('attendance/me/correction-requests')
 @UseGuards(JwtAuthGuard)
 export class MyCorrectionRequestController {
@@ -62,14 +62,14 @@ export class MyCorrectionRequestController {
   }
 }
 
-/** HR/Admin review of auto-checkout corrections. */
+/** HR/Admin review of attendance corrections. */
 @Controller('attendance/admin/correction-requests')
 @UseGuards(JwtAuthGuard, AccessGuard)
 export class AdminCorrectionRequestController {
   constructor(private readonly service: CorrectionRequestService) {}
 
   @Get()
-  @RequirePermission('ATTENDANCE', 'view')
+  @RequirePermission(['ATTENDANCE', 'ATTENDANCE_DAILY'], ['view', 'approve'])
   list(
     @LoggedInUser() user: LoggedInUserInterface,
     @Query() query: CorrectionListQueryDto,
@@ -77,13 +77,14 @@ export class AdminCorrectionRequestController {
     return this.service.listAdmin(user, query);
   }
 
+  /** Reviewers (anyone who can view or approve attendance) can open any request. */
   @Get(':id')
-  @RequirePermission('ATTENDANCE', 'view')
+  @RequirePermission(['ATTENDANCE', 'ATTENDANCE_DAILY'], ['view', 'approve'])
   getOne(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.getOne(user, id);
+    return this.service.getOneForReviewer(user, id);
   }
 
   @AuditLog(

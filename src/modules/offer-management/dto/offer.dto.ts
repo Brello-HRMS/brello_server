@@ -9,10 +9,15 @@ import {
   IsNotEmpty,
   Min,
   ValidateNested,
+  IsIn,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { EmploymentType, WorkMode } from '../entities/offer-candidate.entity';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
+import {
+  OFFER_FUNNEL_STAGES,
+  type OfferFunnelStage,
+} from '../repositories/offer.repository';
 
 // class-validator's @IsOptional() only skips validation for null/undefined —
 // an empty string still reaches @IsEnum/@IsDateString/@IsUUID and fails them,
@@ -208,6 +213,22 @@ export class FilterOffersDto extends PaginationDto {
   @IsUUID()
   @IsOptional()
   candidate_id?: string;
+
+  /** Funnel stage drill-down: sent | viewed | accepted | joined | awaiting. */
+  @emptyStringToUndefined()
+  @IsIn(OFFER_FUNNEL_STAGES as unknown as string[])
+  @IsOptional()
+  stage?: OfferFunnelStage;
+
+  @emptyStringToUndefined()
+  @IsDateString()
+  @IsOptional()
+  sent_from?: string;
+
+  @emptyStringToUndefined()
+  @IsDateString()
+  @IsOptional()
+  sent_to?: string;
 }
 
 export class BulkSendOffersDto {
@@ -220,4 +241,44 @@ export class LinkEmployeeDto {
   @IsUUID()
   @IsNotEmpty()
   employee_id: string;
+}
+
+/**
+ * Renders a letter template with one offer's values — the same model the PDF
+ * uses. For an unsaved wizard draft send candidate_id + template_id +
+ * details/compensation; for POST /offers/:id/preview-letter every field is an
+ * optional override on top of the stored offer.
+ */
+export class PreviewOfferLetterDto {
+  @emptyStringToUndefined()
+  @IsUUID()
+  @IsOptional()
+  candidate_id?: string;
+
+  @emptyStringToUndefined()
+  @IsUUID()
+  @IsOptional()
+  template_id?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OfferDetailsDto)
+  details?: OfferDetailsDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OfferCompensationDto)
+  compensation?: OfferCompensationDto;
+}
+
+export class OfferAnalyticsQueryDto {
+  @emptyStringToUndefined()
+  @IsDateString()
+  @IsOptional()
+  from?: string;
+
+  @emptyStringToUndefined()
+  @IsDateString()
+  @IsOptional()
+  to?: string;
 }

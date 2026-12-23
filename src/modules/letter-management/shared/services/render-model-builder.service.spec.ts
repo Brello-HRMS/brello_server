@@ -52,6 +52,11 @@ describe('RenderModelBuilderService', () => {
 
       expect(result).toEqual({
         heading: 'Offer for Asha',
+        blocks: [
+          { type: 'paragraph', text: 'Role: Engineer' },
+          { type: 'paragraph', text: 'No: BRLO-2026-000001' },
+          { type: 'bullet', text: 'CTC: ₹3,60,000' },
+        ],
         paragraphs: ['Role: Engineer', 'No: BRLO-2026-000001'],
         bulletList: ['CTC: ₹3,60,000'],
         salaryTable,
@@ -77,11 +82,39 @@ describe('RenderModelBuilderService', () => {
 
       expect(result).toEqual({
         heading: '',
+        blocks: [{ type: 'paragraph', text: 'Body Asha' }],
         paragraphs: ['Body Asha'],
         bulletList: [],
         salaryTable: null,
         signatory: null,
       });
+    });
+
+    it('renders blocks in their stored order, mixing paragraphs and bullets', () => {
+      const result = service.build(
+        {
+          heading: null,
+          blocks: [
+            { type: 'paragraph', text: 'Hi {{employee_name}}' },
+            { type: 'bullet', text: 'Point one' },
+            { type: 'paragraph', text: 'Closing' },
+          ],
+          paragraphs: ['ignored'],
+          bullet_list: ['ignored'],
+          include_salary_table: false,
+        },
+        { employee_name: 'Asha' },
+        null,
+        null,
+      );
+
+      expect(result.blocks).toEqual([
+        { type: 'paragraph', text: 'Hi Asha' },
+        { type: 'bullet', text: 'Point one' },
+        { type: 'paragraph', text: 'Closing' },
+      ]);
+      expect(result.paragraphs).toEqual(['Hi Asha', 'Closing']);
+      expect(result.bulletList).toEqual(['Point one']);
     });
   });
 });

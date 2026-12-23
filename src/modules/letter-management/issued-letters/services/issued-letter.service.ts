@@ -176,6 +176,7 @@ export class IssuedLetterService {
           heading_snapshot: renderModel.heading,
           paragraphs_snapshot: renderModel.paragraphs,
           bullets_snapshot: renderModel.bulletList,
+          blocks_snapshot: renderModel.blocks,
           salary_snapshot: renderModel.salaryTable,
           signatory_snapshot: renderModel.signatory,
           pdf_document_id: document.id,

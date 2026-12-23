@@ -276,6 +276,37 @@ export class AuthService {
     return result;
   }
 
+  /**
+   * Starts a session for someone who just proved they own their email by
+   * verifying the sign-up code, so they don't need a second login code.
+   * Same checks and token issuance as loginWithOtp after its OTP check.
+   */
+  async loginAfterSignupVerification(
+    email: string,
+    deviceFingerprint?: string,
+    context?: { ip?: string; userAgent?: string },
+  ): Promise<AuthResponseDto> {
+    const user = await this.findActiveUserByEmail(email);
+
+    const isSetupRequired = !user.organization_id && !user.is_platform_admin;
+    const result = await this.buildAuthResponse(
+      user,
+      deviceFingerprint,
+      isSetupRequired,
+    );
+
+    this.logAuthEvent(
+      user.id,
+      user.enterprise_id,
+      user.organization_id,
+      AuditAction.LOGIN,
+      context,
+      !!user.is_platform_admin,
+    );
+
+    return result;
+  }
+
   // ---------- Shared Auth Helpers ----------
 
   private async findActiveUserByEmail(email: string) {

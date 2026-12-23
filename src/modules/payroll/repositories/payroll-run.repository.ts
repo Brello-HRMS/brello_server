@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, FindOptionsWhere } from 'typeorm';
 import { PayrollRun } from '../entities/payroll-run.entity';
-import { FinancialMonth, PayrollRunStatus } from '../enums/payroll.enum';
+import {
+  FinancialMonth,
+  PayoutStatus,
+  PayrollRunStatus,
+} from '../enums/payroll.enum';
 
 export interface CreatePayrollRunPayload {
   enterprise_id: string;
@@ -44,7 +48,11 @@ export class PayrollRunRepository {
   async list(
     enterpriseId: string,
     organizationId: string,
-    filters: { status?: PayrollRunStatus; year?: number },
+    filters: {
+      status?: PayrollRunStatus;
+      year?: number;
+      payout_status?: PayoutStatus;
+    },
   ): Promise<PayrollRun[]> {
     const where: FindOptionsWhere<PayrollRun> = {
       enterprise_id: enterpriseId,
@@ -52,6 +60,11 @@ export class PayrollRunRepository {
     };
     if (filters.status) where.run_status = filters.status;
     if (filters.year) where.year = filters.year;
+    if (filters.payout_status) {
+      // Only locked (published) runs have a payout state.
+      where.run_status = PayrollRunStatus.LOCKED;
+      where.is_disbursed = filters.payout_status === PayoutStatus.PAID;
+    }
 
     return this.runRepo.find({
       where,

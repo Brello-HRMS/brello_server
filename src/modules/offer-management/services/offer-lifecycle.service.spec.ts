@@ -168,4 +168,102 @@ describe('OfferLifecycleService', () => {
     );
     expect(updated.offer_status).toBe(OfferStatus.SENT);
   });
+
+  it('routes a first send to approval when the org approval chain applies', async () => {
+    const approvalService = {
+      approvalRequiredBeforeSend: jest.fn().mockResolvedValue(true),
+      submitForApproval: jest.fn().mockResolvedValue(undefined),
+    };
+    const withApproval = new OfferLifecycleService(
+      offerRepo,
+      versionRepo,
+      timelineRepo,
+      candidateRepo,
+      settingsRepo,
+      numberService,
+      notificationService,
+      offerPdfService,
+      dataSource,
+      undefined,
+      approvalService as any,
+    );
+    const draft = {
+      id: 'off-1',
+      candidate_id: 'cand-1',
+      offer_status: OfferStatus.DRAFT,
+      organization_id: 'org-1',
+    };
+    offerRepo.findOneByOrg = jest.fn().mockResolvedValue(draft);
+    offerRepo.findById.mockResolvedValue({
+      ...draft,
+      offer_status: OfferStatus.PENDING_APPROVAL,
+    });
+
+    const result = await withApproval.sendOffer(user, 'off-1', {});
+
+    expect(approvalService.submitForApproval).toHaveBeenCalledWith(
+      user,
+      'off-1',
+    );
+    expect(result.offer_status).toBe(OfferStatus.PENDING_APPROVAL);
+    expect(offerPdfService.generateAndUploadPdf).not.toHaveBeenCalled();
+    expect(notificationService.sendOfferEmail).not.toHaveBeenCalled();
+  });
+
+  it('previews a wizard draft with the shared letter model, overriding stored values', async () => {
+    const letterModel = {
+      render: jest.fn().mockResolvedValue({
+        model: {
+          heading: 'Offer',
+          blocks: [{ type: 'paragraph', text: 'Hi' }],
+          paragraphs: ['Hi'],
+          bulletList: [],
+          salaryTable: null,
+          signatory: null,
+        },
+        values: { employee_name: 'Sam' },
+        missing: ['doj'],
+      }),
+    };
+    settingsRepo.findOrCreateByOrg.mockResolvedValue({
+      default_signatory_id: 'sig-9',
+    });
+    const withPreview = new OfferLifecycleService(
+      offerRepo,
+      versionRepo,
+      timelineRepo,
+      candidateRepo,
+      settingsRepo,
+      numberService,
+      notificationService,
+      offerPdfService,
+      dataSource,
+      letterModel as any,
+    );
+
+    const preview = await withPreview.previewLetter(user, {
+      candidate_id: 'cand-1',
+      template_id: 'tpl-1',
+      details: { department_id: 'dep-1', joining_date: '2026-02-01' },
+      compensation: { ctc_annual: 900000 },
+    });
+
+    const [input, signatoryId] = letterModel.render.mock.calls[0];
+    expect(signatoryId).toBe('sig-9');
+    expect(input).toEqual(
+      expect.objectContaining({
+        organization_id: 'org-1',
+        candidate_id: 'cand-1',
+        template_id: 'tpl-1',
+        department_id: 'dep-1',
+        ctc_annual: 900000,
+      }),
+    );
+    expect(preview.blocks).toEqual([{ type: 'paragraph', text: 'Hi' }]);
+    expect(preview.missing).toEqual(['doj']);
+
+    await expect(
+      withPreview.previewLetter(user, { candidate_id: 'cand-1' }),
+    ).rejects.toThrow('Choose a letter template');
+  });
 });

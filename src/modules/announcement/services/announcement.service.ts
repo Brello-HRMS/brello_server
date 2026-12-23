@@ -48,23 +48,26 @@ export class AnnouncementService {
     userId: string,
     dto: CreateAnnouncementDto,
   ) {
-    if (dto.publish_type === AnnouncementPublishType.SCHEDULED) {
-      if (!dto.scheduled_at) {
-        throw new BadRequestException(
-          'scheduled_at is required when publish_type is SCHEDULED',
-        );
-      }
-      const scheduledAt = new Date(dto.scheduled_at);
-      if (isNaN(scheduledAt.getTime())) {
-        throw new BadRequestException('Invalid scheduled_at date');
-      }
-      if (scheduledAt <= new Date()) {
-        throw new BadRequestException('scheduled_at must be a future date');
+    const isDraft = dto.save_as_draft === true;
+
+    if (isDraft) {
+      // A draft may be half-written; only check a date if one was given.
+      if (dto.scheduled_at) this.parseScheduledAt(dto.scheduled_at, false);
+    } else {
+      this.assertHasDescription(dto.description_html);
+      if (dto.publish_type === AnnouncementPublishType.SCHEDULED) {
+        if (!dto.scheduled_at) {
+          throw new BadRequestException(
+            'scheduled_at is required when publish_type is SCHEDULED',
+          );
+        }
+        this.parseScheduledAt(dto.scheduled_at, true);
       }
     }
 
-    const status =
-      dto.publish_type === AnnouncementPublishType.INSTANT
+    const status = isDraft
+      ? AnnouncementStatus.DRAFT
+      : dto.publish_type === AnnouncementPublishType.INSTANT
         ? AnnouncementStatus.PUBLISHED
         : AnnouncementStatus.SCHEDULED;
 
@@ -73,7 +76,7 @@ export class AnnouncementService {
         enterprise_id: enterpriseId,
         organization_id: orgId,
         title: dto.title,
-        description_html: dto.description_html,
+        description_html: dto.description_html ?? '',
         priority: dto.priority,
         ann_status: status,
         publish_type: dto.publish_type,
@@ -196,17 +199,12 @@ export class AnnouncementService {
       );
     }
 
-    if (
-      dto.publish_type === AnnouncementPublishType.SCHEDULED &&
-      dto.scheduled_at
-    ) {
-      const scheduledAt = new Date(dto.scheduled_at);
-      if (isNaN(scheduledAt.getTime())) {
-        throw new BadRequestException('Invalid scheduled_at date');
-      }
-      if (scheduledAt <= new Date()) {
-        throw new BadRequestException('scheduled_at must be a future date');
-      }
+    if (dto.scheduled_at) {
+      this.parseScheduledAt(
+        dto.scheduled_at,
+        dto.publish_type === AnnouncementPublishType.SCHEDULED &&
+          dto.save_as_draft !== true,
+      );
     }
 
     const changes: any = {};
@@ -216,9 +214,38 @@ export class AnnouncementService {
     if (dto.priority !== undefined) changes.priority = dto.priority;
     if (dto.publish_type !== undefined) changes.publish_type = dto.publish_type;
     if (dto.scheduled_at !== undefined)
-      changes.scheduled_at = new Date(dto.scheduled_at);
+      changes.scheduled_at = dto.scheduled_at
+        ? new Date(dto.scheduled_at)
+        : null;
     if (dto.send_push !== undefined) changes.send_push = dto.send_push;
     if (dto.send_email !== undefined) changes.send_email = dto.send_email;
+
+    // save_as_draft moves a scheduled announcement back to draft; false takes
+    // a draft out of draft (publish now or schedule, per publish_type).
+    let publishNow = false;
+    if (dto.save_as_draft === true) {
+      changes.ann_status = AnnouncementStatus.DRAFT;
+    } else if (
+      dto.save_as_draft === false &&
+      a.ann_status === AnnouncementStatus.DRAFT
+    ) {
+      this.assertHasDescription(dto.description_html ?? a.description_html);
+      const publishType = dto.publish_type ?? a.publish_type;
+      if (publishType === AnnouncementPublishType.SCHEDULED) {
+        const when = dto.scheduled_at ?? a.scheduled_at?.toISOString();
+        if (!when) {
+          throw new BadRequestException(
+            'scheduled_at is required when publish_type is SCHEDULED',
+          );
+        }
+        this.parseScheduledAt(when, true);
+        changes.ann_status = AnnouncementStatus.SCHEDULED;
+      } else {
+        changes.ann_status = AnnouncementStatus.PUBLISHED;
+        changes.published_at = new Date();
+        publishNow = true;
+      }
+    }
 
     const updated = await this.announcementRepository.update(
       a,
@@ -228,7 +255,36 @@ export class AnnouncementService {
       userId,
     );
 
+    if (publishNow) {
+      this.searchIndexingService.indexAnnouncement(
+        updated,
+        updated.enterprise_id,
+        updated.organization_id,
+      );
+      await this.notifyPublishedAudience(updated);
+    }
+
     return { id: updated.id, status: updated.ann_status };
+  }
+
+  /** Parses scheduled_at; with requireFuture, it must be later than now. */
+  private parseScheduledAt(value: string, requireFuture: boolean): Date {
+    const scheduledAt = new Date(value);
+    if (isNaN(scheduledAt.getTime())) {
+      throw new BadRequestException('Invalid scheduled_at date');
+    }
+    if (requireFuture && scheduledAt <= new Date()) {
+      throw new BadRequestException('scheduled_at must be a future date');
+    }
+    return scheduledAt;
+  }
+
+  private assertHasDescription(html?: string | null): void {
+    if (!html || !html.trim()) {
+      throw new BadRequestException(
+        'description_html is required to publish an announcement',
+      );
+    }
   }
 
   async publish(id: string, userId: string, organizationId?: string) {
@@ -245,6 +301,7 @@ export class AnnouncementService {
     if (a.ann_status === AnnouncementStatus.PUBLISHED) {
       return { id: a.id, status: a.ann_status };
     }
+    this.assertHasDescription(a.description_html);
 
     await this.announcementRepository.update(a, {
       ann_status: AnnouncementStatus.PUBLISHED,

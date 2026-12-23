@@ -29,7 +29,10 @@ export class OfferApprovalController {
   constructor(private readonly approvalService: OfferApprovalService) {}
 
   @Get('steps')
-  @RequirePermission('OFFER_CANDIDATES', 'view')
+  @RequirePermission(
+    ['OFFER_CANDIDATES', 'OFFER_APPROVALS'],
+    ['view', 'approve'],
+  )
   getSteps(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('offerId', ParseUUIDPipe) offerId: string,
@@ -58,7 +61,7 @@ export class OfferApprovalController {
   }
 
   @Post('approve')
-  @RequirePermission('OFFER_CANDIDATES', 'approve')
+  @RequirePermission(['OFFER_CANDIDATES', 'OFFER_APPROVALS'], 'approve')
   @HttpCode(HttpStatus.OK)
   approve(
     @LoggedInUser() user: LoggedInUserInterface,
@@ -69,7 +72,7 @@ export class OfferApprovalController {
   }
 
   @Post('reject')
-  @RequirePermission('OFFER_CANDIDATES', 'approve')
+  @RequirePermission(['OFFER_CANDIDATES', 'OFFER_APPROVALS'], 'approve')
   @HttpCode(HttpStatus.OK)
   reject(
     @LoggedInUser() user: LoggedInUserInterface,

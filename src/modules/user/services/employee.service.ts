@@ -32,6 +32,7 @@ import {
   UpdateBankInfoDto,
   AddDocumentDto,
   UpdateEmergencyContactDto,
+  EditEmergencyContactDto,
   EmployeeExitDto,
   InitiateOffboardingDto,
   UpdateOffboardingDto,
@@ -53,6 +54,7 @@ import {
 } from '../enums/user.enum';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { ListEmployeesDto } from '../dto/list-employees.dto';
+import type { UpdateEmploymentDetailsInput } from '../schemas/employee.schemas';
 import { PaginatedResponse } from '../../../common/dto/pagination.dto';
 import { ListingHelper } from '../../../common/utils/listing.helper';
 import { SearchIndexingService } from '../../global-search/services/search-indexing.service';
@@ -75,6 +77,10 @@ import { PermissionResolverService } from '../../rbac/services/permission-resolv
 import { EmployeeOnboardingService } from './employee-onboarding.service';
 import { EmployeeOffboardingService } from './employee-offboarding.service';
 import { EmployeeProfileSubresourcesService } from './employee-profile-subresources.service';
+
+/** Drops soft-deleted rows from an eagerly loaded relation. */
+const notDeleted = <T extends { status?: Status }>(rows?: T[] | null): T[] =>
+  (rows ?? []).filter((r) => r.status !== Status.DELETED);
 
 @Injectable()
 export class EmployeeService {
@@ -470,6 +476,7 @@ export class EmployeeService {
             presentAddress: profileData.present_address,
             permanentAddress: profileData.permanent_address,
             joiningDate: profileData.joining_date,
+            employmentDate: profileData.employment_date ?? null,
             probationPeriod: profileData.probation_period,
             noticePeriod: profileData.notice_period,
             currentSalary: profileData.current_salary,
@@ -481,10 +488,12 @@ export class EmployeeService {
             taxRegime: profileData.tax_regime,
           }
         : null,
-      education: profileData?.educations || [],
-      experience: profileData?.experiences || [],
-      assets: profileData?.assets || [],
-      documents: (profileData?.documents || []).map((doc) => ({
+      // Sub-records are soft-deleted (status DELETED); the relation load
+      // returns them too, so leave them out here.
+      education: notDeleted(profileData?.educations),
+      experience: notDeleted(profileData?.experiences),
+      assets: notDeleted(profileData?.assets),
+      documents: notDeleted(profileData?.documents).map((doc) => ({
         ...doc,
         size: doc.document?.size ?? null,
         mimeType: doc.document?.mime_type ?? null,
@@ -492,7 +501,7 @@ export class EmployeeService {
       })),
       bankInfo: profileData?.bank_info || {},
       govInfo: profileData?.gov_info || {},
-      emergencyContact: profileData?.emergency_contacts || [],
+      emergencyContact: notDeleted(profileData?.emergency_contacts),
     };
   }
 
@@ -517,7 +526,7 @@ export class EmployeeService {
       },
       {
         name: 'documents',
-        check: () => profile.documents && profile.documents.length > 0,
+        check: () => notDeleted(profile.documents).length > 0,
       },
     ];
 
@@ -565,6 +574,12 @@ export class EmployeeService {
       });
     }
 
+    if (query.workLocation) {
+      qb.andWhere('profile.work_location = :workLocation', {
+        workLocation: query.workLocation,
+      });
+    }
+
     const response = await ListingHelper.apply(qb, query, user, {
       searchFields: ['first_name', 'last_name', 'email', 'phone'],
       filterFields: ['status'],
@@ -588,6 +603,7 @@ export class EmployeeService {
         status: userInstance.status,
         employeeStatus: userInstance.user_profile?.employee_status ?? null,
         dob: userInstance.user_profile?.dob ?? null,
+        workLocation: userInstance.user_profile?.work_location ?? null,
         reportsToId: userInstance.reports_to_id ?? null,
         avatar: avatarUrl,
         memberAvatars: avatarUrl ? [avatarUrl] : [],
@@ -726,20 +742,28 @@ export class EmployeeService {
 
   async updateEmploymentDetails(
     id: string,
-    dto: UpdateEmployeeBasicDto & UpdateEmployeeProfileDto,
+    dto: UpdateEmploymentDetailsInput,
     actorId: string,
   ): Promise<any> {
     const user = await this.userRepository.findById(id);
     if (!user) throw new NotFoundException('Employee not found');
 
+    if (dto.reportsTo && dto.reportsTo === id) {
+      throw new BadRequestException('An employee cannot report to themselves');
+    }
+
     const oldValue = JSON.parse(JSON.stringify(user));
 
-    const userUpdate: Partial<User> = {};
+    const userUpdate: Partial<Record<keyof User, unknown>> = {};
     if (dto.departmentId) userUpdate.department_id = dto.departmentId;
     if (dto.designationId) userUpdate.designation_id = dto.designationId;
-    if (dto.reportsTo) userUpdate.reports_to_id = dto.reportsTo;
+    // undefined leaves the manager unchanged; null removes it
+    if (dto.reportsTo !== undefined) userUpdate.reports_to_id = dto.reportsTo;
 
-    const updatedUser = await this.userRepository.update(id, userUpdate);
+    const updatedUser = await this.userRepository.update(
+      id,
+      userUpdate as Partial<User>,
+    );
 
     if (user.user_profile_id) {
       const profileUpdate: any = {};
@@ -748,6 +772,8 @@ export class EmployeeService {
       if (dto.workLocation) profileUpdate.work_location = dto.workLocation;
       if (dto.joiningDate)
         profileUpdate.joining_date = new Date(dto.joiningDate);
+      if (dto.employmentDate)
+        profileUpdate.employment_date = new Date(dto.employmentDate);
       if (dto.currentSalary) profileUpdate.current_salary = dto.currentSalary;
       if (dto.employeeId) profileUpdate.employee_id = dto.employeeId;
       if (dto.probationPeriod)
@@ -980,6 +1006,18 @@ export class EmployeeService {
   }
 
   // Emergency Contact
+  async editEmergencyContact(
+    id: string,
+    contactId: string,
+    dto: EditEmergencyContactDto,
+  ): Promise<any> {
+    return this.subresources.editEmergencyContact(id, contactId, dto);
+  }
+
+  async deleteEmergencyContact(id: string, contactId: string): Promise<any> {
+    return this.subresources.deleteEmergencyContact(id, contactId);
+  }
+
   async updateEmergencyContact(
     id: string,
     dto: UpdateEmergencyContactDto,
@@ -1120,11 +1158,16 @@ export class EmployeeService {
   private async notifyEmploymentProfileChange(
     beforeUser: User,
     afterUser: User | null,
-    dto: UpdateEmployeeBasicDto,
+    dto: {
+      reportsTo?: string | null;
+      departmentId?: string;
+      designationId?: string;
+    },
   ): Promise<void> {
     try {
       const managerChanged =
-        !!dto.reportsTo && dto.reportsTo !== beforeUser.reports_to_id;
+        dto.reportsTo !== undefined &&
+        (dto.reportsTo ?? null) !== (beforeUser.reports_to_id ?? null);
       const departmentChanged =
         !!dto.departmentId && dto.departmentId !== beforeUser.department_id;
       const designationChanged =
@@ -1146,6 +1189,9 @@ export class EmployeeService {
       const details: { label: string; value: string }[] = [
         { label: 'Updated Fields', value: changedFields.join(', ') },
       ];
+      if (managerChanged && dto.reportsTo === null) {
+        details.push({ label: 'Reporting Manager', value: 'None' });
+      }
       if (managerChanged && dto.reportsTo) {
         const newManager = await this.userRepository
           .findById(dto.reportsTo)

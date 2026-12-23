@@ -25,6 +25,8 @@ import { WorkController } from './controllers/work.controller';
 import { WorkInboundController } from './controllers/work-inbound.controller';
 import { RbacModule } from '../rbac/rbac.module';
 import { NotificationModule } from '../notification/notification.module';
+import { TimesheetModule } from '../timesheet/timesheet.module';
+import { Project } from '../project/entities/project.entity';
 
 @Module({
   imports: [
@@ -44,9 +46,11 @@ import { NotificationModule } from '../notification/notification.module';
       WorkSavedFilter,
       WorkTaskAttachment,
       WorkSprintSnapshot,
+      Project, // read only: client projects a board can feed timesheets into
     ]),
     RbacModule, // provides PermissionResolverService for AccessGuard
     NotificationModule, // assignment, mention and status-change notifications
+    TimesheetModule, // logged time becomes draft timesheet entries
   ],
   controllers: [WorkController, WorkInboundController],
   providers: [

@@ -143,4 +143,37 @@ describe('OfferPortalService', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('returns organisation name and logo for portal branding, and survives a missing profile', async () => {
+    const withBranding = new OfferPortalService(
+      versionRepo,
+      offerRepo,
+      timelineRepo,
+      candidateRepo,
+      settingsRepo,
+      notificationService,
+      offerPdfService,
+      companyPolicyService,
+      configService,
+      {
+        buildViewUrl: jest.fn(() => '/api/v1/documents/logo-1/view?sig=x'),
+      } as any,
+      {
+        findByOrganizationId: jest
+          .fn()
+          .mockResolvedValueOnce({ name: 'Acme', logo: { id: 'logo-1' } })
+          .mockRejectedValueOnce(new Error('not found')),
+      } as any,
+    );
+
+    await expect(
+      withBranding.getOrganizationBranding('org-1'),
+    ).resolves.toEqual({
+      name: 'Acme',
+      logo_url: '/api/v1/documents/logo-1/view?sig=x',
+    });
+    await expect(
+      withBranding.getOrganizationBranding('org-2'),
+    ).resolves.toEqual({ name: null, logo_url: null });
+  });
 });

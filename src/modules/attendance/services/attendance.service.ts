@@ -1071,12 +1071,16 @@ export class AttendanceService {
     );
 
     let shiftName: string | null = null;
+    let shiftStart: string | null = null;
+    let shiftEnd: string | null = null;
     try {
       const { shift } = await this.ruleResolver.resolveForEmployee(
         user.organizationId,
         user.userId,
       );
       shiftName = shift.name;
+      shiftStart = shift.start_time ?? null;
+      shiftEnd = shift.end_time ?? null;
     } catch {
       shiftName = null;
     }
@@ -1165,6 +1169,16 @@ export class AttendanceService {
           auto_checkout_at: autoCheckoutSession?.check_out_at
             ? autoCheckoutSession.check_out_at.toISOString()
             : null,
+          // Raw values so "Fix this day" can pre-fill the times.
+          check_in_at: r.first_check_in_at
+            ? new Date(r.first_check_in_at).toISOString()
+            : null,
+          check_out_at: r.last_check_out_at
+            ? new Date(r.last_check_out_at).toISOString()
+            : null,
+          shift_start_time: shiftStart,
+          shift_end_time: shiftEnd,
+          correction_status: r.correction_status ?? null,
         };
       }),
       pagination: { page, limit, total },

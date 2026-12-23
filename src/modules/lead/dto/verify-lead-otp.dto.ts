@@ -1,4 +1,10 @@
-import { IsString, IsNotEmpty, IsEmail, Length } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsEmail,
+  IsOptional,
+  Length,
+} from 'class-validator';
 
 export class VerifyLeadOtpDto {
   @IsEmail({}, { message: 'Email must be a valid email address' })
@@ -9,4 +15,8 @@ export class VerifyLeadOtpDto {
   @IsNotEmpty({ message: 'OTP is required' })
   @Length(6, 6, { message: 'OTP must be exactly 6 characters' })
   otp: string;
+
+  @IsString()
+  @IsOptional()
+  device_fingerprint?: string;
 }

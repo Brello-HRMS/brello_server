@@ -427,6 +427,7 @@ describe('AnnouncementService', () => {
         id: 'ann-1',
         enterprise_id: 'ent-1',
         organization_id: 'org-1',
+        description_html: '<p>Body</p>',
         ann_status: AnnouncementStatus.DRAFT,
         targets: [{ target_type: AnnouncementTargetType.ALL, target_id: null }],
       };
@@ -605,6 +606,141 @@ describe('AnnouncementService', () => {
           scheduled_at: 'not-a-date',
           audience: { type: AnnouncementTargetType.ALL },
         }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('drafts', () => {
+    const draftRow = () => ({
+      id: 'ann-d',
+      organization_id: 'org-1',
+      enterprise_id: 'ent-1',
+      title: 'Policy update',
+      description_html: '<p>Details</p>',
+      ann_status: AnnouncementStatus.DRAFT,
+      publish_type: AnnouncementPublishType.INSTANT,
+      scheduled_at: null,
+      targets: [{ target_type: AnnouncementTargetType.ALL, target_id: null }],
+    });
+
+    it('saves a draft without description, indexing or notifying anyone', async () => {
+      const res = await service.create('ent-1', 'org-1', 'u-1', {
+        title: 'Half written',
+        publish_type: AnnouncementPublishType.SCHEDULED,
+        audience: { type: AnnouncementTargetType.ALL },
+        save_as_draft: true,
+      });
+
+      expect(res.status).toBe(AnnouncementStatus.DRAFT);
+      expect(announcementRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ann_status: AnnouncementStatus.DRAFT,
+          description_html: '',
+          published_at: null,
+        }),
+        expect.anything(),
+        [],
+      );
+      expect(searchIndexingService.indexAnnouncement).not.toHaveBeenCalled();
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('still requires a description to publish', async () => {
+      await expect(
+        service.create('ent-1', 'org-1', 'u-1', {
+          title: 'No body',
+          publish_type: AnnouncementPublishType.INSTANT,
+          audience: { type: AnnouncementTargetType.ALL },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('editing a draft keeps it a draft and silent', async () => {
+      announcementRepository.findById.mockResolvedValueOnce(draftRow());
+      const res = await service.update(
+        'ann-d',
+        'u-1',
+        { title: 'Policy update v2' },
+        'org-1',
+      );
+      expect(res.status).toBe(AnnouncementStatus.DRAFT);
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('save_as_draft: false publishes a draft now and notifies', async () => {
+      announcementRepository.findById.mockResolvedValueOnce(draftRow());
+      qb.getMany.mockResolvedValueOnce([{ id: 'u-2', email: 'b@x.io' }]);
+
+      const res = await service.update(
+        'ann-d',
+        'u-1',
+        { save_as_draft: false },
+        'org-1',
+      );
+
+      expect(res.status).toBe(AnnouncementStatus.PUBLISHED);
+      expect(announcementRepository.update).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          ann_status: AnnouncementStatus.PUBLISHED,
+          published_at: expect.any(Date),
+        }),
+        undefined,
+        undefined,
+        'u-1',
+      );
+      expect(searchIndexingService.indexAnnouncement).toHaveBeenCalled();
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).toHaveBeenCalled();
+    });
+
+    it('save_as_draft: false with a future time schedules the draft without notifying', async () => {
+      announcementRepository.findById.mockResolvedValueOnce(draftRow());
+      const future = new Date(Date.now() + 86_400_000).toISOString();
+
+      const res = await service.update(
+        'ann-d',
+        'u-1',
+        {
+          save_as_draft: false,
+          publish_type: AnnouncementPublishType.SCHEDULED,
+          scheduled_at: future,
+        },
+        'org-1',
+      );
+
+      expect(res.status).toBe(AnnouncementStatus.SCHEDULED);
+      expect(
+        announcementNotificationService.notifyPublished,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('a scheduled announcement can be moved back to draft', async () => {
+      announcementRepository.findById.mockResolvedValueOnce({
+        ...draftRow(),
+        ann_status: AnnouncementStatus.SCHEDULED,
+      });
+      const res = await service.update(
+        'ann-d',
+        'u-1',
+        { save_as_draft: true },
+        'org-1',
+      );
+      expect(res.status).toBe(AnnouncementStatus.DRAFT);
+    });
+
+    it('publishing an empty draft is refused', async () => {
+      announcementRepository.findById.mockResolvedValueOnce({
+        ...draftRow(),
+        description_html: '',
+      });
+      await expect(
+        service.publish('ann-d', 'u-1', 'org-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });

@@ -47,6 +47,32 @@ export class AttendanceCorrectionRequestRepository {
     });
   }
 
+  /** An open (PENDING) request of any kind for an employee's day. */
+  async findPendingForDay(
+    organizationId: string,
+    employeeId: string,
+    date: string,
+    recordId?: string | null,
+  ): Promise<AttendanceCorrectionRequest | null> {
+    const qb = this.repo
+      .createQueryBuilder('cr')
+      .where('cr.organization_id = :organizationId', { organizationId })
+      .andWhere('cr.employee_id = :employeeId', { employeeId })
+      .andWhere('cr.approval_status = :status', {
+        status: CorrectionStatus.PENDING,
+      })
+      .andWhere('cr.is_deleted = false');
+    if (recordId) {
+      qb.andWhere(
+        '(cr.attendance_date = :date OR cr.attendance_record_id = :recordId)',
+        { date, recordId },
+      );
+    } else {
+      qb.andWhere('cr.attendance_date = :date', { date });
+    }
+    return qb.getOne();
+  }
+
   async update(
     id: string,
     data: Partial<AttendanceCorrectionRequest>,
@@ -154,7 +180,7 @@ export class AttendanceCorrectionRequestRepository {
           .filter(Boolean)
           .join(' '),
         employee_code: raw.u_emp_code ?? null,
-        attendance_date: raw.r_date ?? null,
+        attendance_date: raw.r_date ?? entity.attendance_date ?? null,
       });
     });
 

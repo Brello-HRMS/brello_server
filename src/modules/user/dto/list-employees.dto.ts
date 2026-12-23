@@ -1,6 +1,6 @@
 import { IsOptional, IsEnum, IsUUID } from 'class-validator';
 import { Status } from '../../../common/enums';
-import { EmployeeStatus } from '../enums/user.enum';
+import { EmployeeStatus, WorkLocation } from '../enums/user.enum';
 import { ListQueryDto } from '../../../common/dto/pagination.dto';
 
 export class ListEmployeesDto extends ListQueryDto {
@@ -19,4 +19,8 @@ export class ListEmployeesDto extends ListQueryDto {
   @IsOptional()
   @IsEnum(EmployeeStatus)
   employeeStatus?: EmployeeStatus;
+
+  @IsOptional()
+  @IsEnum(WorkLocation)
+  workLocation?: WorkLocation;
 }

@@ -61,6 +61,7 @@ export class LetterTemplateController {
     return this.templateService.findAll(user, {
       category_id: query.category_id,
       template_status: query.status,
+      template_type: query.type,
       search: query.search,
     });
   }

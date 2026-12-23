@@ -4,6 +4,8 @@ import { LetterCategory } from '../../categories/entities/letter-category.entity
 import { LetterTemplate } from '../../templates/entities/letter-template.entity';
 import { TemplateStatus } from '../../templates/enums/template-status.enum';
 import { extractVariableKeys } from '../registry/variable-registry';
+import { inferTemplateType } from '../../templates/enums/template-type.enum';
+import { blocksFromLegacy } from '../utils/blocks';
 
 export interface StarterTemplateSeed {
   name: string;
@@ -205,7 +207,9 @@ export async function seedStarterLetterContent(
     const letterTemplate = manager.create(LetterTemplate, {
       category_id: savedCategory.id,
       name: template.name,
+      template_type: inferTemplateType(categorySeed.name, template.name),
       heading: template.heading,
+      blocks: blocksFromLegacy(template.paragraphs, template.bullet_list),
       paragraphs: template.paragraphs,
       bullet_list: template.bullet_list,
       include_salary_table: template.include_salary_table,

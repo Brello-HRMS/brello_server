@@ -1,4 +1,4 @@
-import { IsUUID, IsOptional, IsNotEmpty } from 'class-validator';
+import { IsUUID, IsOptional, IsNotEmpty, IsBoolean } from 'class-validator';
 
 export class MapDepartmentDesignationDto {
   @IsNotEmpty()
@@ -12,4 +12,12 @@ export class MapDepartmentDesignationDto {
   @IsOptional()
   @IsUUID()
   designationId?: string;
+
+  /**
+   * Move the user: replace an existing department/designation with the ones
+   * sent. Without it only empty fields are filled (the original behaviour).
+   */
+  @IsOptional()
+  @IsBoolean()
+  overwrite?: boolean;
 }

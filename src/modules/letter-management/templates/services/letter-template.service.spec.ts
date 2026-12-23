@@ -9,6 +9,7 @@ import type { LetterCategoryRepository } from '../../categories/repositories/let
 import type { SignatoryRepository } from '../../signatories/repositories/signatory.repository';
 import type { AuditContextService } from '../../../audit/services/audit-context.service';
 import { TemplateStatus } from '../enums/template-status.enum';
+import { LetterTemplateType } from '../enums/template-type.enum';
 import type { LoggedInUser } from '../../../auth/interfaces/logged-in-user.interface';
 
 const user: LoggedInUser = {
@@ -171,6 +172,104 @@ describe('LetterTemplateService', () => {
         ),
       );
       expect(templateRepository.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('blocks and template type', () => {
+    it('stores ordered blocks and derives the legacy arrays from them', async () => {
+      await service.create(user, {
+        category_id: 'cat-1',
+        name: 'Mixed',
+        blocks: [
+          { type: 'paragraph', text: 'Hi {{employee_name}}' },
+          { type: 'bullet', text: 'Joins {{doj}}' },
+          { type: 'paragraph', text: 'Regards' },
+        ],
+      });
+
+      expect(templateRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          blocks: [
+            { type: 'paragraph', text: 'Hi {{employee_name}}' },
+            { type: 'bullet', text: 'Joins {{doj}}' },
+            { type: 'paragraph', text: 'Regards' },
+          ],
+          paragraphs: ['Hi {{employee_name}}', 'Regards'],
+          bullet_list: ['Joins {{doj}}'],
+          variables: ['employee_name', 'doj'],
+        }),
+      );
+    });
+
+    it('builds blocks as paragraphs then bullets when an older client sends only the legacy arrays', async () => {
+      await service.create(user, {
+        category_id: 'cat-1',
+        name: 'Legacy',
+        paragraphs: ['P1'],
+        bullet_list: ['B1'],
+      });
+
+      expect(templateRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          blocks: [
+            { type: 'paragraph', text: 'P1' },
+            { type: 'bullet', text: 'B1' },
+          ],
+        }),
+      );
+    });
+
+    it('rejects unknown variables inside blocks', async () => {
+      await expect(
+        service.create(user, {
+          category_id: 'cat-1',
+          name: 'Bad',
+          blocks: [{ type: 'bullet', text: '{{nope}}' }],
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('updates blocks and keeps legacy arrays in sync', async () => {
+      await service.update(user, 'tpl-1', {
+        blocks: [
+          { type: 'bullet', text: 'First' },
+          { type: 'paragraph', text: 'Second' },
+        ],
+      });
+
+      const [, data] = templateRepository.update.mock.calls[0];
+      expect(data).toEqual(
+        expect.objectContaining({
+          blocks: [
+            { type: 'bullet', text: 'First' },
+            { type: 'paragraph', text: 'Second' },
+          ],
+          paragraphs: ['Second'],
+          bullet_list: ['First'],
+        }),
+      );
+    });
+
+    it('infers the template type from the category name, unless one is given', async () => {
+      categoryRepository.findOneByOrg.mockResolvedValueOnce({
+        id: 'cat-1',
+        name: 'Offer Letter',
+      });
+      await service.create(user, { category_id: 'cat-1', name: 'Std' });
+      expect(templateRepository.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ template_type: LetterTemplateType.OFFER }),
+      );
+
+      await service.create(user, {
+        category_id: 'cat-1',
+        name: 'Std',
+        template_type: LetterTemplateType.RELIEVING,
+      });
+      expect(templateRepository.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          template_type: LetterTemplateType.RELIEVING,
+        }),
+      );
     });
   });
 
@@ -432,6 +531,10 @@ describe('LetterTemplateService', () => {
 
       expect(preview).toEqual({
         heading: 'Offer for John Doe ({{unknown_key}})',
+        blocks: [
+          { type: 'paragraph', text: 'Organization: Acme Pvt Ltd' },
+          { type: 'bullet', text: 'CTC: 7,20,000' },
+        ],
         paragraphs: ['Organization: Acme Pvt Ltd'],
         bulletList: ['CTC: 7,20,000'],
         salaryTable: {
@@ -459,6 +562,7 @@ describe('LetterTemplateService', () => {
 
       expect(preview).toEqual({
         heading: null,
+        blocks: [{ type: 'paragraph', text: 'Plain text' }],
         paragraphs: ['Plain text'],
         bulletList: [],
         salaryTable: null,

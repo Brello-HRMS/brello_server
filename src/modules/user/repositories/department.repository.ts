@@ -63,6 +63,18 @@ export class UserDepartmentRepository {
     await this.repository.update(userId, { department_id: departmentId });
   }
 
+  // True when the department exists, is not deleted and belongs to the organization
+  async departmentBelongsToOrg(
+    departmentId: string,
+    organizationId: string,
+  ): Promise<boolean> {
+    const rows: unknown[] = await this.repository.manager.query(
+      'SELECT 1 FROM departments WHERE id = $1 AND organization_id = $2 AND is_deleted = false LIMIT 1',
+      [departmentId, organizationId],
+    );
+    return rows.length > 0;
+  }
+
   // Unmap (clear) the department from a user
   async unmapDepartment(userId: string): Promise<void> {
     await this.repository.update(userId, { department_id: null as any });

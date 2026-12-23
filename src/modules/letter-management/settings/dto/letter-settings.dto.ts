@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsUUID, Length } from 'class-validator';
+import { IsString, IsOptional, IsUUID, Length, IsIn } from 'class-validator';
+import { SUPPORTED_DATE_FORMATS } from '../../shared/utils/formatters';
 
 export class UpdateLetterSettingsDto {
   @IsString()
@@ -12,6 +13,8 @@ export class UpdateLetterSettingsDto {
 
   @IsString()
   @IsOptional()
-  @Length(1, 30)
+  @IsIn(SUPPORTED_DATE_FORMATS as unknown as string[], {
+    message: `date_format must be one of: ${SUPPORTED_DATE_FORMATS.join(', ')}`,
+  })
   date_format?: string;
 }

@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsEnum,
   IsOptional,
+  ValidateIf,
 } from 'class-validator';
 import { Status } from '../../../common/enums';
 
@@ -12,21 +13,23 @@ export class CreateClientDto {
   @IsString()
   name: string;
 
-  @IsNotEmpty()
+  // Contact person and address are optional ('' clears them on update).
+  @IsOptional()
   @IsString()
-  poc_name: string;
+  poc_name?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
+  @ValidateIf((o: CreateClientDto) => !!o.poc_email)
   @IsEmail()
-  poc_email: string;
+  poc_email?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  poc_phone: string;
+  poc_phone?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  address: string;
+  address?: string;
 
   @IsNotEmpty()
   @IsEnum(Status)

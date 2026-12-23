@@ -11,6 +11,7 @@ import { In, Repository } from 'typeorm';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { Status } from '../../../common/enums';
 import { User } from '../../user/entities/user.entity';
+import { Project } from '../../project/entities/project.entity';
 import { WorkProject } from '../entities/work-project.entity';
 import { WorkWorkflowStatus } from '../entities/work-workflow-status.entity';
 import { WorkCustomFieldDefinition } from '../entities/work-custom-field.entity';
@@ -146,6 +147,10 @@ export class WorkService {
     private readonly commentRepo: Repository<WorkTaskComment>,
     @Optional() private readonly extrasService?: WorkExtrasService,
     @Optional() private readonly notifier?: WorkNotificationService,
+    /** Client projects (read only), for the timesheet link in project settings */
+    @Optional()
+    @InjectRepository(Project)
+    private readonly clientProjectRepo?: Repository<Project>,
   ) {}
 
   private async assertProject(user: LoggedInUser, projectId: string) {
@@ -286,6 +291,7 @@ export class WorkService {
         health_status: p.health_status,
         inbound_email_token: p.inbound_email_token,
         sprints_enabled: p.sprints_enabled ?? true,
+        client_project_id: p.client_project_id ?? null,
         updated_at: p.updated_at,
         task_count: Number(row?.count ?? 0),
         done_count: Number(row?.done ?? 0),
@@ -353,8 +359,60 @@ export class WorkService {
       project.health_status = dto.health_status;
     if (dto.sprints_enabled !== undefined)
       project.sprints_enabled = dto.sprints_enabled;
+    if (dto.client_project_id !== undefined) {
+      if (dto.client_project_id) {
+        await this.assertClientProject(user, dto.client_project_id);
+      }
+      project.client_project_id = dto.client_project_id || null;
+    }
     project.modified_by = user.userId;
     return this.projectRepo.save(project);
+  }
+
+  /** Active client projects of the organisation, for the timesheet link picker. */
+  async listClientProjects(user: LoggedInUser) {
+    if (!this.clientProjectRepo) return [];
+    const rows = await this.clientProjectRepo
+      .createQueryBuilder('p')
+      .leftJoin('p.client', 'c')
+      .select('p.id', 'id')
+      .addSelect('p.name', 'name')
+      .addSelect('p.project_status', 'project_status')
+      .addSelect('c.name', 'client_name')
+      .where('p.organization_id = :org', { org: user.organizationId })
+      .andWhere('p.status = :active', { active: Status.ACTIVE })
+      .orderBy('c.name', 'ASC')
+      .addOrderBy('p.name', 'ASC')
+      .getRawMany<{
+        id: string;
+        name: string;
+        project_status: string;
+        client_name: string | null;
+      }>();
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      project_status: r.project_status,
+      client_name: r.client_name ?? null,
+    }));
+  }
+
+  private async assertClientProject(user: LoggedInUser, projectId: string) {
+    const found = this.clientProjectRepo
+      ? await this.clientProjectRepo.findOne({
+          where: {
+            id: projectId,
+            organization_id: user.organizationId,
+            status: Status.ACTIVE,
+          },
+          select: ['id'],
+        })
+      : null;
+    if (!found) {
+      throw new BadRequestException(
+        'Pick an active client project from this organisation.',
+      );
+    }
   }
 
   /**
@@ -895,9 +953,14 @@ export class WorkService {
           ],
         })
       : [];
+    // One timestamp for the whole batch, so a restore can tell which
+    // sub-items went with their parent
+    const now = new Date();
     const result = await this.taskRepo.update(where, {
       status: Status.DELETED,
       modified_by: user.userId,
+      deleted_by: user.userId,
+      deleted_at: now,
     });
     void this.notifier?.tasksDeleted(this.notifyActor(user), doomed);
     return { deleted: result.affected ?? 0 };
@@ -975,9 +1038,70 @@ export class WorkService {
     });
     if (!task) throw new NotFoundException('Task not found.');
     task.status = Status.DELETED;
+    task.modified_by = user.userId;
+    task.deleted_by = user.userId;
+    task.deleted_at = new Date();
     await this.taskRepo.save(task);
+    await this.logActivity(user, task.id, 'DELETED');
     void this.notifier?.tasksDeleted(this.notifyActor(user), [task]);
     return { deleted: true };
+  }
+
+  /**
+   * Undoes a delete. The task must belong to the given (active) project.
+   * Sub-items deleted in the same operation (same deleted_at, e.g. a bulk
+   * delete that included them) come back with it; sub-items deleted on their
+   * own stay deleted. A restored sub-item whose parent is still deleted is
+   * restored too, but stays hidden until its parent is.
+   */
+  async restoreTask(user: LoggedInUser, projectId: string, taskId: string) {
+    await this.assertProject(user, projectId);
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        project_id: projectId,
+        organization_id: user.organizationId,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+    if (task.status === Status.ACTIVE) {
+      return { restored: true, task, sub_items: [] as WorkTask[] };
+    }
+    if (task.status !== Status.DELETED) {
+      throw new BadRequestException('This task cannot be restored.');
+    }
+
+    const deletedAt = task.deleted_at;
+    const subItems = deletedAt
+      ? (
+          await this.taskRepo.find({
+            where: {
+              parent_task_id: task.id,
+              project_id: projectId,
+              organization_id: user.organizationId,
+              status: Status.DELETED,
+            },
+          })
+        ).filter(
+          (s) =>
+            s.deleted_at &&
+            new Date(s.deleted_at).getTime() === new Date(deletedAt).getTime(),
+        )
+      : [];
+
+    const restore = (t: WorkTask) => {
+      t.status = Status.ACTIVE;
+      t.modified_by = user.userId;
+      t.deleted_at = null as unknown as Date;
+      t.deleted_by = null as unknown as string;
+    };
+    restore(task);
+    subItems.forEach(restore);
+    await this.taskRepo.save([task, ...subItems]);
+    for (const t of [task, ...subItems]) {
+      await this.logActivity(user, t.id, 'RESTORED');
+    }
+    return { restored: true, task, sub_items: subItems };
   }
 
   async addComment(user: LoggedInUser, taskId: string, dto: AddWorkCommentDto) {

@@ -2,7 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RuleAssignment } from '../entities/rule-assignment.entity';
+import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { AssignmentType } from '../enums/assignment-type.enum';
+import { Status } from '../../../common/enums';
+
+/**
+ * The rule that applies to an employee: a real assignment row, or (when
+ * `is_org_default` is true) a stand-in built from the org's default rule.
+ */
+export type EffectiveRuleAssignment = Pick<RuleAssignment, 'rule_id'> &
+  Partial<RuleAssignment> & { is_org_default?: boolean };
 
 interface BulkAssignContext {
   organizationId: string;
@@ -52,24 +61,73 @@ export class RuleAssignmentRepository {
     });
   }
 
+  /**
+   * Employee assignment → department assignment → the org's default rule.
+   */
   async findEffectiveRuleForEmployee(
     organizationId: string,
     employeeId: string,
     departmentId?: string,
-  ): Promise<RuleAssignment | null> {
+  ): Promise<EffectiveRuleAssignment | null> {
     const emp = await this.findActiveByTarget(
       organizationId,
       AssignmentType.EMPLOYEE,
       employeeId,
     );
     if (emp) return emp;
-    if (departmentId)
-      return this.findActiveByTarget(
+    if (departmentId) {
+      const dept = await this.findActiveByTarget(
         organizationId,
         AssignmentType.DEPARTMENT,
         departmentId,
       );
-    return null;
+      if (dept) return dept;
+    }
+    const fallback = await this.findOrgDefaultRule(organizationId);
+    return fallback
+      ? { rule_id: fallback.id, rule: fallback, is_org_default: true }
+      : null;
+  }
+
+  async findOrgDefaultRule(
+    organizationId: string,
+  ): Promise<AttendanceRule | null> {
+    const manager = this.repository.manager;
+    if (!manager || typeof manager.findOne !== 'function') return null;
+    return manager.findOne(AttendanceRule, {
+      where: {
+        organization_id: organizationId,
+        is_default: true,
+        is_deleted: false,
+        status: Status.ACTIVE,
+      },
+    });
+  }
+
+  /**
+   * Removes the given targets from a rule. Only rows that point at this rule
+   * are touched, so it never clears an assignment to a different rule.
+   * Returns how many assignments were removed.
+   */
+  async bulkUnassign(
+    ruleId: string,
+    organizationId: string,
+    assignmentType: AssignmentType,
+    targetIds: string[],
+    deletedBy: string,
+  ): Promise<number> {
+    if (targetIds.length === 0) return 0;
+    const result = await this.repository
+      .createQueryBuilder()
+      .update(RuleAssignment)
+      .set({ is_deleted: true, deleted_at: new Date(), deleted_by: deletedBy })
+      .where('organization_id = :orgId', { orgId: organizationId })
+      .andWhere('rule_id = :ruleId', { ruleId })
+      .andWhere('assignment_type = :type', { type: assignmentType })
+      .andWhere('target_id IN (:...ids)', { ids: targetIds })
+      .andWhere('is_deleted = false')
+      .execute();
+    return result.affected ?? 0;
   }
 
   /**

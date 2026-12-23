@@ -31,6 +31,7 @@ import { OfferSchedulerService } from './services/offer-scheduler.service';
 import { OfferNumberService } from './services/offer-number.service';
 import { OfferSyncService } from './services/offer-sync.service';
 import { OfferPdfService } from './services/offer-pdf.service';
+import { OfferLetterModelService } from './services/offer-letter-model.service';
 
 // Controllers
 import { OfferTemplateController } from './controllers/offer-template.controller';
@@ -51,6 +52,8 @@ import { LetterSharedModule } from '../letter-management/shared/letter-shared.mo
 import { LetterTemplatesModule } from '../letter-management/templates/letter-templates.module';
 import { SignatoriesModule } from '../letter-management/signatories/signatories.module';
 import { CompanyPolicyModule } from '../company-policy/company-policy.module';
+import { OrganizationModule } from '../organization/organization.module';
+import { LetterSettingsModule } from '../letter-management/settings/letter-settings.module';
 
 @Module({
   imports: [
@@ -72,6 +75,8 @@ import { CompanyPolicyModule } from '../company-policy/company-policy.module';
     LetterTemplatesModule,
     SignatoriesModule,
     CompanyPolicyModule,
+    OrganizationModule,
+    LetterSettingsModule,
   ],
   controllers: [
     OfferTemplateController,
@@ -103,6 +108,7 @@ import { CompanyPolicyModule } from '../company-policy/company-policy.module';
     OfferNumberService,
     OfferSyncService,
     OfferPdfService,
+    OfferLetterModelService,
   ],
   exports: [OfferLifecycleService, OfferCandidateService, OfferSyncService],
 })

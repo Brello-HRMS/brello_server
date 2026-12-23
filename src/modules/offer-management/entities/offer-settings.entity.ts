@@ -45,12 +45,27 @@ export class OfferSettings extends BaseEntity {
   @Column({ type: 'boolean', default: true })
   auto_welcome_email: boolean;
 
-  /** Approval chain config: array of { role_name, requires_at_ctc_above? } */
+  /**
+   * Approval chain, in order. When an offer is submitted for approval, each
+   * entry whose CTC threshold the offer exceeds (or that has no threshold)
+   * becomes one approval step, assigned to a user holding that role.
+   * `role_id` is preferred when present; `role_name` is matched
+   * case-insensitively otherwise (older rows only have the name).
+   */
   @Column({ type: 'jsonb', default: [] })
   approval_chain: Array<{
     role_name: string;
+    role_id?: string;
     requires_at_ctc_above?: number;
   }>;
+
+  /** Default probation (days) pre-filled in new offers. Null = no default. */
+  @Column({ type: 'int', nullable: true })
+  default_probation_days: number | null;
+
+  /** Default notice period (days) pre-filled in new offers. Null = no default. */
+  @Column({ type: 'int', nullable: true })
+  default_notice_period_days: number | null;
 
   /** Last used sequence number for offer numbering (per year). */
   @Column({ type: 'int', default: 0 })

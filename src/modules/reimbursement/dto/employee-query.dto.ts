@@ -8,12 +8,19 @@ import {
   IsIn,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { ReimbursementStatus } from '../enums/reimbursement.enum';
+import {
+  ReimbursementCategory,
+  ReimbursementStatus,
+} from '../enums/reimbursement.enum';
 
 export class EmployeeReimbursementQueryDto {
   @IsOptional()
   @IsEnum(ReimbursementStatus)
   status?: ReimbursementStatus;
+
+  @IsOptional()
+  @IsEnum(ReimbursementCategory)
+  category?: ReimbursementCategory;
 
   @IsOptional()
   @Transform(({ value }) => value === 'true')

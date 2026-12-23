@@ -45,6 +45,28 @@ export class RuleAssignmentController {
     return this.assignmentService.assignToEmployees(user, id, dto);
   }
 
+  @Post(':id/unassign/departments')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('ATTENDANCE', 'update')
+  unassignDepartments(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignDepartmentsDto,
+  ) {
+    return this.assignmentService.unassignDepartments(user, id, dto);
+  }
+
+  @Post(':id/unassign/employees')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('ATTENDANCE', 'update')
+  unassignEmployees(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignEmployeesDto,
+  ) {
+    return this.assignmentService.unassignEmployees(user, id, dto);
+  }
+
   @Get(':id/assignments')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ATTENDANCE', 'view')

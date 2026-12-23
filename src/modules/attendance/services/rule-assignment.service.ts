@@ -62,6 +62,46 @@ export class RuleAssignmentService {
     );
   }
 
+  /** Removes departments from this rule; their employees fall back to the org default. */
+  async unassignDepartments(
+    user: LoggedInUser,
+    ruleId: string,
+    dto: AssignDepartmentsDto,
+  ): Promise<{ removed: number }> {
+    await this.validateRuleExists(user, ruleId);
+    const removed = await this.assignmentRepo.bulkUnassign(
+      ruleId,
+      user.organizationId,
+      AssignmentType.DEPARTMENT,
+      dto.department_ids,
+      user.userId,
+    );
+    this.logger.log(
+      `[AUDIT] Rule ${ruleId}: removed ${removed} departments by ${user.userId}`,
+    );
+    return { removed };
+  }
+
+  /** Removes employees from this rule; they fall back to department/org default. */
+  async unassignEmployees(
+    user: LoggedInUser,
+    ruleId: string,
+    dto: AssignEmployeesDto,
+  ): Promise<{ removed: number }> {
+    await this.validateRuleExists(user, ruleId);
+    const removed = await this.assignmentRepo.bulkUnassign(
+      ruleId,
+      user.organizationId,
+      AssignmentType.EMPLOYEE,
+      dto.employee_ids,
+      user.userId,
+    );
+    this.logger.log(
+      `[AUDIT] Rule ${ruleId}: removed ${removed} employees by ${user.userId}`,
+    );
+    return { removed };
+  }
+
   async getAssignments(
     user: LoggedInUser,
     ruleId: string,

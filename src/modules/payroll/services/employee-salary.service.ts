@@ -74,6 +74,7 @@ export class EmployeeSalaryEngine {
 
     const saved = await this.employeeSalaryRepository.createNewVersion({
       user_id: dto.user_id,
+      template_id: template.id,
       ctc: dto.ctc,
       effective_from: effectiveFrom,
       enterprise_id: enterpriseId,
@@ -104,6 +105,7 @@ export class EmployeeSalaryEngine {
   ): Promise<EmployeeSalary> {
     return this.employeeSalaryRepository.createNewVersion({
       user_id: params.user_id,
+      template_id: null,
       ctc: params.ctc,
       effective_from: params.effective_from,
       enterprise_id: enterpriseId,
@@ -132,6 +134,7 @@ export class EmployeeSalaryEngine {
         await this.assertEmployeeInOrg(userId, organizationId);
         await this.employeeSalaryRepository.createNewVersion({
           user_id: userId,
+          template_id: template.id,
           ctc: dto.ctc,
           effective_from: effectiveFrom,
           enterprise_id: enterpriseId,
@@ -257,6 +260,8 @@ export class EmployeeSalaryEngine {
         },
         ctc: 0,
         version: null,
+        template_id: null,
+        template_name: null,
         components: [],
       };
     }
@@ -267,6 +272,11 @@ export class EmployeeSalaryEngine {
     if (!salaryWithComponents)
       throw new NotFoundException('Salary record not found.');
 
+    const templateId = salaryWithComponents.template_id ?? null;
+    const templateName = templateId
+      ? await this.resolveTemplateName(templateId, organizationId)
+      : null;
+
     return {
       employee: {
         name: user.fullName,
@@ -276,6 +286,8 @@ export class EmployeeSalaryEngine {
       ctc: salaryWithComponents.ctc,
       version: salaryWithComponents.version_number,
       effective_from: salaryWithComponents.effective_from,
+      template_id: templateId,
+      template_name: templateName,
       components: (salaryWithComponents.components ?? []).map(
         (c: EmployeeSalaryComponent) => ({
           component_name: c.component_name,
@@ -362,6 +374,23 @@ export class EmployeeSalaryEngine {
     });
 
     return { message: 'Salary updated successfully.' };
+  }
+
+  /** Name of the template, or null if it no longer exists. */
+  private async resolveTemplateName(
+    templateId: string,
+    organizationId?: string,
+  ): Promise<string | null> {
+    if (!organizationId) return null;
+    try {
+      const template = await this.templateEngine.getTemplateById(
+        templateId,
+        organizationId,
+      );
+      return template.name ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private async notifySalaryRevised(args: {

@@ -32,6 +32,7 @@ import {
   AddEducationDto,
   AddExperienceDto,
   UpdateEmergencyContactDto,
+  EditEmergencyContactDto,
   ListEmployeesDto,
   InitiateOffboardingDto,
   UpdateOffboardingDto,
@@ -119,6 +120,43 @@ export class EmployeeController {
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
     return this.employeeService.updateEmergencyContact(user.userId, dto);
+  }
+
+  @AuditLog(
+    AuditLogModule.EMPLOYEE,
+    AuditAction.UPDATE,
+    'employee_emergency_contact',
+    {
+      entityIdParam: 'contactId',
+    },
+  )
+  @Patch('me/emergency-contact/:contactId')
+  editMyEmergencyContact(
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @Body() dto: EditEmergencyContactDto,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.editEmergencyContact(
+      user.userId,
+      contactId,
+      dto,
+    );
+  }
+
+  @AuditLog(
+    AuditLogModule.EMPLOYEE,
+    AuditAction.DELETE,
+    'employee_emergency_contact',
+    {
+      entityIdParam: 'contactId',
+    },
+  )
+  @Delete('me/emergency-contact/:contactId')
+  deleteMyEmergencyContact(
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @LoggedInUser() user: LoggedInUserInterface,
+  ) {
+    return this.employeeService.deleteEmergencyContact(user.userId, contactId);
   }
 
   @Post('me/documents')
@@ -309,6 +347,34 @@ export class EmployeeController {
   ) {
     await this.employeeService.assertSameOrgEmployee(id, actor);
     return this.employeeService.uploadDocuments(id, dto, actor.userId);
+  }
+
+  @AuditLog(AuditLogModule.EMPLOYEE, AuditAction.DELETE, 'employee_document', {
+    entityIdParam: 'docId',
+  })
+  @Delete(':id/documents/:docId')
+  @RequirePermission('ACCESS_USERS', 'delete')
+  async removeDocument(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
+  ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
+    return this.employeeService.removeDocument(id, docId);
+  }
+
+  @AuditLog(AuditLogModule.EMPLOYEE, AuditAction.DELETE, 'employee_asset', {
+    entityIdParam: 'assetId',
+  })
+  @Delete(':id/assets/:assetId')
+  @RequirePermission('ACCESS_USERS', 'delete')
+  async removeAsset(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('assetId', ParseUUIDPipe) assetId: string,
+    @LoggedInUser() actor: LoggedInUserInterface,
+  ) {
+    await this.employeeService.assertSameOrgEmployee(id, actor);
+    return this.employeeService.deleteAsset(id, assetId);
   }
 
   @AuditLog(AuditLogModule.EMPLOYEE, AuditAction.CREATE, 'employee_education')

@@ -25,6 +25,12 @@ export interface CreateSalaryVersionPayload {
   enterprise_id: string;
   organization_id: string;
   components: SalaryComponentSnapshot[];
+  /**
+   * Template the version is built from. Omit to carry over the template of
+   * the version being replaced (component edits, propagation); pass null for
+   * an ad-hoc salary that has no template.
+   */
+  template_id?: string | null;
 }
 
 @Injectable()
@@ -96,8 +102,14 @@ export class EmployeeSalaryRepository {
       nextVersion = existing.version_number + 1;
     }
 
+    const templateId =
+      payload.template_id !== undefined
+        ? payload.template_id
+        : (existing?.template_id ?? null);
+
     const salary = this.salaryRepo.create({
       user_id: payload.user_id,
+      template_id: templateId,
       ctc: payload.ctc,
       effective_from: payload.effective_from,
       version_number: nextVersion,

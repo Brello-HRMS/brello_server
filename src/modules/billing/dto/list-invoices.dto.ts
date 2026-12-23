@@ -5,14 +5,32 @@ import {
   IsInt,
   Min,
   Max,
+  ArrayMaxSize,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { InvoiceStatus } from '../entities/invoice.entity';
+
+/**
+ * Accepts one status or several, as a comma-separated value
+ * (`invoice_status=Pending,Overdue`) or a repeated param
+ * (`invoice_status=Pending&invoice_status=Overdue`).
+ */
+const toStatusList = ({ value }: { value: unknown }): unknown => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const raw = Array.isArray(value) ? value : [value];
+  const list = raw
+    .flatMap((v) => String(v).split(','))
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return list.length ? Array.from(new Set(list)) : undefined;
+};
 
 export class ListInvoicesDto {
   @IsOptional()
-  @IsEnum(InvoiceStatus)
-  invoice_status?: InvoiceStatus;
+  @Transform(toStatusList)
+  @IsEnum(InvoiceStatus, { each: true })
+  @ArrayMaxSize(Object.keys(InvoiceStatus).length)
+  invoice_status?: InvoiceStatus[];
 
   @IsOptional()
   @IsDateString()

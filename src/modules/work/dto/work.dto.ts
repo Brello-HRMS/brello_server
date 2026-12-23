@@ -503,6 +503,11 @@ export class UpdateWorkProjectDto {
   @IsBoolean()
   @IsOptional()
   sprints_enabled?: boolean;
+
+  /** Client project whose timesheet gets this board's logged time; null unlinks. */
+  @IsUUID()
+  @IsOptional()
+  client_project_id?: string | null;
 }
 
 export class UpdateSprintDto {

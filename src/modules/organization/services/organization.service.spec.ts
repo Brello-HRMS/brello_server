@@ -27,6 +27,9 @@ import { Status } from '../../../common/enums';
 jest.mock('../../letter-management/shared/seed/starter-letter-content', () => ({
   seedStarterLetterContent: jest.fn().mockResolvedValue(undefined),
 }));
+jest.mock('../../attendance/seed/default-attendance-policy', () => ({
+  seedDefaultAttendancePolicy: jest.fn().mockResolvedValue({ seeded: true }),
+}));
 
 describe('OrganizationService', () => {
   let orgRepo: any;

@@ -111,6 +111,21 @@ describe('SubscriptionBillingService', () => {
         total: Number(input.plan.price) * 5 * 1.18,
         invoice_status: InvoiceStatus.PENDING,
       })),
+      quote: jest.fn(async (input: any) => {
+        const unit =
+          input.billingCycle === BillingCycle.ANNUAL
+            ? Number(input.plan.price_per_employee_annual)
+            : Number(input.plan.price);
+        const subtotal = unit * 5;
+        return {
+          employee_count: 5,
+          price_per_employee: unit,
+          subtotal,
+          gst_rate: 18,
+          gst_amount: subtotal * 0.18,
+          total: subtotal * 1.18,
+        };
+      }),
       markPaid: jest.fn(async (inv: Invoice) => {
         inv.invoice_status = InvoiceStatus.PAID;
         return inv;
@@ -325,6 +340,212 @@ describe('SubscriptionBillingService', () => {
       expect(subOrm.create).toHaveBeenCalled();
       expect(res.subscription.sub_status).toBe(SubscriptionStatus.EXPIRED); // awaits payment
       expect(res.invoice?.plan_id_snapshot).toBe(stdPlan.id);
+    });
+  });
+
+  describe('renew', () => {
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-11-28T00:00:00Z'));
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('issues an invoice for the next period of an expiring active plan', async () => {
+      const current = makeSub();
+      subRepo.findLatestByOrganization.mockResolvedValue(current);
+
+      const res = await service.renew({
+        organizationId: 'org-1',
+        enterpriseId: 'ent-1',
+      });
+
+      expect(res.reused).toBe(false);
+      const input = invoiceService.generate.mock.calls[0][0];
+      expect(input.plan.id).toBe(stdPlan.id);
+      expect(input.billingCycle).toBe(BillingCycle.MONTHLY);
+      // New period starts where the current one ends.
+      expect(input.periodStart).toEqual(new Date('2026-12-01T00:00:00Z'));
+      expect(input.periodEnd.getTime()).toBeGreaterThan(
+        input.periodStart.getTime(),
+      );
+      // Subscription is untouched until the invoice is paid.
+      expect(current.end_date).toEqual(new Date('2026-12-01T00:00:00Z'));
+      expect(subOrm.save).not.toHaveBeenCalled();
+      expect(billingNotification.sendInvoiceEmail).toHaveBeenCalled();
+    });
+
+    it('is idempotent: returns the unpaid renewal invoice instead of a new one', async () => {
+      const current = makeSub();
+      const open = {
+        id: 'inv-renew',
+        subscription_id: current.id,
+        plan_id_snapshot: stdPlan.id,
+        billing_cycle: BillingCycle.MONTHLY,
+        billing_period_start: new Date('2026-12-01T00:00:00Z'),
+        billing_period_end: new Date('2027-01-01T00:00:00Z'),
+        invoice_status: InvoiceStatus.PENDING,
+      };
+      subRepo.findLatestByOrganization.mockResolvedValue(current);
+      invoiceRepo.findOpenForOrg.mockResolvedValue([open]);
+
+      const res = await service.renew({
+        organizationId: 'org-1',
+        enterpriseId: 'ent-1',
+      });
+
+      expect(res.reused).toBe(true);
+      expect(res.invoice).toBe(open);
+      expect(invoiceService.generate).not.toHaveBeenCalled();
+      expect(invoiceRepo.cancelOpenForOrg).not.toHaveBeenCalled();
+    });
+
+    it('renews into the scheduled plan and cycle when a change is pending', async () => {
+      const current = makeSub({
+        plan_id: premPlan.id,
+        pending_plan_id: stdPlan.id,
+        pending_billing_cycle: BillingCycle.ANNUAL,
+      });
+      subRepo.findLatestByOrganization.mockResolvedValue(current);
+
+      await service.renew({ organizationId: 'org-1', enterpriseId: 'ent-1' });
+
+      const input = invoiceService.generate.mock.calls[0][0];
+      expect(input.plan.id).toBe(stdPlan.id);
+      expect(input.billingCycle).toBe(BillingCycle.ANNUAL);
+    });
+
+    it('starts the period today for a lapsed (grace) subscription', async () => {
+      const current = makeSub({
+        sub_status: SubscriptionStatus.GRACE,
+        end_date: new Date('2026-11-20T00:00:00Z'),
+      });
+      subRepo.findLatestByOrganization.mockResolvedValue(current);
+
+      await service.renew({ organizationId: 'org-1', enterpriseId: 'ent-1' });
+
+      const input = invoiceService.generate.mock.calls[0][0];
+      expect(input.periodStart).toEqual(new Date('2026-11-28T00:00:00Z'));
+    });
+
+    it('extends immediately when the renewal costs nothing', async () => {
+      const current = makeSub({ plan_id: freePlan.id });
+      subRepo.findLatestByOrganization.mockResolvedValue(current);
+      invoiceService.generate.mockImplementationOnce(async (input: any) => ({
+        id: 'inv-free',
+        subscription_id: input.subscription.id,
+        plan_id_snapshot: input.plan.id,
+        billing_cycle: input.billingCycle,
+        total: 0,
+        invoice_status: InvoiceStatus.PENDING,
+      }));
+
+      const res = await service.renew({
+        organizationId: 'org-1',
+        enterpriseId: 'ent-1',
+      });
+
+      expect(invoiceService.markPaid).toHaveBeenCalled();
+      expect(res.subscription.end_date).toEqual(res.period_end);
+      expect(res.subscription.sub_status).toBe(SubscriptionStatus.ACTIVE);
+    });
+
+    it('rejects when there is no subscription to renew', async () => {
+      subRepo.findLatestByOrganization.mockResolvedValue(
+        makeSub({ sub_status: SubscriptionStatus.CANCELLED }),
+      );
+      await expect(
+        service.renew({ organizationId: 'org-1', enterpriseId: 'ent-1' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('previews the renewal amounts without creating anything', async () => {
+      subRepo.findLatestByOrganization.mockResolvedValue(makeSub());
+
+      const preview = await service.previewRenewal('org-1');
+
+      expect(preview.kind).toBe('renewal');
+      expect(preview.total).toBeCloseTo(590);
+      expect(preview.amount_due_now).toBeCloseTo(590);
+      expect(preview.period_start).toEqual(new Date('2026-12-01T00:00:00Z'));
+      expect(invoiceService.generate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('previewChange', () => {
+    it('returns exact amounts for an upgrade without creating an invoice', async () => {
+      subRepo.findLatestByOrganization.mockResolvedValue(makeSub());
+
+      const preview = await service.previewChange({
+        organizationId: 'org-1',
+        newPlanId: premPlan.id,
+        newCycle: BillingCycle.MONTHLY,
+      });
+
+      expect(preview.applied).toBe('immediate');
+      expect(preview.employee_count).toBe(5);
+      expect(preview.subtotal).toBe(1000);
+      expect(preview.gst_amount).toBeCloseTo(180);
+      expect(preview.total).toBeCloseTo(1180);
+      expect(preview.amount_due_now).toBeCloseTo(1180);
+      expect(preview.proration_amount).toBe(0);
+      expect(invoiceService.generate).not.toHaveBeenCalled();
+      expect(invoiceRepo.cancelOpenForOrg).not.toHaveBeenCalled();
+      expect(subOrm.save).not.toHaveBeenCalled();
+    });
+
+    it('charges nothing now for a scheduled downgrade', async () => {
+      subRepo.findLatestByOrganization.mockResolvedValue(
+        makeSub({ plan_id: premPlan.id }),
+      );
+
+      const preview = await service.previewChange({
+        organizationId: 'org-1',
+        newPlanId: stdPlan.id,
+        newCycle: BillingCycle.MONTHLY,
+      });
+
+      expect(preview.applied).toBe('next_cycle');
+      expect(preview.amount_due_now).toBe(0);
+      expect(preview.total).toBeCloseTo(590);
+      expect(subOrm.save).not.toHaveBeenCalled();
+    });
+
+    it('uses the amounts of an open invoice that would be reused', async () => {
+      subRepo.findLatestByOrganization.mockResolvedValue(makeSub());
+      invoiceRepo.findOpenForOrg.mockResolvedValue([
+        {
+          id: 'inv-open',
+          plan_id_snapshot: premPlan.id,
+          plan_name_snapshot: 'Premium',
+          billing_cycle: BillingCycle.MONTHLY,
+          employee_count_snapshot: 4,
+          price_per_employee: '200.00',
+          subtotal: '800.00',
+          gst_rate: '18.00',
+          gst_amount: '144.00',
+          total: '944.00',
+        },
+      ]);
+
+      const preview = await service.previewChange({
+        organizationId: 'org-1',
+        newPlanId: premPlan.id,
+        newCycle: BillingCycle.MONTHLY,
+      });
+
+      expect(preview.existing_invoice_id).toBe('inv-open');
+      expect(preview.total).toBe(944);
+      expect(preview.employee_count).toBe(4);
+    });
+
+    it('rejects the same plan and cycle like change-plan does', async () => {
+      subRepo.findLatestByOrganization.mockResolvedValue(makeSub());
+      await expect(
+        service.previewChange({
+          organizationId: 'org-1',
+          newPlanId: stdPlan.id,
+          newCycle: BillingCycle.MONTHLY,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

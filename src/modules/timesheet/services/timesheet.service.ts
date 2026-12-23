@@ -20,6 +20,13 @@ import {
   toIsoDate,
 } from './timesheet-calc.util';
 
+/** Stored times of an entry; both null for an hours-only entry. */
+interface TimesheetSpan {
+  start_time: string | null;
+  end_time: string | null;
+  worked_minutes: number;
+}
+
 @Injectable()
 export class TimesheetService {
   private readonly logger = new Logger(TimesheetService.name);
@@ -34,16 +41,16 @@ export class TimesheetService {
     );
 
     await this.guardProjectAssignment(user, dto.project_id);
-    this.guardTimeRange(dto.start_time, dto.end_time);
-    await this.guardDuplicate(
-      user.organizationId,
-      user.userId,
-      dto.project_id,
-      dto.entry_date,
-      dto.start_time,
-    );
-
-    const workedMinutes = calcWorkedMinutes(dto.start_time, dto.end_time);
+    const span = this.resolveSpan(dto.start_time, dto.end_time, dto.hours);
+    if (span.start_time) {
+      await this.guardDuplicate(
+        user.organizationId,
+        user.userId,
+        dto.project_id,
+        dto.entry_date,
+        span.start_time,
+      );
+    }
 
     const entry = await this.timesheetRepository.create({
       user_id: user.userId,
@@ -51,16 +58,16 @@ export class TimesheetService {
       organization_id: user.organizationId,
       enterprise_id: user.enterpriseId,
       entry_date: dto.entry_date,
-      start_time: dto.start_time,
-      end_time: dto.end_time,
-      worked_minutes: workedMinutes,
+      start_time: span.start_time,
+      end_time: span.end_time,
+      worked_minutes: span.worked_minutes,
       task_description: dto.task_description,
       note: dto.note ?? null,
       submission_status: TimesheetSubmissionStatus.DRAFT,
       modified_by: user.userId,
     });
 
-    return this.toEntryResponse(entry, workedMinutes);
+    return this.toEntryResponse(entry, span.worked_minutes);
   }
 
   // ─── Update ────────────────────────────────────────────────────────────────
@@ -88,37 +95,51 @@ export class TimesheetService {
     // Resolve the effective values after the patch
     const effectiveProjectId = dto.project_id ?? entry.project_id;
     const effectiveDate = dto.entry_date ?? entry.entry_date;
-    const effectiveStart = dto.start_time ?? entry.start_time;
-    const effectiveEnd = dto.end_time ?? entry.end_time;
 
     if (dto.project_id && dto.project_id !== entry.project_id) {
       await this.guardProjectAssignment(user, dto.project_id);
     }
 
-    this.guardTimeRange(effectiveStart, effectiveEnd);
+    const sendsTimes =
+      dto.start_time !== undefined || dto.end_time !== undefined;
+    let span: TimesheetSpan;
+    if (dto.hours !== undefined && !sendsTimes) {
+      // Hours alone: the entry becomes (or stays) hours-only
+      span = this.resolveSpan(undefined, undefined, dto.hours);
+    } else if (sendsTimes || entry.start_time || entry.end_time) {
+      span = this.resolveSpan(
+        dto.start_time ?? entry.start_time ?? undefined,
+        dto.end_time ?? entry.end_time ?? undefined,
+      );
+    } else {
+      // An hours-only entry whose duration is not being changed
+      span = {
+        start_time: null,
+        end_time: null,
+        worked_minutes: entry.worked_minutes,
+      };
+    }
 
     const hasKeyFieldChange =
       dto.project_id || dto.entry_date || dto.start_time;
 
-    if (hasKeyFieldChange) {
+    if (hasKeyFieldChange && span.start_time) {
       await this.guardDuplicate(
         user.organizationId,
         user.userId,
         effectiveProjectId,
         effectiveDate,
-        effectiveStart,
+        span.start_time,
         entryId,
       );
     }
 
-    const workedMinutes = calcWorkedMinutes(effectiveStart, effectiveEnd);
-
     await this.timesheetRepository.update(entryId, {
-      project_id: dto.project_id ?? entry.project_id,
-      entry_date: dto.entry_date ?? entry.entry_date,
-      start_time: dto.start_time ?? entry.start_time,
-      end_time: dto.end_time ?? entry.end_time,
-      worked_minutes: workedMinutes,
+      project_id: effectiveProjectId,
+      entry_date: effectiveDate,
+      start_time: span.start_time,
+      end_time: span.end_time,
+      worked_minutes: span.worked_minutes,
       task_description: dto.task_description ?? entry.task_description,
       note: dto.note !== undefined ? (dto.note ?? null) : entry.note,
       modified_by: user.userId,
@@ -241,6 +262,145 @@ export class TimesheetService {
       success: true,
       submission_status: TimesheetSubmissionStatus.REJECTED,
     };
+  }
+
+  /**
+   * Approves or rejects many entries in one call. Each entry is checked on
+   * its own (exists, is awaiting approval, is not the reviewer's own when
+   * approving); the ones that pass are updated together and every id gets a
+   * result, so one bad entry never blocks the rest.
+   */
+  async bulkReview(
+    user: LoggedInUser,
+    action: 'approve' | 'reject',
+    ids: string[],
+    reason?: string,
+  ) {
+    const uniqueIds = [...new Set(ids)];
+    const entries = await this.timesheetRepository.findByIds(
+      uniqueIds,
+      user.organizationId,
+    );
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    const target =
+      action === 'approve'
+        ? TimesheetSubmissionStatus.APPROVED
+        : TimesheetSubmissionStatus.REJECTED;
+    const trimmedReason = reason?.trim() || null;
+
+    const results: Array<{
+      id: string;
+      success: boolean;
+      submission_status?: TimesheetSubmissionStatus;
+      error?: string;
+    }> = [];
+    const passed: string[] = [];
+    for (const id of uniqueIds) {
+      const entry = byId.get(id);
+      if (!entry) {
+        results.push({ id, success: false, error: 'Entry not found.' });
+        continue;
+      }
+      if (action === 'approve' && entry.user_id === user.userId) {
+        results.push({
+          id,
+          success: false,
+          error: 'You cannot approve your own timesheet entries.',
+        });
+        continue;
+      }
+      if (!this.isAwaitingApproval(entry.submission_status)) {
+        results.push({
+          id,
+          success: false,
+          error: `Only submitted entries can be ${action === 'approve' ? 'approved' : 'rejected'} (current: ${entry.submission_status}).`,
+        });
+        continue;
+      }
+      passed.push(id);
+      results.push({ id, success: true, submission_status: target });
+    }
+
+    if (passed.length > 0) {
+      await this.timesheetRepository.updateMany(passed, {
+        submission_status: target,
+        modified_by: user.userId,
+        modified_at: new Date(),
+        // Same rule as a single reject: a reason replaces the note
+        ...(action === 'reject' && trimmedReason
+          ? { note: trimmedReason }
+          : {}),
+      });
+    }
+
+    return {
+      action,
+      succeeded: passed.length,
+      failed: results.length - passed.length,
+      results,
+    };
+  }
+
+  // ─── WORK time-log sync ────────────────────────────────────────────────────
+
+  /**
+   * Adds a draft, hours-only entry for time logged on a WORK task whose
+   * project is linked to this client project. Returns the new entry id, or
+   * null when the person is not on the client project's team (timesheets
+   * only accept time on assigned projects).
+   */
+  async createFromWorkTimeLog(input: {
+    organizationId: string;
+    enterpriseId: string;
+    userId: string;
+    projectId: string;
+    entryDate: string;
+    minutes: number;
+    description: string;
+    note?: string | null;
+  }): Promise<string | null> {
+    const assigned = await this.timesheetRepository.isUserAssignedToProject(
+      input.userId,
+      input.projectId,
+      input.organizationId,
+    );
+    if (!assigned) return null;
+    const entry = await this.timesheetRepository.create({
+      user_id: input.userId,
+      project_id: input.projectId,
+      organization_id: input.organizationId,
+      enterprise_id: input.enterpriseId,
+      entry_date: input.entryDate,
+      start_time: null,
+      end_time: null,
+      worked_minutes: input.minutes,
+      task_description: input.description.slice(0, 2000),
+      note: input.note ? input.note.slice(0, 1000) : null,
+      submission_status: TimesheetSubmissionStatus.DRAFT,
+      modified_by: input.userId,
+    });
+    return entry.id;
+  }
+
+  /**
+   * Removes the entry a WORK time log created, while it is still a draft.
+   * Submitted, approved or rejected entries are left for the approver.
+   * Returns true when the entry was removed.
+   */
+  async removeWorkTimeLogEntry(
+    organizationId: string,
+    entryId: string,
+    actorId: string,
+  ): Promise<boolean> {
+    const entry = await this.timesheetRepository.findById(
+      entryId,
+      organizationId,
+    );
+    if (!entry || entry.submission_status !== TimesheetSubmissionStatus.DRAFT) {
+      return false;
+    }
+    await this.timesheetRepository.softDelete(entryId, actorId);
+    return true;
   }
 
   async listAdminEntries(
@@ -426,14 +586,46 @@ export class TimesheetService {
   }
 
   /**
-   * Validates that end_time is strictly after start_time.
+   * Works out the stored times and duration. Start and end must come
+   * together (end strictly after start); without them, hours is required.
    */
-  private guardTimeRange(startTime: string, endTime: string): void {
-    if (!isEndAfterStart(startTime, endTime)) {
-      throw new BadRequestException(
-        'end_time must be strictly after start_time',
-      );
+  private resolveSpan(
+    startTime?: string | null,
+    endTime?: string | null,
+    hours?: number,
+  ): TimesheetSpan {
+    if (startTime || endTime) {
+      if (!startTime || !endTime) {
+        throw new BadRequestException(
+          'Send both start_time and end_time, or hours on its own.',
+        );
+      }
+      if (!isEndAfterStart(startTime, endTime)) {
+        throw new BadRequestException(
+          'end_time must be strictly after start_time',
+        );
+      }
+      return {
+        start_time: startTime,
+        end_time: endTime,
+        worked_minutes: calcWorkedMinutes(startTime, endTime),
+      };
     }
+    if (hours === undefined || hours === null) {
+      throw new BadRequestException('Send start_time and end_time, or hours.');
+    }
+    const minutes = Math.round(Number(hours) * 60);
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) {
+      throw new BadRequestException('hours must be more than 0 and at most 24');
+    }
+    return { start_time: null, end_time: null, worked_minutes: minutes };
+  }
+
+  private isAwaitingApproval(status: TimesheetSubmissionStatus) {
+    return (
+      status === TimesheetSubmissionStatus.SUBMITTED ||
+      status === TimesheetSubmissionStatus.PENDING_APPROVAL
+    );
   }
 
   /**

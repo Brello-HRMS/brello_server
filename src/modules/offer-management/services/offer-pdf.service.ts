@@ -7,10 +7,7 @@ import {
 import puppeteer, { type Browser } from 'puppeteer';
 import { PdfBuilderService } from '../../letter-management/shared/services/pdf-builder.service';
 import { DocumentService } from '../../document/services/document.service';
-import { RenderModelBuilderService } from '../../letter-management/shared/services/render-model-builder.service';
-import { LetterTemplateRepository } from '../../letter-management/templates/repositories/letter-template.repository';
-import { OfferCandidateRepository } from '../repositories/offer-candidate.repository';
-import { SignatoryRepository } from '../../letter-management/signatories/repositories/signatory.repository';
+import { OfferLetterModelService } from './offer-letter-model.service';
 import { FolderType } from '../../document/enums/document.enum';
 import { Offer } from '../entities/offer.entity';
 import { OfferSettings } from '../entities/offer-settings.entity';
@@ -25,10 +22,7 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly pdfBuilder: PdfBuilderService,
     private readonly documentService: DocumentService,
-    private readonly templateRepo: LetterTemplateRepository,
-    private readonly candidateRepo: OfferCandidateRepository,
-    private readonly signatoryRepo: SignatoryRepository,
-    private readonly renderModelBuilder: RenderModelBuilderService,
+    private readonly letterModel: OfferLetterModelService,
   ) {}
 
   async onModuleInit() {
@@ -201,56 +195,11 @@ export class OfferPdfService implements OnModuleInit, OnModuleDestroy {
     offer: Offer,
     settings: OfferSettings,
   ): Promise<RenderModel | null> {
-    if (!offer.template_id) return null;
-
-    const template = await this.templateRepo.findOneByOrg(
-      offer.template_id,
-      offer.organization_id,
+    const rendered = await this.letterModel.render(
+      offer,
+      settings.default_signatory_id,
     );
-    if (!template) return null;
-
-    const candidate = await this.candidateRepo.findOneByOrg(
-      offer.candidate_id,
-      offer.organization_id,
-    );
-    if (!candidate) return null;
-
-    const variables: Record<string, string> = {
-      candidate_name: `${candidate.first_name} ${candidate.last_name}`,
-      position: offer.position ?? '',
-      ctc: offer.ctc_annual?.toString() ?? '',
-      joining_date: offer.joining_date
-        ? new Date(offer.joining_date).toLocaleDateString()
-        : '',
-      department: offer.department_id ?? '',
-    };
-
-    const sigId = template.signatory_id ?? settings.default_signatory_id;
-    let signatoryInfo: any = null;
-    if (sigId) {
-      const sig = await this.signatoryRepo.findById(sigId);
-      if (sig && sig.organization_id === offer.organization_id) {
-        signatoryInfo = { name: sig.name, designation: sig.designation };
-      }
-    }
-
-    let salaryTable: any = null;
-    if (template.include_salary_table && offer.salary_components?.length > 0) {
-      salaryTable = {
-        components: offer.salary_components.map((c) => ({
-          component_name: c.name,
-          amount: c.amount,
-        })),
-        total: offer.ctc_annual ?? 0,
-      };
-    }
-
-    return this.renderModelBuilder.build(
-      template,
-      variables,
-      salaryTable,
-      signatoryInfo,
-    );
+    return rendered?.model ?? null;
   }
 
   private async buildAndUpload(

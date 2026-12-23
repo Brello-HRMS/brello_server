@@ -11,12 +11,14 @@ import {
   AddDocumentDto,
   AddEducationDto,
   AddExperienceDto,
+  EditEmergencyContactDto,
   UpdateBankInfoDto,
   UpdateEmergencyContactDto,
   UpdateGovInfoDto,
   UploadDocumentsDto,
 } from '../dto';
 import { UserProfile } from '../entities/user-profile.entity';
+import { UserEmergencyPerson } from '../entities/user-emergency-person.entity';
 import { DocumentCategory } from '../enums/user.enum';
 import { AuditLogRepository } from '../repositories/audit-log.repository';
 import { UserAssetsRepository } from '../repositories/user-assets.repository';
@@ -199,7 +201,17 @@ export class EmployeeProfileSubresourcesService {
   }
 
   async deleteAsset(id: string, assetId: string): Promise<any> {
-    await this.validateProfileAccess(id);
+    const profile = await this.validateProfileAccess(id);
+    const asset = await this.assetsRepository.findById(assetId);
+    if (!asset) {
+      throw new NotFoundException('Asset not found.');
+    }
+    if (asset.user_profile_id !== profile.id) {
+      throw new ForbiddenException(
+        'You do not have permission to remove this asset.',
+      );
+    }
+    this.auditContext.setPreValue(asset as unknown as Record<string, unknown>);
     await this.assetsRepository.softDelete(assetId);
     return { success: true };
   }
@@ -289,6 +301,9 @@ export class EmployeeProfileSubresourcesService {
         'You do not have permission to remove this document.',
       );
     }
+    this.auditContext.setPreValue(
+      existing as unknown as Record<string, unknown>,
+    );
     await this.documentRepository.softDelete(docId);
     return { success: true };
   }
@@ -309,5 +324,52 @@ export class EmployeeProfileSubresourcesService {
       status: Status.ACTIVE,
     });
     return { success: true };
+  }
+
+  async editEmergencyContact(
+    id: string,
+    contactId: string,
+    dto: EditEmergencyContactDto,
+  ): Promise<any> {
+    const profile = await this.validateProfileAccess(id);
+    const contact = await this.findOwnEmergencyContact(profile, contactId);
+    this.auditContext.setPreValue(
+      contact as unknown as Record<string, unknown>,
+    );
+    const changes: Partial<UserEmergencyPerson> = {};
+    if (dto.name !== undefined) changes.name = dto.name;
+    if (dto.email !== undefined) changes.email = dto.email;
+    if (dto.phone !== undefined) changes.phone = dto.phone;
+    if (dto.relation !== undefined) changes.relation = dto.relation;
+    if (Object.keys(changes).length > 0) {
+      await this.emergencyRepository.update(contactId, changes);
+    }
+    return { success: true };
+  }
+
+  async deleteEmergencyContact(id: string, contactId: string): Promise<any> {
+    const profile = await this.validateProfileAccess(id);
+    const contact = await this.findOwnEmergencyContact(profile, contactId);
+    this.auditContext.setPreValue(
+      contact as unknown as Record<string, unknown>,
+    );
+    await this.emergencyRepository.softDelete(contactId);
+    return { success: true };
+  }
+
+  private async findOwnEmergencyContact(
+    profile: UserProfile,
+    contactId: string,
+  ): Promise<UserEmergencyPerson> {
+    const contact = await this.emergencyRepository.findById(contactId);
+    if (!contact) {
+      throw new NotFoundException('Emergency contact not found.');
+    }
+    if (contact.user_profile_id !== profile.id) {
+      throw new ForbiddenException(
+        'You do not have permission to change this emergency contact.',
+      );
+    }
+    return contact;
   }
 }

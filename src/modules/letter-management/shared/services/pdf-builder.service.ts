@@ -55,18 +55,38 @@ export class PdfBuilderService {
       }
 
       doc.fontSize(11);
-      for (const paragraph of model.paragraphs) {
-        doc.text(paragraph, { align: 'left' });
-        doc.moveDown(0.6);
-      }
-
-      if (model.bulletList.length > 0) {
-        doc.moveDown(0.2);
-        for (const bullet of model.bulletList) {
-          doc.text(`•  ${bullet}`, { align: 'left', indent: 10 });
+      // Blocks print in their stored order; consecutive bullets form one
+      // tight list. Models built before blocks existed fall back to
+      // paragraphs-then-bullets, which is exactly what they printed before.
+      const blocks = model.blocks?.length
+        ? model.blocks
+        : [
+            ...model.paragraphs.map((text) => ({
+              type: 'paragraph' as const,
+              text,
+            })),
+            ...model.bulletList.map((text) => ({
+              type: 'bullet' as const,
+              text,
+            })),
+          ];
+      blocks.forEach((block, index) => {
+        if (block.type === 'bullet') {
+          if (index === 0 || blocks[index - 1].type !== 'bullet') {
+            doc.moveDown(0.2);
+          }
+          doc.text(`•  ${block.text}`, { align: 'left', indent: 10 });
+          if (
+            index === blocks.length - 1 ||
+            blocks[index + 1].type !== 'bullet'
+          ) {
+            doc.moveDown(0.6);
+          }
+        } else {
+          doc.text(block.text, { align: 'left' });
+          doc.moveDown(0.6);
         }
-        doc.moveDown(0.6);
-      }
+      });
 
       if (model.salaryTable) {
         doc.moveDown(1);

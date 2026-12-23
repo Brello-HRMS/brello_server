@@ -77,6 +77,13 @@ export class WorkController {
     return this.workService.createProject(user, dto);
   }
 
+  /** Client projects a WORK project can feed its logged time into. */
+  @Get('client-projects')
+  @RequirePermission(WORK, 'view')
+  listClientProjects(@LoggedInUser() user: LoggedInUserInterface) {
+    return this.workService.listClientProjects(user);
+  }
+
   @Get('my-focus')
   @RequirePermission(WORK, 'view')
   getMyFocus(@LoggedInUser() user: LoggedInUserInterface) {
@@ -173,6 +180,18 @@ export class WorkController {
     @Body() dto: BulkDeleteWorkTasksDto,
   ) {
     return this.workService.bulkDeleteTasks(user, projectId, dto);
+  }
+
+  /** Undo for a delete: same permission as deleting. */
+  @Post('projects/:projectId/tasks/:id/restore')
+  @RequirePermission(WORK, 'delete')
+  @HttpCode(HttpStatus.OK)
+  restoreTask(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.workService.restoreTask(user, projectId, id);
   }
 
   @Get('tasks/:id')

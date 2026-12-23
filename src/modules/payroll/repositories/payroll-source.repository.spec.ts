@@ -17,9 +17,11 @@ describe('PayrollSourceRepository', () => {
       getRawMany: jest.fn().mockResolvedValue([]),
     };
     const ruleQb = {
+      select: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       getOne: jest.fn().mockResolvedValue(null),
+      getRawMany: jest.fn().mockResolvedValue([]),
     };
     attendanceRepo = {
       createQueryBuilder: jest.fn(() => attQb),
@@ -128,5 +130,30 @@ describe('PayrollSourceRepository', () => {
       unpaid_leave_days: 1,
       half_day_paid_leave_days: 0.5,
     });
+  });
+
+  it('counts pending day fixes that have no attendance record, without duplicates', async () => {
+    const attQb = attendanceRepo.createQueryBuilder();
+    attQb.getRawMany.mockResolvedValueOnce([
+      { employee_id: 'e-1' },
+      { employee_id: 'e-2' },
+    ]);
+    const reqQb = attendanceRepo.manager.createQueryBuilder();
+    reqQb.getRawMany.mockResolvedValueOnce([
+      { employee_id: 'e-2' },
+      { employee_id: 'e-3' },
+    ]);
+
+    const ids = await repo.findEmployeesWithPendingCorrections(
+      'org-1',
+      '2026-12-01',
+      '2026-12-31',
+    );
+
+    expect(ids.sort()).toEqual(['e-1', 'e-2', 'e-3']);
+    expect(reqQb.andWhere).toHaveBeenCalledWith(
+      'c.attendance_date BETWEEN :fromDate AND :toDate',
+      { fromDate: '2026-12-01', toDate: '2026-12-31' },
+    );
   });
 });

@@ -204,6 +204,19 @@ export class LeaveRequestController {
     return this.service.reject(user, id, dto);
   }
 
+  /** Undo an approve/reject within 2 minutes (same approver). */
+  @AuditLog(AuditLogModule.LEAVE_REQUEST, AuditAction.UPDATE, 'leave_request')
+  @Post(':id/revert')
+  @UseGuards(JwtAuthGuard, AccessGuard)
+  @RequirePermission('LEAVE_REQUESTS', 'approve')
+  @HttpCode(HttpStatus.OK)
+  revert(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.revertDecision(user, id);
+  }
+
   @AuditLog(AuditLogModule.LEAVE_REQUEST, AuditAction.CANCEL, 'leave_request')
   @Post(':id/admin-cancel')
   @UseGuards(JwtAuthGuard, AccessGuard)

@@ -9,6 +9,7 @@ import { AttendanceStatus } from '../../attendance/enums/attendance-status.enum'
 import { LeaveRequest } from '../../leave-request/entities/leave-request.entity';
 import { LeaveRequestStatus } from '../../leave-request/enums';
 import { CorrectionStatus } from '../../attendance/enums/correction-status.enum';
+import { AttendanceCorrectionRequest } from '../../attendance/entities/attendance-correction-request.entity';
 
 export interface EligibleEmployee {
   user_id: string;
@@ -115,6 +116,7 @@ export class PayrollSourceRepository {
       })
       .andWhere('r.date BETWEEN :fromDate AND :toDate', { fromDate, toDate })
       .getRawMany<{ employee_id: string }>();
+
     return rows.map((r) => r.employee_id);
   }
 
@@ -137,7 +139,24 @@ export class PayrollSourceRepository {
       })
       .andWhere('r.date BETWEEN :fromDate AND :toDate', { fromDate, toDate })
       .getRawMany<{ employee_id: string }>();
-    return rows.map((r) => r.employee_id);
+
+    // Day fixes (e.g. a missed check-in) can be pending for a day that has no
+    // attendance record yet, so read the correction requests themselves too.
+    const requestRows = await this.attendanceRepo.manager
+      .createQueryBuilder(AttendanceCorrectionRequest, 'c')
+      .select('DISTINCT c.employee_id', 'employee_id')
+      .where('c.organization_id = :organizationId', { organizationId })
+      .andWhere('c.is_deleted = false')
+      .andWhere('c.approval_status = :status', {
+        status: CorrectionStatus.PENDING,
+      })
+      .andWhere('c.attendance_date BETWEEN :fromDate AND :toDate', {
+        fromDate,
+        toDate,
+      })
+      .getRawMany<{ employee_id: string }>();
+
+    return [...new Set([...rows, ...requestRows].map((r) => r.employee_id))];
   }
 
   async getAttendanceSummary(

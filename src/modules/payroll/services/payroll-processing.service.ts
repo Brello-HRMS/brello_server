@@ -25,7 +25,11 @@ import { NotificationEventType } from '../../../common/enums/notification-event-
 import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollRunItem } from '../entities/payroll-run-item.entity';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
-import { buildAttendancePayrollSnapshot } from '../utils/payroll-attendance.util';
+import {
+  buildAttendancePayrollSnapshot,
+  resolveAttendanceWindowEnd,
+  toPayrollDateStr,
+} from '../utils/payroll-attendance.util';
 import { QUEUE_TOKENS } from '../../queue/queue.constants';
 import {
   ComponentType,
@@ -108,6 +112,8 @@ export class PayrollProcessingService {
       );
     }
 
+    await this.assertNoPendingCorrections(user, run);
+
     const previousStatus = run.run_status;
     run.run_status = PayrollRunStatus.PROCESSING;
     await this.runRepo.save(run);
@@ -135,6 +141,37 @@ export class PayrollProcessingService {
     }
 
     return this.computeRun(user, run, items, previousStatus);
+  }
+
+  /**
+   * Same rule as the validation endpoint's can_process: auto-checkout
+   * corrections still awaiting HR review in the pay period block processing,
+   * because the corrected hours could change pay.
+   */
+  async assertNoPendingCorrections(
+    user: LoggedInUser,
+    run: PayrollRun,
+  ): Promise<void> {
+    if (!this.sourceRepo) return;
+    const setting = this.settingRepo
+      ? await this.settingRepo.findOne({
+          where: {
+            enterprise_id: user.enterpriseId,
+            organization_id: user.organizationId,
+          },
+        })
+      : null;
+    const pending = await this.sourceRepo.findEmployeesWithPendingCorrections(
+      user.organizationId,
+      toPayrollDateStr(run.pay_period_from),
+      resolveAttendanceWindowEnd(run, setting),
+    );
+    if (pending.length > 0) {
+      throw new BadRequestException({
+        message: `${pending.length} employee${pending.length === 1 ? ' has' : 's have'} attendance corrections waiting for review in this pay period. Approve or reject them before calculating payroll.`,
+        errorCode: 'PENDING_ATTENDANCE_CORRECTIONS',
+      });
+    }
   }
 
   /** Called by the payroll worker for a run queued by process(). */

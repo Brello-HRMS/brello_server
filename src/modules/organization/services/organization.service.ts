@@ -43,6 +43,7 @@ import { Department } from '../../departments/entities/department.entity';
 import { Designation } from '../../designations/entities/designation.entity';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { seedStarterLetterContent } from '../../letter-management/shared/seed/starter-letter-content';
+import { seedDefaultAttendancePolicy } from '../../attendance/seed/default-attendance-policy';
 
 @Injectable()
 export class OrganizationService {
@@ -137,7 +138,7 @@ export class OrganizationService {
         name: dto.name,
         email: user.email,
         phone: user.phone,
-        industry_type_id: dto.business_type_id,
+        industry_type_id: dto.business_type_id || undefined,
         enterprise_id: enterpriseId, // Set common field
       });
       await manager.save(profile);
@@ -247,6 +248,13 @@ export class OrganizationService {
       await seedStarterLetterContent(manager, {
         organizationId: savedOrg.id,
         enterpriseId,
+      });
+
+      // Step 11: Default attendance policy (9–6, Sat/Sun off) as the org default
+      await seedDefaultAttendancePolicy(manager, {
+        organizationId: savedOrg.id,
+        enterpriseId,
+        modifiedBy: user.id,
       });
 
       await queryRunner.commitTransaction();

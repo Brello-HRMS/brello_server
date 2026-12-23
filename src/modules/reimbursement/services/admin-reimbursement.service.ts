@@ -15,6 +15,9 @@ import { User } from '../../user/entities/user.entity';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
 
+/** How long the reviewer has to undo an approve/reject. */
+export const REIMBURSEMENT_UNDO_WINDOW_MS = 2 * 60 * 1000;
+
 @Injectable()
 export class AdminReimbursementService {
   constructor(
@@ -157,6 +160,55 @@ export class AdminReimbursementService {
       .catch((err) => console.error(err));
 
     return updated;
+  }
+
+  /**
+   * Undo an approve/reject: back to Pending. Only the reviewer who decided,
+   * only within {@link REIMBURSEMENT_UNDO_WINDOW_MS}, and only while nothing
+   * downstream happened (not paid, not picked up by payroll).
+   */
+  async revertToPending(id: string, adminId: string, organizationId?: string) {
+    const reimbursement = await this.reimbursementRepository.findById(id);
+    if (
+      !reimbursement ||
+      (organizationId && reimbursement.organization_id !== organizationId)
+    ) {
+      throw new NotFoundException('Reimbursement not found.');
+    }
+    if (reimbursement.reimb_status === ReimbursementStatus.PENDING) {
+      throw new ConflictException('This claim is already pending.');
+    }
+    if (reimbursement.is_paid || reimbursement.processed_in_payroll_id) {
+      throw new ConflictException(
+        'This claim has already been paid, so the decision cannot be undone.',
+      );
+    }
+    if (!reimbursement.reviewed_by || reimbursement.reviewed_by !== adminId) {
+      throw new ForbiddenException(
+        'Only the person who made this decision can undo it.',
+      );
+    }
+    const decidedAfter = new Date(Date.now() - REIMBURSEMENT_UNDO_WINDOW_MS);
+    if (
+      !reimbursement.reviewed_at ||
+      new Date(reimbursement.reviewed_at) < decidedAfter
+    ) {
+      throw new ConflictException(
+        'The undo window has passed. Ask the employee to raise a new claim if needed.',
+      );
+    }
+
+    const reverted = await this.reimbursementRepository.revertToPending(
+      reimbursement,
+      adminId,
+      decidedAfter,
+    );
+    if (!reverted) {
+      throw new ConflictException(
+        'This claim changed in the meantime, so the decision cannot be undone.',
+      );
+    }
+    return reverted;
   }
 
   async markPaid(id: string, adminId: string, organizationId?: string) {

@@ -1,11 +1,14 @@
 import {
   IsDateString,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -29,6 +32,16 @@ export class UpdateTimesheetDto {
   @IsString()
   @Matches(TIME_PATTERN, { message: `end_time ${TIME_PATTERN_MESSAGE}` })
   end_time?: string;
+
+  /**
+   * Duration in hours. Sent without start_time/end_time it turns the entry
+   * into an hours-only entry (its times are cleared).
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0.01)
+  @Max(24)
+  hours?: number;
 
   @IsOptional()
   @IsString()

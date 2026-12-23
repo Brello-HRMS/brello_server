@@ -7,6 +7,8 @@ import {
   Length,
   Matches,
   IsIn,
+  MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateLeadDto {
@@ -21,19 +23,18 @@ export class CreateLeadDto {
   })
   first_name: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Last name is required' })
-  @Length(2, 100, {
-    message: 'Last name must be between 2 and 100 characters',
-  })
-  last_name: string;
+  @MaxLength(100, { message: 'Last name must be at most 100 characters' })
+  last_name?: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Phone number is required' })
+  @ValidateIf((o: CreateLeadDto) => !!o.phone)
   @Matches(/^\+?[1-9]\d{1,14}$/, {
     message: 'Phone must be a valid phone number (E.164 format)',
   })
-  phone: string;
+  phone?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Source is required' })

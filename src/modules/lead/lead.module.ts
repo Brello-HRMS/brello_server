@@ -10,6 +10,7 @@ import { LeadRepository } from './repositories/lead.repository';
 import { OtpRepository } from '../auth/repositories/otp.repository';
 import { NotificationModule } from '../notification/notification.module';
 import { RbacModule } from '../rbac/rbac.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { RbacModule } from '../rbac/rbac.module';
     ConfigModule,
     NotificationModule,
     RbacModule,
+    AuthModule,
   ],
   controllers: [LeadController],
   providers: [LeadService, LeadRepository, OtpRepository],

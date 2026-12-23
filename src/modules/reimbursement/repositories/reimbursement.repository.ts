@@ -41,6 +41,8 @@ export class ReimbursementRepository {
 
     if (query.status)
       qb.andWhere('r.reimb_status = :status', { status: query.status });
+    if (query.category)
+      qb.andWhere('r.category = :category', { category: query.category });
     if (query.is_paid !== undefined)
       qb.andWhere('r.is_paid = :is_paid', { is_paid: query.is_paid });
     if (query.from_date)
@@ -76,8 +78,29 @@ export class ReimbursementRepository {
       qb.andWhere('r.employee_id = :employee_id', {
         employee_id: query.employee_id,
       });
+    if (query.search) {
+      // Title, employee name (first/middle/last, any order of typing) or code.
+      const term = `%${query.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      qb.andWhere(
+        `(r.title ILIKE :term
+          OR r.employee_id IN (
+            SELECT u.id FROM users u
+              LEFT JOIN user_profile up ON up.id = u.user_profile_id
+             WHERE u.organization_id = :orgId
+               AND (
+                 CONCAT_WS(' ', u.first_name, u.middle_name, u.last_name) ILIKE :term
+                 OR CONCAT_WS(' ', u.first_name, u.last_name) ILIKE :term
+                 OR u.code ILIKE :term
+                 OR up.employee_id ILIKE :term
+               )
+          ))`,
+        { term },
+      );
+    }
     if (query.status)
       qb.andWhere('r.reimb_status = :status', { status: query.status });
+    if (query.category)
+      qb.andWhere('r.category = :category', { category: query.category });
     if (query.is_paid !== undefined)
       qb.andWhere('r.is_paid = :is_paid', { is_paid: query.is_paid });
     if (query.from_date)
@@ -189,6 +212,8 @@ export class ReimbursementRepository {
       if (status === ReimbursementStatus.REJECTED) {
         reimbursement.rejection_reason = rejectionReason ?? null;
       }
+      reimbursement.reviewed_by = adminId;
+      reimbursement.reviewed_at = new Date();
       const saved = await manager.save(Reimbursement, reimbursement);
 
       const _action =
@@ -198,6 +223,42 @@ export class ReimbursementRepository {
 
       return saved;
     });
+  }
+
+  /**
+   * Puts a just-decided claim back to Pending (undo). The WHERE clause re-checks
+   * every guard atomically so a concurrent mark-paid / payroll pickup wins.
+   * Returns null when the claim no longer qualifies.
+   */
+  async revertToPending(
+    reimbursement: Reimbursement,
+    adminId: string,
+    decidedAfter: Date,
+  ): Promise<Reimbursement | null> {
+    const result = await this.repo
+      .createQueryBuilder()
+      .update(Reimbursement)
+      .set({
+        reimb_status: ReimbursementStatus.PENDING,
+        approved_by: () => 'NULL',
+        approved_at: () => 'NULL',
+        rejection_reason: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        version: () => 'version + 1',
+      })
+      .where('id = :id', { id: reimbursement.id })
+      .andWhere('reimb_status IN (:...statuses)', {
+        statuses: [ReimbursementStatus.APPROVED, ReimbursementStatus.REJECTED],
+      })
+      .andWhere('is_paid = false')
+      .andWhere('processed_in_payroll_id IS NULL')
+      .andWhere('reviewed_by = :adminId', { adminId })
+      .andWhere('reviewed_at >= :decidedAfter', { decidedAfter })
+      .andWhere('deleted_at IS NULL')
+      .execute();
+    if (!result.affected) return null;
+    return this.findById(reimbursement.id);
   }
 
   async markPaid(

@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  LetterBlock,
   RenderModel,
   SalaryTableModel,
   SignatoryModel,
 } from '../interfaces/render-model.interface';
+import { resolveBlocks, splitBlocks } from '../utils/blocks';
 
 export interface TemplateContent {
   heading?: string | null;
+  /** Ordered body. When absent/empty, paragraphs then bullet_list are used. */
+  blocks?: LetterBlock[] | null;
   paragraphs: string[];
   bullet_list: string[];
   include_salary_table: boolean;
@@ -39,16 +43,18 @@ export class RenderModelBuilderService {
     options?: { preserveUnknown?: boolean },
   ): RenderModel {
     const preserveUnknown = options?.preserveUnknown ?? false;
+    const blocks = resolveBlocks(template).map((block) => ({
+      type: block.type,
+      text: this.substitute(block.text, values, preserveUnknown),
+    }));
+    const { paragraphs, bullet_list } = splitBlocks(blocks);
     return {
       heading: template.heading
         ? this.substitute(template.heading, values, preserveUnknown)
         : '',
-      paragraphs: template.paragraphs.map((p) =>
-        this.substitute(p, values, preserveUnknown),
-      ),
-      bulletList: template.bullet_list.map((b) =>
-        this.substitute(b, values, preserveUnknown),
-      ),
+      blocks,
+      paragraphs,
+      bulletList: bullet_list,
       salaryTable: template.include_salary_table ? salaryTable : null,
       signatory,
     };

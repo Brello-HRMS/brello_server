@@ -26,6 +26,10 @@ import {
   submitTimesheetSchema,
   adminTimesheetQuerySchema,
   rejectTimesheetSchema,
+  bulkApproveTimesheetSchema,
+  bulkRejectTimesheetSchema,
+  type BulkApproveTimesheetInput,
+  type BulkRejectTimesheetInput,
   type SubmitTimesheetInput,
   type AdminTimesheetQueryInput,
   type RejectTimesheetInput,
@@ -110,6 +114,35 @@ export class TimesheetController {
     query: AdminTimesheetQueryInput,
   ) {
     return this.timesheetService.listAdminEntries(user, query);
+  }
+
+  /** Approves many entries; every id gets its own result. */
+  @Post('bulk-approve')
+  @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
+  @HttpCode(HttpStatus.OK)
+  bulkApprove(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body(new ZodValidationPipe(bulkApproveTimesheetSchema))
+    dto: BulkApproveTimesheetInput,
+  ) {
+    return this.timesheetService.bulkReview(user, 'approve', dto.ids);
+  }
+
+  /** Rejects many entries with one optional reason; per-entry results. */
+  @Post('bulk-reject')
+  @RequirePermission(['PROJECT_TIMESHEET', 'ATTENDANCE'], 'approve')
+  @HttpCode(HttpStatus.OK)
+  bulkReject(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Body(new ZodValidationPipe(bulkRejectTimesheetSchema))
+    dto: BulkRejectTimesheetInput,
+  ) {
+    return this.timesheetService.bulkReview(
+      user,
+      'reject',
+      dto.ids,
+      dto.reason,
+    );
   }
 
   @Post(':id/approve')
