@@ -566,7 +566,7 @@ export class EmployeeService {
     }
 
     const response = await ListingHelper.apply(qb, query, user, {
-      searchFields: ['first_name', 'last_name', 'email'],
+      searchFields: ['first_name', 'last_name', 'email', 'phone'],
       filterFields: ['status'],
       alias: 'user',
     });

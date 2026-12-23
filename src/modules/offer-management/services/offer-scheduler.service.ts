@@ -10,6 +10,7 @@ import { OfferNotificationService } from './offer-notification.service';
 import { OfferStatus } from '../enums/offer-status.enum';
 import { OfferTimelineEvent } from '../enums/offer-timeline-event.enum';
 import { buildPortalLink } from '../utils/offer-portal.util';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 @Injectable()
 export class OfferSchedulerService {
@@ -26,6 +27,7 @@ export class OfferSchedulerService {
 
   /** Run daily at 8 AM — expire stale offers. */
   @Cron(CronExpression.EVERY_DAY_AT_8AM)
+  @RunOnce('OfferSchedulerService.expireStaleOffers')
   async expireStaleOffers(): Promise<void> {
     this.logger.log('Running offer expiry check...');
     const expired = await this.offerRepo.findExpired();
@@ -60,6 +62,7 @@ export class OfferSchedulerService {
 
   /** Run daily at 9 AM — send reminder emails, honoring each org's configured reminder schedule. */
   @Cron(CronExpression.EVERY_DAY_AT_9AM)
+  @RunOnce('OfferSchedulerService.sendReminderEmails')
   async sendReminderEmails(): Promise<void> {
     this.logger.log('Running offer reminder check...');
 

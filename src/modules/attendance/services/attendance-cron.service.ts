@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { AttendanceMaterializationService } from './attendance-materialization.service';
 import { AutoCheckoutService } from './auto-checkout.service';
 import { getYesterdayLocalDate, todayLocalDate } from './attendance-calc.util';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 /**
  * Owns all attendance @Cron schedules (attendance-daily-cron.md §14). Thin
@@ -20,6 +21,7 @@ export class AttendanceCronService {
 
   /** Daily 01:00 — materialize yesterday's records (absent/weekly-off/holiday/leave). */
   @Cron('0 1 * * *', { name: 'daily-absent-marking' })
+  @RunOnce('AttendanceCronService.runDailyAbsentMarking')
   async runDailyAbsentMarking(): Promise<void> {
     const yesterday = getYesterdayLocalDate();
     this.logger.log(`Running daily absent marking for ${yesterday}...`);
@@ -34,6 +36,7 @@ export class AttendanceCronService {
 
   /** Daily 02:00 — close correction windows older than 7 days. */
   @Cron('0 2 * * *', { name: 'attendance-finalization' })
+  @RunOnce('AttendanceCronService.runAttendanceFinalization')
   async runAttendanceFinalization(): Promise<void> {
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - 7);
@@ -49,6 +52,7 @@ export class AttendanceCronService {
 
   /** Every 30 min — warn employees before their open session is auto-closed. */
   @Cron('0,30 * * * *', { name: 'pre-checkout-reminder' })
+  @RunOnce('AttendanceCronService.runPreCheckoutReminder')
   async runPreCheckoutReminder(): Promise<void> {
     try {
       await this.autoCheckout.sendPreCheckoutReminders();

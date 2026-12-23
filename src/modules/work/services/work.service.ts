@@ -32,7 +32,15 @@ import {
   UpdateWorkProjectDto,
   UpdateWorkStatusDto,
   UpdateWorkTaskDto,
+  WorkRecurrenceDto,
 } from '../dto/work.dto';
+import {
+  addDaysIso,
+  nextOccurrence,
+  normaliseRecurrence,
+  type WorkRecurrence,
+} from '../utils/recurrence';
+import { utcToday } from './work-burndown.service';
 
 const DEFAULT_STATUSES: Array<{
   name: string;
@@ -691,6 +699,8 @@ export class WorkService {
     if (dto.position !== undefined) task.position = dto.position;
     if (dto.is_flagged !== undefined) task.is_flagged = dto.is_flagged;
     if (dto.labels !== undefined) task.labels = dto.labels;
+    if (dto.recurrence !== undefined)
+      this.applyRecurrence(task, dto.recurrence);
 
     const saved = await this.taskRepo.save(task);
     if (saved.assignee_id !== previousAssigneeId) {
@@ -768,6 +778,44 @@ export class WorkService {
       { status: Status.DELETED, modified_by: user.userId },
     );
     return { deleted: result.affected ?? 0 };
+  }
+
+  /**
+   * Sets or clears a task's repeat rule. The task's own due date (or start
+   * date, or today) is the first occurrence; the nightly job creates copies
+   * from the next occurrence on, never for days already past.
+   */
+  private applyRecurrence(task: WorkTask, input: WorkRecurrenceDto | null) {
+    if (input === null) {
+      task.recurrence = null;
+      task.recurrence_next_date = null;
+      return;
+    }
+    if (task.parent_task_id) {
+      throw new BadRequestException('Sub-items cannot repeat.');
+    }
+    const today = utcToday();
+    const anchor = task.due_date ?? task.start_date ?? today;
+    let rule: WorkRecurrence;
+    try {
+      rule = normaliseRecurrence(
+        {
+          frequency: input.frequency,
+          interval: input.interval ?? 1,
+          weekdays: input.weekdays,
+          end_date: input.end_date ? input.end_date.slice(0, 10) : null,
+        },
+        anchor.slice(0, 10),
+      );
+    } catch (err) {
+      throw new BadRequestException((err as Error).message);
+    }
+    const yesterday = addDaysIso(today, -1);
+    task.recurrence = rule;
+    task.recurrence_next_date = nextOccurrence(
+      rule,
+      rule.anchor_date > yesterday ? rule.anchor_date : yesterday,
+    );
   }
 
   async cloneTask(user: LoggedInUser, taskId: string) {

@@ -23,6 +23,7 @@ import { User } from '../user/entities/user.entity';
 import { UserRoleMap } from '../rbac/entities/user-role-map.entity';
 import { RbacModule } from '../rbac/rbac.module';
 import { EmailIntegrationModule } from '../email-integration/email-integration.module';
+import { FanoutWorker } from './workers/fanout.worker';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { EmailIntegrationModule } from '../email-integration/email-integration.m
     InAppWorker,
     EmailWorker,
     PushWorker,
+    FanoutWorker,
   ],
   exports: [NotificationService],
 })

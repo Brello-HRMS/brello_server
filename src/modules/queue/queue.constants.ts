@@ -5,6 +5,8 @@ export const QUEUE_NAMES = {
   IN_APP_DLQ: 'brello-notifications-in-app-dlq',
   PUSH: 'brello-notifications-push',
   PUSH_DLQ: 'brello-notifications-push-dlq',
+  FANOUT: 'brello-notifications-fanout',
+  PAYROLL: 'brello-payroll',
 } as const;
 
 export const QUEUE_TOKENS = {
@@ -14,6 +16,8 @@ export const QUEUE_TOKENS = {
   IN_APP_DLQ: 'BULLMQ_IN_APP_DLQ',
   PUSH: 'BULLMQ_PUSH_QUEUE',
   PUSH_DLQ: 'BULLMQ_PUSH_DLQ',
+  FANOUT: 'BULLMQ_NOTIFICATION_FANOUT',
+  PAYROLL: 'BULLMQ_PAYROLL_QUEUE',
 } as const;
 
 export const DEFAULT_JOB_OPTIONS = {

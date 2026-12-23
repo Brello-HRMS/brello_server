@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -12,6 +13,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -194,6 +196,29 @@ export class CreateWorkTaskDto {
   custom_values?: Record<string, unknown>;
 }
 
+export class WorkRecurrenceDto {
+  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY'])
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  @IsOptional()
+  interval?: number;
+
+  @IsArray()
+  @ArrayMaxSize(7)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  @IsOptional()
+  weekdays?: number[];
+
+  @IsDateString({ strict: false })
+  @IsOptional()
+  end_date?: string | null;
+}
+
 export class UpdateWorkTaskDto {
   @IsString()
   @IsOptional()
@@ -257,6 +282,12 @@ export class UpdateWorkTaskDto {
   @IsBoolean()
   @IsOptional()
   is_flagged?: boolean;
+
+  /** Set a repeat rule, or null to stop repeating. Top-level tasks only. */
+  @ValidateNested()
+  @Type(() => WorkRecurrenceDto)
+  @IsOptional()
+  recurrence?: WorkRecurrenceDto | null;
 
   @IsArray()
   @IsOptional()
@@ -377,6 +408,22 @@ export class CreateSavedFilterDto {
   @IsNotEmpty()
   @MaxLength(255)
   query: string;
+
+  @IsOptional()
+  @IsBoolean()
+  is_shared?: boolean;
+}
+
+export class UpdateSavedFilterDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  is_shared?: boolean;
 }
 
 export class CreateTaskAttachmentDto {

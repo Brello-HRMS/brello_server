@@ -25,6 +25,7 @@ import {
   CreateAutomationRuleDto,
   CreateCustomFieldDto,
   CreateSavedFilterDto,
+  UpdateSavedFilterDto,
   CreateSpacePageDto,
   CreateSprintDto,
   CreateTaskAttachmentDto,
@@ -401,6 +402,16 @@ export class WorkController {
     @Body() dto: CreateSavedFilterDto,
   ) {
     return this.extrasService.createFilter(user, projectId, dto);
+  }
+
+  @Patch('filters/:id')
+  @RequirePermission(WORK, EDIT)
+  updateFilter(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSavedFilterDto,
+  ) {
+    return this.extrasService.updateFilter(user, id, dto);
   }
 
   @Delete('filters/:id')

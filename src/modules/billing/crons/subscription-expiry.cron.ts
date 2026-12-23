@@ -12,6 +12,7 @@ import { InvoiceStatus } from '../entities/invoice.entity';
 import { InvoiceRepository } from '../repositories/invoice.repository';
 import { BillingNotificationService } from '../services/billing-notification.service';
 import { Status } from 'src/common/enums';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 @Injectable()
 export class SubscriptionExpiryCron {
@@ -35,6 +36,7 @@ export class SubscriptionExpiryCron {
   //  2) GRACE past grace_period_ends_at → EXPIRED (+ email notice)
   //  3) PENDING invoices past due_date → OVERDUE (+ reminder email)
   @Cron('0 0 3 * * *')
+  @RunOnce('SubscriptionExpiryCron.run')
   async run(): Promise<void> {
     const now = new Date();
     const toGrace = await this.subRepo.find({

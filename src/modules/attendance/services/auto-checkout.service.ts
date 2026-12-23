@@ -26,6 +26,7 @@ import {
   resolveAutoCheckoutAt,
   formatTime12,
 } from './attendance-calc.util';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 export interface AutoCheckoutSummary {
   processed: number;
@@ -61,6 +62,7 @@ export class AutoCheckoutService {
   ) {}
 
   @Cron('0,15,30,45 * * * *', { name: 'auto-checkout' })
+  @RunOnce('AutoCheckoutService.run')
   async run(): Promise<void> {
     try {
       const summary = await this.processOpenSessions();

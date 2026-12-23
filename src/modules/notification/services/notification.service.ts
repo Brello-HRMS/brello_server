@@ -13,6 +13,25 @@ import { NotificationPreferenceRepository } from '../repositories/notification-p
 import { User } from '../../user/entities/user.entity';
 import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
 
+type RecipientMap = Map<string, { email?: string; organizationId: string }>;
+
+interface AdminNotice {
+  organizationId: string;
+  title: string;
+  message: string;
+  event_type?: string;
+  metadata?: Record<string, any>;
+  excludeUserIds?: string[];
+}
+
+/** Work a fan-out job does in the background instead of inside the request. */
+export type NotificationFanoutJob =
+  | { kind: 'ORG_ADMINS'; args: AdminNotice }
+  | { kind: 'MANAGER_AND_ADMINS'; args: AdminNotice & { employeeId: string } };
+
+/** Jobs added to Redis per round trip when fanning out. */
+const FANOUT_BULK_SIZE = 200;
+
 interface ResolvedUserTarget {
   id: string;
   email: string;
@@ -38,6 +57,9 @@ export class NotificationService {
     private readonly userRoleMapRepo?: Repository<UserRoleMap>,
     @Optional()
     private readonly configService?: ConfigService,
+    @Optional()
+    @Inject(QUEUE_TOKENS.FANOUT)
+    private readonly fanoutQueue?: Queue,
   ) {}
 
   getFrontendUrl(): string {
@@ -165,67 +187,74 @@ export class NotificationService {
   /**
    * Broadcasts a notification to all active org ADMIN-app users (excluding optional IDs).
    */
-  async notifyOrgAdmins(args: {
-    organizationId: string;
-    title: string;
-    message: string;
-    event_type?: string;
-    metadata?: Record<string, any>;
-    excludeUserIds?: string[];
-  }): Promise<void> {
-    try {
-      const recipients = await this.collectAdminRecipients(
-        args.organizationId,
-        new Set(args.excludeUserIds ?? []),
-      );
-      await this.broadcastToRecipientMap(recipients, args);
-    } catch (err) {
-      this.logger.warn(
-        `notifyOrgAdmins failed (non-fatal): ${(err as Error).message}`,
-      );
-    }
+  /**
+   * Notifies every active ADMIN-app user of the organisation. The recipient
+   * lookup, preference checks and per-channel jobs run in a background
+   * fan-out job, so the request only enqueues one job.
+   */
+  async notifyOrgAdmins(args: AdminNotice): Promise<void> {
+    await this.enqueueFanout({ kind: 'ORG_ADMINS', args });
   }
 
   /**
-   * Resolves the employee's reporting manager (reports_to_id) and org ADMIN-app
-   * users, then broadcasts across channels without duplicate sends per user.
+   * Notifies the employee's reporting manager (reports_to_id) and the org's
+   * ADMIN-app users, once per person, from a background fan-out job.
    */
-  async notifyManagerAndOrgAdmins(args: {
-    employeeId: string;
-    organizationId: string;
-    title: string;
-    message: string;
-    event_type?: string;
-    metadata?: Record<string, any>;
-    excludeUserIds?: string[];
-  }): Promise<void> {
+  async notifyManagerAndOrgAdmins(
+    args: AdminNotice & { employeeId: string },
+  ): Promise<void> {
+    await this.enqueueFanout({ kind: 'MANAGER_AND_ADMINS', args });
+  }
+
+  private async enqueueFanout(job: NotificationFanoutJob): Promise<void> {
+    if (this.fanoutQueue) {
+      try {
+        await this.fanoutQueue.add(job.kind, job, DEFAULT_JOB_OPTIONS);
+        return;
+      } catch (err) {
+        this.logger.warn(
+          `Fan-out enqueue failed, sending inline: ${(err as Error).message}`,
+        );
+      }
+    }
+    await this.runFanout(job);
+  }
+
+  /** Called by FanoutWorker (or inline when the queue is unavailable). */
+  async runFanout(job: NotificationFanoutJob): Promise<void> {
     try {
-      const excluded = new Set(args.excludeUserIds ?? [args.employeeId]);
+      const { args } = job;
+      const excluded = new Set(
+        args.excludeUserIds ??
+          (job.kind === 'MANAGER_AND_ADMINS' ? [job.args.employeeId] : []),
+      );
       const recipients = await this.collectAdminRecipients(
         args.organizationId,
         excluded,
       );
 
-      const employee = await this.resolveUserTarget(args.employeeId);
-      if (employee?.reportsToId && !excluded.has(employee.reportsToId)) {
-        const manager = await this.resolveUserTarget(employee.reportsToId);
-        if (
-          manager &&
-          (!manager.organizationId ||
-            manager.organizationId === args.organizationId) &&
-          !recipients.has(manager.id)
-        ) {
-          recipients.set(manager.id, {
-            email: manager.email,
-            organizationId: args.organizationId,
-          });
+      if (job.kind === 'MANAGER_AND_ADMINS') {
+        const employee = await this.resolveUserTarget(job.args.employeeId);
+        if (employee?.reportsToId && !excluded.has(employee.reportsToId)) {
+          const manager = await this.resolveUserTarget(employee.reportsToId);
+          if (
+            manager &&
+            (!manager.organizationId ||
+              manager.organizationId === args.organizationId) &&
+            !recipients.has(manager.id)
+          ) {
+            recipients.set(manager.id, {
+              email: manager.email,
+              organizationId: args.organizationId,
+            });
+          }
         }
       }
 
       await this.broadcastToRecipientMap(recipients, args);
     } catch (err) {
       this.logger.warn(
-        `notifyManagerAndOrgAdmins failed (non-fatal): ${(err as Error).message}`,
+        `Notification fan-out ${job.kind} failed (non-fatal): ${(err as Error).message}`,
       );
     }
   }
@@ -233,11 +262,8 @@ export class NotificationService {
   private async collectAdminRecipients(
     organizationId: string,
     excluded: Set<string>,
-  ): Promise<Map<string, { email?: string; organizationId: string }>> {
-    const recipients = new Map<
-      string,
-      { email?: string; organizationId: string }
-    >();
+  ): Promise<RecipientMap> {
+    const recipients: RecipientMap = new Map();
     if (!this.userRoleMapRepo) return recipients;
 
     const adminRows = await this.userRoleMapRepo
@@ -266,8 +292,12 @@ export class NotificationService {
     return recipients;
   }
 
+  /**
+   * Sends to many recipients on every channel: one preference query for all
+   * of them, then jobs added to each channel queue in bulk.
+   */
   private async broadcastToRecipientMap(
-    recipients: Map<string, { email?: string; organizationId: string }>,
+    recipients: RecipientMap,
     args: {
       title: string;
       message: string;
@@ -275,9 +305,26 @@ export class NotificationService {
       metadata?: Record<string, any>;
     },
   ): Promise<void> {
-    await Promise.allSettled(
-      [...recipients.entries()].map(([userId, info]) =>
-        this.broadcastAllChannels({
+    if (!recipients.size) return;
+    const eventType = args.event_type ?? (args.metadata?.event_type as string);
+    const disabled = eventType
+      ? await this.preferenceRepository.findDisabled(
+          [...recipients.keys()],
+          eventType,
+        )
+      : new Set<string>();
+
+    const byChannel = new Map<NotificationType, SendNotificationDto[]>([
+      [NotificationType.IN_APP, []],
+      [NotificationType.PUSH, []],
+      [NotificationType.EMAIL, []],
+    ]);
+    for (const [userId, info] of recipients) {
+      for (const [channel, list] of byChannel) {
+        if (disabled.has(`${userId}:${channel}`)) continue;
+        if (channel === NotificationType.EMAIL && !info.email) continue;
+        list.push({
+          type: channel,
           user_id: userId,
           target_email: info.email,
           organization_id: info.organizationId,
@@ -285,8 +332,31 @@ export class NotificationService {
           message: args.message,
           event_type: args.event_type,
           metadata: args.metadata,
-        }),
-      ),
+        } as SendNotificationDto);
+      }
+    }
+
+    const queueFor: Record<string, Queue> = {
+      [NotificationType.IN_APP]: this.inAppQueue,
+      [NotificationType.PUSH]: this.pushQueue,
+      [NotificationType.EMAIL]: this.emailQueue,
+    };
+    await Promise.allSettled(
+      [...byChannel].flatMap(([channel, list]) => {
+        const batches: Promise<unknown>[] = [];
+        for (let i = 0; i < list.length; i += FANOUT_BULK_SIZE) {
+          batches.push(
+            queueFor[channel].addBulk(
+              list.slice(i, i + FANOUT_BULK_SIZE).map((data) => ({
+                name: 'send',
+                data,
+                opts: DEFAULT_JOB_OPTIONS,
+              })),
+            ),
+          );
+        }
+        return batches;
+      }),
     );
   }
 

@@ -5,6 +5,7 @@ import { UserRepository } from '../repositories/user.repository';
 import { EmployeeOffboardingRepository } from '../repositories/offboarding.repository';
 import { EmployeeStatus } from '../enums/user.enum';
 import { Status } from '../../../common/enums';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 @Injectable()
 export class OffboardingCronService {
@@ -17,6 +18,7 @@ export class OffboardingCronService {
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @RunOnce('OffboardingCronService.handleOffboarding')
   async handleOffboarding() {
     this.logger.log('Running daily offboarding system automation...');
 

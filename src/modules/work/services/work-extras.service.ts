@@ -37,6 +37,7 @@ import {
   LogWorkTimeDto,
   UpdateAutomationRuleDto,
   UpdateSpacePageDto,
+  UpdateSavedFilterDto,
   UpdateSprintDto,
 } from '../dto/work.dto';
 
@@ -889,13 +890,18 @@ export class WorkExtrasService {
 
   // ─── Saved Filters ─────────────────────────────────────────────────────────
 
+  /** The caller's own filters plus filters shared with the project. */
   listFilters(user: LoggedInUser, projectId: string) {
+    const base = {
+      project_id: projectId,
+      organization_id: user.organizationId,
+      status: Status.ACTIVE,
+    };
     return this.filterRepo.find({
-      where: {
-        project_id: projectId,
-        organization_id: user.organizationId,
-        status: Status.ACTIVE,
-      },
+      where: [
+        { ...base, owner_id: user.userId },
+        { ...base, is_shared: true },
+      ],
       order: { created_at: 'ASC' },
     });
   }
@@ -912,11 +918,36 @@ export class WorkExtrasService {
         owner_id: user.userId,
         name: dto.name.trim(),
         query: dto.query.trim(),
+        is_shared: dto.is_shared ?? false,
         organization_id: user.organizationId,
         enterprise_id: user.enterpriseId,
         status: Status.ACTIVE,
       }),
     );
+  }
+
+  /** Rename a filter or change who sees it. Only its owner may do this. */
+  async updateFilter(
+    user: LoggedInUser,
+    filterId: string,
+    dto: UpdateSavedFilterDto,
+  ) {
+    const f = await this.filterRepo.findOne({
+      where: {
+        id: filterId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!f) throw new NotFoundException('Saved filter not found.');
+    if (f.owner_id !== user.userId) {
+      throw new ForbiddenException(
+        'You can only change saved filters you created.',
+      );
+    }
+    if (dto.name !== undefined) f.name = dto.name.trim();
+    if (dto.is_shared !== undefined) f.is_shared = dto.is_shared;
+    return this.filterRepo.save(f);
   }
 
   async deleteFilter(user: LoggedInUser, filterId: string) {

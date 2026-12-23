@@ -7,6 +7,7 @@ import { WorkSprint } from '../entities/work-sprint.entity';
 import { WorkSprintSnapshot } from '../entities/work-sprint-snapshot.entity';
 import { WorkTask } from '../entities/work-task.entity';
 import { WorkWorkflowStatus } from '../entities/work-workflow-status.entity';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 export interface SprintScope {
   total_points: number;
@@ -147,6 +148,7 @@ export class WorkBurndownService {
 
   /** Nightly end-of-day snapshot of every active sprint */
   @Cron('55 23 * * *', { name: 'work-sprint-snapshots', timeZone: 'UTC' })
+  @RunOnce('WorkBurndownService.snapshotActiveSprints')
   async snapshotActiveSprints() {
     const sprints = await this.sprintRepo.find({
       where: { sprint_status: 'ACTIVE', status: Status.ACTIVE },

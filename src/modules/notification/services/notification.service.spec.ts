@@ -19,10 +19,17 @@ describe('NotificationService & EmailNotificationService', () => {
   let service: NotificationService;
 
   beforeEach(() => {
-    emailQueue = { add: jest.fn(async () => undefined) };
-    inAppQueue = { add: jest.fn(async () => undefined) };
-    pushQueue = { add: jest.fn(async () => undefined) };
-    prefRepo = { findPreference: jest.fn(async () => null) };
+    const queue = () => ({
+      add: jest.fn(async () => undefined),
+      addBulk: jest.fn(async () => undefined),
+    });
+    emailQueue = queue();
+    inAppQueue = queue();
+    pushQueue = queue();
+    prefRepo = {
+      findPreference: jest.fn(async () => null),
+      findDisabled: jest.fn(async () => new Set<string>()),
+    };
     userRepo = {
       findOne: jest.fn(async ({ where }: any) => {
         if (where.id === 'u-emp') {
@@ -123,10 +130,12 @@ describe('NotificationService & EmailNotificationService', () => {
     });
 
     // u-mgr + u-hr = 2 recipients -> 2 emails
-    expect(emailQueue.add).toHaveBeenCalledTimes(2);
-    const emailedAddresses = emailQueue.add.mock.calls.map(
-      (c: any[]) => c[1].target_email,
+    // One bulk add per channel, one job per recipient
+    expect(emailQueue.addBulk).toHaveBeenCalledTimes(1);
+    const emailedAddresses = emailQueue.addBulk.mock.calls[0][0].map(
+      (j: any) => j.data.target_email,
     );
+    expect(emailedAddresses).toHaveLength(2);
     expect(emailedAddresses).toEqual(
       expect.arrayContaining(['mgr@acme.com', 'hr@acme.com']),
     );
@@ -140,13 +149,58 @@ describe('NotificationService & EmailNotificationService', () => {
       event_type: NotificationEventType.PAYROLL_REMINDER,
     });
 
-    expect(emailQueue.add).toHaveBeenCalledTimes(2);
-    const emailedAddresses = emailQueue.add.mock.calls.map(
-      (c: any[]) => c[1].target_email,
+    // One bulk add per channel, one job per recipient
+    expect(emailQueue.addBulk).toHaveBeenCalledTimes(1);
+    const emailedAddresses = emailQueue.addBulk.mock.calls[0][0].map(
+      (j: any) => j.data.target_email,
     );
+    expect(emailedAddresses).toHaveLength(2);
     expect(emailedAddresses).toEqual(
       expect.arrayContaining(['mgr@acme.com', 'hr@acme.com']),
     );
+  });
+
+  it('admin fan-out applies preferences from one batched lookup', async () => {
+    prefRepo.findDisabled.mockResolvedValue(new Set(['u-hr:EMAIL']));
+    await service.notifyOrgAdmins({
+      organizationId: 'org-1',
+      title: 'Payroll Reminder',
+      message: 'Resolve pending approvals.',
+      event_type: NotificationEventType.PAYROLL_REMINDER,
+    });
+    expect(prefRepo.findDisabled).toHaveBeenCalledTimes(1);
+    expect(prefRepo.findPreference).not.toHaveBeenCalled();
+    const emails = emailQueue.addBulk.mock.calls[0][0].map(
+      (j: any) => j.data.user_id,
+    );
+    expect(emails).toEqual(['u-mgr']);
+    expect(inAppQueue.addBulk.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it('admin notices are queued as one fan-out job when the queue exists', async () => {
+    const fanoutQueue = { add: jest.fn(async () => undefined) };
+    const queued = new NotificationService(
+      emailQueue,
+      inAppQueue,
+      pushQueue,
+      prefRepo,
+      userRepo,
+      userRoleMapRepo,
+      configService,
+      fanoutQueue as any,
+    );
+    await queued.notifyOrgAdmins({
+      organizationId: 'org-1',
+      title: 'Payroll Reminder',
+      message: 'Resolve pending approvals.',
+    });
+    expect(fanoutQueue.add).toHaveBeenCalledWith(
+      'ORG_ADMINS',
+      expect.objectContaining({ kind: 'ORG_ADMINS' }),
+      expect.anything(),
+    );
+    expect(emailQueue.addBulk).not.toHaveBeenCalled();
+    expect(userRoleMapRepo.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it('EmailNotificationService renders branded NotificationEmail HTML for non-specialized templates', async () => {

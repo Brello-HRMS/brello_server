@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { OtpRepository } from '../repositories/otp.repository';
 import { SessionRepository } from '../repositories/session.repository';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 /**
  * OTP Cleanup Task
@@ -33,6 +34,7 @@ export class OtpCleanupTask {
    * Runs every hour
    */
   @Cron(CronExpression.EVERY_HOUR)
+  @RunOnce('OtpCleanupTask.cleanupExpiredOtps')
   async cleanupExpiredOtps() {
     this.logger.log('Running OTP cleanup task');
 
@@ -50,6 +52,7 @@ export class OtpCleanupTask {
    * Runs every day at midnight
    */
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @RunOnce('OtpCleanupTask.cleanupExpiredSessions')
   async cleanupExpiredSessions() {
     this.logger.log('Running session cleanup task');
 

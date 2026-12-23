@@ -8,6 +8,7 @@ import { PayrollRunRepository } from '../repositories/payroll-run.repository';
 import { FinancialMonth } from '../enums/payroll.enum';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 const MONTH_BY_INDEX: FinancialMonth[] = [
   FinancialMonth.JAN,
@@ -43,6 +44,7 @@ export class PayrollAutoRunCron {
   ) {}
 
   @Cron('0 3 1 * *', { name: 'payroll-monthly-auto-run' })
+  @RunOnce('PayrollAutoRunCron.run')
   async run(): Promise<void> {
     const now = new Date();
     const prev = new Date(

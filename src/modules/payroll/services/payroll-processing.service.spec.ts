@@ -1,5 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { PayrollProcessingService } from './payroll-processing.service';
+import {
+  PAYROLL_INLINE_PROCESS_LIMIT,
+  PayrollProcessingService,
+} from './payroll-processing.service';
 import { PayrollItemStatus, PayrollRunStatus } from '../enums/payroll.enum';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 
@@ -565,6 +568,146 @@ describe('PayrollProcessingService', () => {
       const [, , , dynamic] = calcEngine.calculate.mock.calls[0];
       expect(dynamic.lwp_days).toBe(30);
       expect(dynamic.total_working_days).toBe(30);
+    });
+  });
+
+  describe('background jobs', () => {
+    let queue: { add: jest.Mock };
+    let queuedService: PayrollProcessingService;
+
+    beforeEach(() => {
+      queue = { add: jest.fn().mockResolvedValue({ id: 'job1' }) };
+      queuedService = new PayrollProcessingService(
+        runRepo,
+        itemRepo,
+        adjustmentRepo,
+        reimbursementRepo,
+        salaryRepo,
+        calcEngine,
+        runService,
+        payslipPdf,
+        auditContext,
+        notificationService,
+        undefined,
+        undefined,
+        queue as any,
+      );
+    });
+
+    const manyItems = () =>
+      Array.from({ length: PAYROLL_INLINE_PROCESS_LIMIT + 1 }, (_, i) =>
+        makeItem({ id: `i${i}`, user_id: `u${i}` }),
+      );
+
+    it('queues a large run and returns before computing it', async () => {
+      const run = { id: 'run1', run_status: PayrollRunStatus.DRAFT };
+      runService.getRun.mockResolvedValue(run);
+      itemRepo.findAllByRun.mockResolvedValue(manyItems());
+
+      const res = await queuedService.process(user, 'run1');
+
+      expect(res.queued).toBe(true);
+      expect(res.total).toBe(PAYROLL_INLINE_PROCESS_LIMIT + 1);
+      expect(run.run_status).toBe(PayrollRunStatus.PROCESSING);
+      expect(calcEngine.calculate).not.toHaveBeenCalled();
+      expect(queue.add).toHaveBeenCalledWith(
+        'process',
+        expect.objectContaining({
+          kind: 'process',
+          runId: 'run1',
+          previousStatus: PayrollRunStatus.DRAFT,
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('still processes a small run inline when the queue is available', async () => {
+      const run = { id: 'run1', run_status: PayrollRunStatus.DRAFT };
+      runService.getRun.mockResolvedValue(run);
+      itemRepo.findAllByRun.mockResolvedValue([makeItem()]);
+
+      const res = await queuedService.process(user, 'run1');
+
+      expect(res.queued).toBe(false);
+      expect(res.processed).toBe(1);
+      expect(queue.add).not.toHaveBeenCalled();
+      expect(run.run_status).toBe(PayrollRunStatus.COMPLETED);
+    });
+
+    it('processes inline when queueing fails', async () => {
+      queue.add.mockRejectedValue(new Error('redis down'));
+      const run = { id: 'run1', run_status: PayrollRunStatus.DRAFT };
+      runService.getRun.mockResolvedValue(run);
+      itemRepo.findAllByRun.mockResolvedValue(manyItems());
+
+      const res = await queuedService.process(user, 'run1');
+
+      expect(res.queued).toBe(false);
+      expect(run.run_status).toBe(PayrollRunStatus.COMPLETED);
+    });
+
+    it('the worker computes a queued run and marks it completed', async () => {
+      const run = { id: 'run1', run_status: PayrollRunStatus.PROCESSING };
+      runService.getRun.mockResolvedValue(run);
+      itemRepo.findAllByRun.mockResolvedValue([makeItem()]);
+
+      const res = await queuedService.runQueuedProcess({
+        kind: 'process',
+        user,
+        runId: 'run1',
+        previousStatus: PayrollRunStatus.DRAFT,
+      });
+
+      expect(res?.processed).toBe(1);
+      expect(run.run_status).toBe(PayrollRunStatus.COMPLETED);
+    });
+
+    it('puts the run back to its earlier status when processing throws', async () => {
+      const run = { id: 'run1', run_status: PayrollRunStatus.PROCESSING };
+      runService.getRun.mockResolvedValue(run);
+      itemRepo.findAllByRun.mockResolvedValue([makeItem()]);
+      salaryRepo.findActiveSalary.mockRejectedValue(new Error('db gone'));
+
+      await expect(
+        queuedService.runQueuedProcess({
+          kind: 'process',
+          user,
+          runId: 'run1',
+          previousStatus: PayrollRunStatus.COMPLETED,
+        }),
+      ).rejects.toThrow('db gone');
+      expect(run.run_status).toBe(PayrollRunStatus.COMPLETED);
+    });
+
+    it('locks straight away and leaves payslips to the worker', async () => {
+      const run = { id: 'run1', run_status: PayrollRunStatus.COMPLETED };
+      runService.getRun.mockResolvedValue(run);
+      itemRepo.countByStatus.mockResolvedValue({
+        [PayrollItemStatus.PENDING]: 0,
+        [PayrollItemStatus.PROCESSED]: 1,
+        [PayrollItemStatus.ERROR]: 0,
+      });
+      itemRepo.findAllByRun.mockResolvedValue([
+        makeItem({ item_status: PayrollItemStatus.PROCESSED }),
+      ]);
+
+      await queuedService.lock(user, 'run1');
+
+      expect(run.run_status).toBe(PayrollRunStatus.LOCKED);
+      expect(payslipPdf.generateForRun).not.toHaveBeenCalled();
+      expect(queue.add).toHaveBeenCalledWith(
+        'after-lock',
+        { kind: 'after-lock', user, runId: 'run1' },
+        expect.anything(),
+      );
+
+      await queuedService.runQueuedAfterLock({
+        kind: 'after-lock',
+        user,
+        runId: 'run1',
+      });
+      expect(payslipPdf.generateForRun).toHaveBeenCalledWith(user, run);
+      expect(notificationService.broadcastAllChannels).toHaveBeenCalledTimes(1);
     });
   });
 });

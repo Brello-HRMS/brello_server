@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { registerCronLockClient } from '../cron/run-once.decorator';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
@@ -9,6 +10,8 @@ export class RedisService implements OnModuleDestroy {
 
   constructor(private readonly configService: ConfigService) {
     this.publisher = this.createClient('publisher');
+    // Lets @RunOnce scheduled jobs claim each run across server instances
+    registerCronLockClient(this);
   }
 
   private createClient(label: string): Redis {
@@ -35,7 +38,11 @@ export class RedisService implements OnModuleDestroy {
     await this.publisher.publish(channel, message);
   }
 
-  async setJson(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+  async setJson(
+    key: string,
+    value: unknown,
+    ttlSeconds: number,
+  ): Promise<void> {
     await this.publisher.set(key, JSON.stringify(value), 'EX', ttlSeconds);
   }
 
@@ -49,6 +56,20 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+  /** Atomically sets the key only if it does not exist; true when it was set. */
+  async setIfAbsent(
+    key: string,
+    value: string,
+    ttlSeconds: number,
+  ): Promise<boolean> {
+    // Don't queue behind a reconnect: a scheduled job should not hang on Redis
+    if (this.publisher.status !== 'ready') {
+      throw new Error(`Redis not ready (${this.publisher.status})`);
+    }
+    const res = await this.publisher.set(key, value, 'EX', ttlSeconds, 'NX');
+    return res === 'OK';
+  }
+
   async del(key: string): Promise<void> {
     await this.publisher.del(key);
   }
@@ -58,6 +79,7 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    registerCronLockClient(null);
     await this.publisher.quit();
   }
 }

@@ -26,6 +26,8 @@ const queueProviders = [
   queueProvider(QUEUE_TOKENS.IN_APP_DLQ, QUEUE_NAMES.IN_APP_DLQ),
   queueProvider(QUEUE_TOKENS.PUSH, QUEUE_NAMES.PUSH),
   queueProvider(QUEUE_TOKENS.PUSH_DLQ, QUEUE_NAMES.PUSH_DLQ),
+  queueProvider(QUEUE_TOKENS.FANOUT, QUEUE_NAMES.FANOUT),
+  queueProvider(QUEUE_TOKENS.PAYROLL, QUEUE_NAMES.PAYROLL),
 ];
 
 @Global()

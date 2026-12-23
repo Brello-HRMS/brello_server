@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 
 import { RecentSearch } from '../entities/recent-search.entity';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 @Injectable()
 export class SearchCleanupService {
@@ -12,6 +13,7 @@ export class SearchCleanupService {
   constructor(private readonly dataSource: DataSource) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @RunOnce('SearchCleanupService.cleanupOldRecentSearches')
   async cleanupOldRecentSearches(): Promise<void> {
     const tableName = this.getTableName();
 

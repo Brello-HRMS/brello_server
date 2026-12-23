@@ -19,6 +19,7 @@ import { WorkService } from './services/work.service';
 import { WorkExtrasService } from './services/work-extras.service';
 import { WorkNotificationService } from './services/work-notification.service';
 import { WorkBurndownService } from './services/work-burndown.service';
+import { WorkRecurrenceService } from './services/work-recurrence.service';
 import { WorkController } from './controllers/work.controller';
 import { WorkInboundController } from './controllers/work-inbound.controller';
 import { RbacModule } from '../rbac/rbac.module';
@@ -52,6 +53,7 @@ import { NotificationModule } from '../notification/notification.module';
     WorkExtrasService,
     WorkNotificationService,
     WorkBurndownService,
+    WorkRecurrenceService,
   ],
   exports: [WorkService, WorkExtrasService],
 })

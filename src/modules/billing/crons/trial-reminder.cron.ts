@@ -9,6 +9,7 @@ import {
 import { Plan } from '../../plan/entities/plan.entity';
 import { BillingNotificationService } from '../services/billing-notification.service';
 import { Status } from 'src/common/enums';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 const REMINDER_OFFSETS_DAYS = [3, 1];
 
@@ -28,6 +29,7 @@ export class TrialReminderCron {
   // Daily 09:00 server time. Sends expiry reminder emails for both TRIAL and
   // ACTIVE subscriptions at T-3 and T-1 days before expiry.
   @Cron('0 0 9 * * *')
+  @RunOnce('TrialReminderCron.run')
   async run(): Promise<void> {
     const todayKey = new Date().toISOString().slice(0, 10);
 

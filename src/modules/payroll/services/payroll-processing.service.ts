@@ -2,9 +2,11 @@ import {
   Injectable,
   BadRequestException,
   ConflictException,
+  Inject,
   Logger,
   Optional,
 } from '@nestjs/common';
+import { Queue } from 'bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -24,12 +26,34 @@ import { PayrollRun } from '../entities/payroll-run.entity';
 import { PayrollRunItem } from '../entities/payroll-run-item.entity';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
 import { buildAttendancePayrollSnapshot } from '../utils/payroll-attendance.util';
+import { QUEUE_TOKENS } from '../../queue/queue.constants';
 import {
   ComponentType,
   PayrollItemStatus,
   PayrollRunStatus,
   PayoutStatus,
 } from '../enums/payroll.enum';
+
+/**
+ * Runs with more employees than this are processed by the payroll worker, so
+ * the request returns straight away. Smaller runs are still processed inline.
+ */
+export const PAYROLL_INLINE_PROCESS_LIMIT = 100;
+
+export type PayrollJob =
+  | {
+      kind: 'process';
+      user: LoggedInUser;
+      runId: string;
+      previousStatus: PayrollRunStatus;
+    }
+  | { kind: 'after-lock'; user: LoggedInUser; runId: string };
+
+const PAYROLL_JOB_OPTIONS = {
+  attempts: 1,
+  removeOnComplete: { count: 50 },
+  removeOnFail: { count: 100 },
+} as const;
 
 const round2 = (n: number): number =>
   Math.round((n + Number.EPSILON) * 100) / 100;
@@ -61,6 +85,9 @@ export class PayrollProcessingService {
     @Optional()
     @InjectRepository(PayrollSetting)
     private readonly settingRepo?: Repository<PayrollSetting>,
+    @Optional()
+    @Inject(QUEUE_TOKENS.PAYROLL)
+    private readonly payrollQueue?: Queue,
   ) {}
 
   async process(user: LoggedInUser, runId: string) {
@@ -81,27 +108,95 @@ export class PayrollProcessingService {
       );
     }
 
+    const previousStatus = run.run_status;
     run.run_status = PayrollRunStatus.PROCESSING;
     await this.runRepo.save(run);
 
-    let processed = 0;
-    let errors = 0;
-    for (const item of items) {
-      await this.computeItem(user, run, item);
-      if (item.item_status === PayrollItemStatus.PROCESSED) processed++;
-      else errors++;
+    if (this.payrollQueue && items.length > PAYROLL_INLINE_PROCESS_LIMIT) {
+      const job: PayrollJob = { kind: 'process', user, runId, previousStatus };
+      try {
+        await this.payrollQueue.add('process', job, PAYROLL_JOB_OPTIONS);
+        this.logger.log(
+          `Queued run ${runId} for background processing (${items.length} employees)`,
+        );
+        return {
+          run_id: runId,
+          queued: true,
+          total: items.length,
+          processed: 0,
+          errors: 0,
+          totals: this.totals(run),
+        };
+      } catch (err) {
+        this.logger.warn(
+          `Could not queue run ${runId}, processing inline: ${String(err)}`,
+        );
+      }
     }
 
-    this.applyRollup(run, items);
-    run.run_status = PayrollRunStatus.COMPLETED;
-    run.processed_at = nowOrNull();
-    run.processed_by = user.userId;
-    await this.runRepo.save(run);
+    return this.computeRun(user, run, items, previousStatus);
+  }
+
+  /** Called by the payroll worker for a run queued by process(). */
+  async runQueuedProcess(job: Extract<PayrollJob, { kind: 'process' }>) {
+    const run = await this.runService.getRun(job.user, job.runId);
+    if (run.run_status !== PayrollRunStatus.PROCESSING) {
+      this.logger.warn(
+        `Skipping queued processing of run ${job.runId}: status is ${run.run_status}`,
+      );
+      return null;
+    }
+    const items = await this.itemRepo.findAllByRun(job.runId);
+    return this.computeRun(job.user, run, items, job.previousStatus);
+  }
+
+  /**
+   * Computes every item and marks the run Completed. If anything throws, the run
+   * goes back to the status it had before processing so it is not left stuck.
+   */
+  private async computeRun(
+    user: LoggedInUser,
+    run: PayrollRun,
+    items: PayrollRunItem[],
+    previousStatus: PayrollRunStatus,
+  ) {
+    let processed = 0;
+    let errors = 0;
+    try {
+      for (const item of items) {
+        await this.computeItem(user, run, item);
+        if (item.item_status === PayrollItemStatus.PROCESSED) processed++;
+        else errors++;
+      }
+
+      this.applyRollup(run, items);
+      run.run_status = PayrollRunStatus.COMPLETED;
+      run.processed_at = nowOrNull();
+      run.processed_by = user.userId;
+      await this.runRepo.save(run);
+    } catch (err) {
+      run.run_status = previousStatus;
+      try {
+        await this.runRepo.save(run);
+      } catch (saveErr) {
+        this.logger.error(
+          `Could not reset status of run ${run.id}: ${String(saveErr)}`,
+        );
+      }
+      throw err;
+    }
 
     this.logger.log(
-      `Processed run ${runId}: ${processed} processed, ${errors} errors, net ${run.total_net}`,
+      `Processed run ${run.id}: ${processed} processed, ${errors} errors, net ${run.total_net}`,
     );
-    return { run_id: runId, processed, errors, totals: this.totals(run) };
+    return {
+      run_id: run.id,
+      queued: false,
+      total: items.length,
+      processed,
+      errors,
+      totals: this.totals(run),
+    };
   }
 
   /** Recalculates a single employee (e.g. after an adjustment or attendance fix). */
@@ -170,14 +265,42 @@ export class PayrollProcessingService {
     run.locked_by = user.userId;
     await this.runRepo.save(run);
 
+    this.logger.log(`Payroll run ${runId} locked by ${user.userId}`);
+
+    // Payslip PDFs and employee notifications can take minutes for a large run,
+    // so they run in the payroll worker when the queue is available.
+    const job: PayrollJob = { kind: 'after-lock', user, runId };
+    let queued = false;
+    if (this.payrollQueue) {
+      try {
+        await this.payrollQueue.add('after-lock', job, PAYROLL_JOB_OPTIONS);
+        queued = true;
+      } catch (err) {
+        this.logger.warn(
+          `Could not queue payslips for run ${runId}, sending inline: ${String(err)}`,
+        );
+      }
+    }
+    if (!queued) await this.sendPayslips(user, run);
+
+    return run;
+  }
+
+  /** Called by the payroll worker after a run is locked. */
+  async runQueuedAfterLock(job: Extract<PayrollJob, { kind: 'after-lock' }>) {
+    const run = await this.runService.getRun(job.user, job.runId);
+    if (run.run_status !== PayrollRunStatus.LOCKED) return;
+    await this.sendPayslips(job.user, run);
+  }
+
+  /** Renders and stores payslip PDFs, then tells each employee. */
+  private async sendPayslips(user: LoggedInUser, run: PayrollRun) {
     // Render & store payslip PDFs. Per-item failures are swallowed inside the
     // service so a storage hiccup never leaves the run half-locked.
     await this.payslipPdf.generateForRun(user, run);
 
-    this.logger.log(`Payroll run ${runId} locked by ${user.userId}`);
-
     // Notify employees with payslip PDF attachment & portal link
-    const allItems = await this.itemRepo.findAllByRun(runId);
+    const allItems = await this.itemRepo.findAllByRun(run.id);
     const periodLabel = `${String(run.month).toUpperCase()} ${run.year}`;
     const payslipsUrl = `${this.notificationService.getFrontendUrl?.() ?? 'http://localhost:5173'}/payslips/me`;
 
@@ -232,8 +355,6 @@ export class PayrollProcessingService {
           );
       }
     }
-
-    return run;
   }
 
   /**

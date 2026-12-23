@@ -15,4 +15,8 @@ export class WorkSavedFilter extends BaseEntity {
 
   @Column({ type: 'varchar', length: 255 })
   query: string;
+
+  /** Shared filters are visible to everyone in the project; others only to their owner. */
+  @Column({ type: 'boolean', default: false })
+  is_shared: boolean;
 }

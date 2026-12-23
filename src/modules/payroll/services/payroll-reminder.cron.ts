@@ -8,6 +8,7 @@ import { LeaveRequest } from '../../leave-request/entities/leave-request.entity'
 import { LeaveRequestStatus } from '../../leave-request/enums';
 import { NotificationService } from '../../notification/services/notification.service';
 import { NotificationEventType } from '../../../common/enums/notification-event-type.enum';
+import { RunOnce } from '../../../common/cron/run-once.decorator';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -31,6 +32,7 @@ export class PayrollReminderCron {
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @RunOnce('PayrollReminderCron.handleCron')
   async handleCron() {
     const settings = await this.payrollSettingRepository.find();
 

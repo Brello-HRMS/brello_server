@@ -1,5 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
+import type { WorkRecurrence } from '../utils/recurrence';
 
 export type WorkTaskType = 'EPIC' | 'STORY' | 'TASK' | 'BUG' | 'SUB_ITEM';
 export type WorkTaskPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
@@ -11,6 +12,9 @@ export type WorkTaskPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
 @Index('IDX_work_tasks_org_sprint', ['organization_id', 'sprint_id'])
 @Index('IDX_work_tasks_parent', ['parent_task_id'])
 @Index('IDX_work_tasks_org_epic', ['organization_id', 'epic_id'])
+@Index('IDX_work_tasks_recurrence_due', ['recurrence_next_date'], {
+  where: '"recurrence_next_date" IS NOT NULL',
+})
 export class WorkTask extends BaseEntity {
   @Column({ type: 'uuid' })
   project_id: string;
@@ -74,4 +78,16 @@ export class WorkTask extends BaseEntity {
 
   @Column({ type: 'jsonb', default: () => "'{}'" })
   custom_values: Record<string, unknown>;
+
+  /** Repeat rule; set on the task the series is created from. */
+  @Column({ type: 'jsonb', nullable: true })
+  recurrence: WorkRecurrence | null;
+
+  /** Due date of the next copy the nightly job will create; null when none. */
+  @Column({ type: 'date', nullable: true })
+  recurrence_next_date: string | null;
+
+  /** On a generated copy: the task whose repeat rule created it. */
+  @Column({ type: 'uuid', nullable: true })
+  recurrence_source_id: string | null;
 }

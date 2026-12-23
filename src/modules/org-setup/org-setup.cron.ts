@@ -4,6 +4,7 @@ import { OrgSetupService } from './org-setup.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Organization } from '../organization/entities/organization.entity';
+import { RunOnce } from '../../common/cron/run-once.decorator';
 
 @Injectable()
 export class OrgSetupCron {
@@ -20,6 +21,7 @@ export class OrgSetupCron {
    * completed their setup or haven't added employees after 3 days.
    */
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @RunOnce('OrgSetupCron.checkOrgSetupProgress')
   checkOrgSetupProgress() {
     this.logger.log('Running daily organization setup progress check...');
 
