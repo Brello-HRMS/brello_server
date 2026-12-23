@@ -285,6 +285,7 @@ export class WorkService {
         color: p.color,
         health_status: p.health_status,
         inbound_email_token: p.inbound_email_token,
+        sprints_enabled: p.sprints_enabled ?? true,
         updated_at: p.updated_at,
         task_count: Number(row?.count ?? 0),
         done_count: Number(row?.done ?? 0),
@@ -313,6 +314,7 @@ export class WorkService {
         health_status: 'ON_TRACK',
         task_seq: 0,
         inbound_email_token: randomBytes(12).toString('hex'),
+        sprints_enabled: dto.sprints_enabled ?? true,
         organization_id: user.organizationId,
         enterprise_id: user.enterpriseId,
         status: Status.ACTIVE,
@@ -349,6 +351,8 @@ export class WorkService {
     if (dto.color !== undefined) project.color = dto.color;
     if (dto.health_status !== undefined)
       project.health_status = dto.health_status;
+    if (dto.sprints_enabled !== undefined)
+      project.sprints_enabled = dto.sprints_enabled;
     project.modified_by = user.userId;
     return this.projectRepo.save(project);
   }

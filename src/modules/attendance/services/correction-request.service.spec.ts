@@ -56,6 +56,8 @@ describe('CorrectionRequestService', () => {
       findById: jest.fn(),
       create: jest.fn(async (d) => ({ id: 'cor-1', ...d })),
       update: jest.fn().mockResolvedValue(undefined),
+      list: jest.fn().mockResolvedValue({ data: [], total: 0 }),
+      listAdmin: jest.fn().mockResolvedValue({ data: [], total: 0 }),
     };
     recordRepo = {
       findById: jest.fn().mockResolvedValue({
@@ -253,5 +255,27 @@ describe('CorrectionRequestService', () => {
     await expect(
       service.reject(adminUser, 'cor-1', { reviewer_notes: 'duplicate' }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('lists admin requests with employee details and scopes "mine" to the caller', async () => {
+    const row = {
+      id: 'cor-1',
+      employee_id: 'u-emp',
+      approval_status: 'PENDING',
+      employee_name: 'Asha Rao',
+      employee_code: 'E-1',
+      attendance_date: '2026-12-01',
+    };
+    correctionRepo.listAdmin.mockResolvedValueOnce({ data: [row], total: 1 });
+
+    const query = { approval_status: 'PENDING', page: 1, limit: 20 } as any;
+    await expect(service.listAdmin(adminUser, query)).resolves.toEqual({
+      data: [row],
+      total: 1,
+    });
+    expect(correctionRepo.listAdmin).toHaveBeenCalledWith('org-1', query);
+
+    await service.listMine(empUser, query);
+    expect(correctionRepo.list).toHaveBeenCalledWith('org-1', query, 'u-emp');
   });
 });

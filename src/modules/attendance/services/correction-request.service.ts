@@ -321,7 +321,7 @@ export class CorrectionRequestService {
   }
 
   listAdmin(user: LoggedInUser, query: CorrectionListQueryDto) {
-    return this.correctionRepo.list(user.organizationId, query);
+    return this.correctionRepo.listAdmin(user.organizationId, query);
   }
 
   async getOne(user: LoggedInUser, id: string) {

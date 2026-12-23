@@ -19,6 +19,7 @@ describe('WorkService', () => {
         key_prefix: 'BRL',
         task_seq: 2,
       }),
+      create: jest.fn((x) => ({ id: 'p-new', ...x })),
       save: jest.fn(async (x) => x),
       // Atomic task_seq increment: UPDATE … RETURNING task_seq
       createQueryBuilder: jest.fn(() => {
@@ -121,6 +122,28 @@ describe('WorkService', () => {
     });
     expect(created.task_key).toBe('BRL-3');
     expect(created.custom_values).toEqual({ environment: 'prod' });
+  });
+
+  it('creates projects in sprints mode unless told otherwise', async () => {
+    const { service } = makeService();
+    const legacy = await service.createProject(user, { name: 'Legacy client' });
+    expect(legacy.sprints_enabled).toBe(true);
+    const simple = await service.createProject(user, {
+      name: 'Simple board',
+      sprints_enabled: false,
+    });
+    expect(simple.sprints_enabled).toBe(false);
+  });
+
+  it('switches a project between simple and sprints mode', async () => {
+    const { service, projectRepo } = makeService();
+    const updated = await service.updateProject(user, 'p-1', {
+      sprints_enabled: false,
+    });
+    expect(updated.sprints_enabled).toBe(false);
+    expect(projectRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'p-1', sprints_enabled: false }),
+    );
   });
 
   it('logs activity when task status changes', async () => {

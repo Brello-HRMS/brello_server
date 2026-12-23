@@ -24,4 +24,8 @@ export class WorkProject extends BaseEntity {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   inbound_email_token: string | null;
+
+  /** Sprints mode: backlog, sprints and story points. Off = simple board. */
+  @Column({ type: 'boolean', default: true })
+  sprints_enabled: boolean;
 }

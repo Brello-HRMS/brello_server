@@ -38,6 +38,11 @@ export class CreateWorkProjectDto {
   @IsOptional()
   @MaxLength(24)
   color?: string;
+
+  /** Sprints mode (backlog, sprints, story points). Defaults to true. */
+  @IsBoolean()
+  @IsOptional()
+  sprints_enabled?: boolean;
 }
 
 export class CreateWorkStatusDto {
@@ -494,6 +499,10 @@ export class UpdateWorkProjectDto {
   @IsUUID()
   @IsOptional()
   owner_id?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  sprints_enabled?: boolean;
 }
 
 export class UpdateSprintDto {
