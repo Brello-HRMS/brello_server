@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -23,6 +24,8 @@ import { WorkWorkflowStatus } from '../entities/work-workflow-status.entity';
 import { WorkProject } from '../entities/work-project.entity';
 import { WorkSavedFilter } from '../entities/work-saved-filter.entity';
 import { WorkTaskAttachment } from '../entities/work-task-attachment.entity';
+import { WorkNotificationService } from './work-notification.service';
+import { WorkBurndownService } from './work-burndown.service';
 import {
   CreateAutomationRuleDto,
   CreateSavedFilterDto,
@@ -79,6 +82,8 @@ export class WorkExtrasService {
     private readonly attachmentRepo: Repository<WorkTaskAttachment>,
     @InjectRepository(WorkTaskActivity)
     private readonly activityRepo: Repository<WorkTaskActivity>,
+    @Optional() private readonly notifier?: WorkNotificationService,
+    @Optional() private readonly burndown?: WorkBurndownService,
   ) {}
 
   /** Throws unless the project exists, is active and belongs to the caller's organisation. */
@@ -195,7 +200,10 @@ export class WorkExtrasService {
     if (!sprint.start_date) {
       sprint.start_date = new Date().toISOString().split('T')[0];
     }
-    return this.sprintRepo.save(sprint);
+    const saved = await this.sprintRepo.save(sprint);
+    // Day-one baseline for the burndown
+    await this.burndown?.safeRecordSnapshot(saved);
+    return saved;
   }
 
   async completeSprint(user: LoggedInUser, sprintId: string) {
@@ -237,6 +245,8 @@ export class WorkExtrasService {
         rollover.push(t);
       }
     }
+    // Final burndown point, taken while unfinished work is still in the sprint
+    await this.burndown?.safeRecordSnapshot(sprint);
     if (rollover.length > 0) {
       await this.taskRepo.save(rollover);
     }
@@ -513,6 +523,8 @@ export class WorkExtrasService {
     });
     if (rules.length === 0) return false;
 
+    const statusBefore = task.status_id;
+    let statusRule: WorkAutomationRule | null = null;
     const history: WorkTaskActivity[] = [];
     const record = (
       rule: WorkAutomationRule,
@@ -542,6 +554,7 @@ export class WorkExtrasService {
         if (statuses.has(target)) {
           record(rule, 'AUTOMATION_STATUS_CHANGED', task.status_id, target);
           task.status_id = target;
+          statusRule = rule;
         } else {
           this.logger.warn(
             `Automation "${rule.name}" (${rule.id}) skipped: status ${target} is not active in project ${task.project_id}`,
@@ -557,6 +570,17 @@ export class WorkExtrasService {
     if (history.length === 0) return false;
     await this.taskRepo.save(task);
     await this.activityRepo.save(history);
+    if (statusRule && task.status_id !== statusBefore) {
+      void this.notifier?.statusChanged(
+        {
+          organizationId: ctx.organizationId,
+          actorId: ctx.actorId,
+          ruleName: statusRule.name,
+        },
+        task,
+        statusBefore,
+      );
+    }
     return true;
   }
 
@@ -784,37 +808,10 @@ export class WorkExtrasService {
       .filter((l) => l.is_billable)
       .reduce((acc, l) => acc + l.minutes, 0);
 
-    // Daily Burndown (active sprint or last 7 days)
-    const activeSprint =
-      sprints.find((s) => s.sprint_status === 'ACTIVE') ??
-      sprints[sprints.length - 1];
-    const sprintTasks = activeSprint
-      ? tasks.filter((t) => t.sprint_id === activeSprint.id)
-      : tasks;
-    const totalScope = sprintTasks.reduce(
-      (acc, t) => acc + (t.story_points ?? 1),
-      0,
-    );
-    const remainingScope = sprintTasks
-      .filter((t) => !doneIds.has(t.status_id))
-      .reduce((acc, t) => acc + (t.story_points ?? 1), 0);
-    const days = 7;
-    const burndown = Array.from({ length: days }, (_, idx) => {
-      const ideal = Math.max(
-        0,
-        Math.round(totalScope - (totalScope / (days - 1)) * idx),
-      );
-      const actual =
-        idx === days - 1
-          ? remainingScope
-          : Math.max(
-              remainingScope,
-              Math.round(
-                totalScope - ((totalScope - remainingScope) / (days - 1)) * idx,
-              ),
-            );
-      return { day: `D${idx + 1}`, ideal, actual };
-    });
+    // Burndown from daily snapshots (active sprint, else the last completed one)
+    const sprintBurndown = this.burndown
+      ? await this.burndown.getBurndown(user.organizationId, sprints)
+      : { sprint: null, tracked_since: null, points: [] };
 
     // Epic Progress Rollups
     const epics = tasks.filter((t) => t.task_type === 'EPIC');
@@ -845,7 +842,9 @@ export class WorkExtrasService {
       velocity: sprints
         .filter((s) => s.sprint_status === 'COMPLETED')
         .map((s) => ({ name: s.name, points: s.completed_points })),
-      burndown,
+      burndown: sprintBurndown.points,
+      burndownSprint: sprintBurndown.sprint,
+      burndownTrackedSince: sprintBurndown.tracked_since,
       epicRollups,
       totalLoggedMinutes,
       billableMinutes,

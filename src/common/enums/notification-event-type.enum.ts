@@ -78,4 +78,9 @@ export enum NotificationEventType {
 
   // Announcements
   ANNOUNCEMENT_PUBLISHED = 'announcement.published',
+
+  // Work (project management)
+  WORK_TASK_ASSIGNED = 'work.task_assigned',
+  WORK_MENTIONED = 'work.mentioned',
+  WORK_STATUS_CHANGED = 'work.status_changed',
 }

@@ -18,6 +18,8 @@ import { WorkTask } from '../entities/work-task.entity';
 import { WorkTaskActivity } from '../entities/work-task-activity.entity';
 import { WorkTaskComment } from '../entities/work-task-comment.entity';
 import { automationContextFor, WorkExtrasService } from './work-extras.service';
+import { WorkNotificationService } from './work-notification.service';
+import { extractMentionedUserIds } from '../utils/work-mentions';
 import {
   AddWorkCommentDto,
   CreateCustomFieldDto,
@@ -92,6 +94,7 @@ export class WorkService {
     @InjectRepository(WorkTaskComment)
     private readonly commentRepo: Repository<WorkTaskComment>,
     @Optional() private readonly extrasService?: WorkExtrasService,
+    @Optional() private readonly notifier?: WorkNotificationService,
   ) {}
 
   private async assertProject(user: LoggedInUser, projectId: string) {
@@ -129,6 +132,10 @@ export class WorkService {
       }),
     );
     return this.statusRepo.save(seeded);
+  }
+
+  private notifyActor(user: LoggedInUser) {
+    return { organizationId: user.organizationId, actorId: user.userId };
   }
 
   private async logActivity(
@@ -531,6 +538,7 @@ export class WorkService {
 
     const saved = await this.taskRepo.save(task);
     await this.logActivity(user, saved.id, 'CREATED', null, null, saved.title);
+    void this.notifier?.taskAssigned(this.notifyActor(user), saved);
     await this.extrasService?.runTaskCreatedAutomations(
       automationContextFor(user),
       saved,
@@ -602,6 +610,7 @@ export class WorkService {
     }
 
     const previousStatusId = task.status_id;
+    const previousAssigneeId = task.assignee_id;
     if (dto.status_id && dto.status_id !== task.status_id) {
       const [currentStatus, nextStatus] = await Promise.all([
         this.statusRepo.findOne({
@@ -667,8 +676,16 @@ export class WorkService {
     if (dto.labels !== undefined) task.labels = dto.labels;
 
     const saved = await this.taskRepo.save(task);
+    if (saved.assignee_id !== previousAssigneeId) {
+      void this.notifier?.taskAssigned(this.notifyActor(user), saved);
+    }
     // Only a real change fires rules; re-sending the same status does not.
     if (saved.status_id !== previousStatusId) {
+      void this.notifier?.statusChanged(
+        this.notifyActor(user),
+        saved,
+        previousStatusId,
+      );
       await this.extrasService?.runStatusChangedAutomations(
         automationContextFor(user),
         saved,
@@ -738,6 +755,12 @@ export class WorkService {
       }),
     );
     await this.logActivity(user, taskId, 'COMMENTED');
+    void this.notifier?.mentioned(
+      this.notifyActor(user),
+      task,
+      comment.body,
+      extractMentionedUserIds(comment.body),
+    );
     return comment;
   }
 
@@ -762,11 +785,29 @@ export class WorkService {
     dto: UpdateWorkCommentDto,
   ) {
     const comment = await this.findOwnComment(user, commentId);
+    const mentionedBefore = new Set(extractMentionedUserIds(comment.body));
     comment.body = dto.body.trim();
     if (dto.is_internal !== undefined) comment.is_internal = dto.is_internal;
     comment.modified_by = user.userId;
     const saved = await this.commentRepo.save(comment);
     await this.logActivity(user, comment.task_id, 'COMMENT_EDITED');
+    // Notify only people newly mentioned by this edit
+    const newlyMentioned = extractMentionedUserIds(saved.body).filter(
+      (id) => !mentionedBefore.has(id),
+    );
+    if (newlyMentioned.length > 0) {
+      const task = await this.taskRepo.findOne({
+        where: { id: saved.task_id, organization_id: user.organizationId },
+      });
+      if (task) {
+        void this.notifier?.mentioned(
+          this.notifyActor(user),
+          task,
+          saved.body,
+          newlyMentioned,
+        );
+      }
+    }
     return saved;
   }
 

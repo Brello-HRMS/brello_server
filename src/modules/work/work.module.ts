@@ -14,11 +14,15 @@ import { WorkSpacePage } from './entities/work-space-page.entity';
 import { WorkTimeLog } from './entities/work-time-log.entity';
 import { WorkSavedFilter } from './entities/work-saved-filter.entity';
 import { WorkTaskAttachment } from './entities/work-task-attachment.entity';
+import { WorkSprintSnapshot } from './entities/work-sprint-snapshot.entity';
 import { WorkService } from './services/work.service';
 import { WorkExtrasService } from './services/work-extras.service';
+import { WorkNotificationService } from './services/work-notification.service';
+import { WorkBurndownService } from './services/work-burndown.service';
 import { WorkController } from './controllers/work.controller';
 import { WorkInboundController } from './controllers/work-inbound.controller';
 import { RbacModule } from '../rbac/rbac.module';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [
@@ -37,11 +41,18 @@ import { RbacModule } from '../rbac/rbac.module';
       WorkTimeLog,
       WorkSavedFilter,
       WorkTaskAttachment,
+      WorkSprintSnapshot,
     ]),
     RbacModule, // provides PermissionResolverService for AccessGuard
+    NotificationModule, // assignment, mention and status-change notifications
   ],
   controllers: [WorkController, WorkInboundController],
-  providers: [WorkService, WorkExtrasService],
+  providers: [
+    WorkService,
+    WorkExtrasService,
+    WorkNotificationService,
+    WorkBurndownService,
+  ],
   exports: [WorkService, WorkExtrasService],
 })
 export class WorkModule {}
