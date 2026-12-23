@@ -21,4 +21,8 @@ export class WorkSpacePage extends BaseEntity {
 
   @Column({ type: 'boolean', default: false })
   is_verified: boolean;
+
+  /** Order among pages with the same parent (fractional, so a move updates one row) */
+  @Column({ type: 'double precision', default: 0 })
+  position: number;
 }

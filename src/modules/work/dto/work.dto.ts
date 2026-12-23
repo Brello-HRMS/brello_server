@@ -382,6 +382,15 @@ export class UpdateSpacePageDto {
   @IsBoolean()
   @IsOptional()
   is_verified?: boolean;
+
+  /** Move the page: null puts it at the top level */
+  @IsUUID()
+  @IsOptional()
+  parent_page_id?: string | null;
+
+  @IsNumber()
+  @IsOptional()
+  position?: number;
 }
 
 export class LogWorkTimeDto {

@@ -18,7 +18,10 @@ import { WorkTask } from '../entities/work-task.entity';
 import { WorkTaskActivity } from '../entities/work-task-activity.entity';
 import { WorkTaskComment } from '../entities/work-task-comment.entity';
 import { automationContextFor, WorkExtrasService } from './work-extras.service';
-import { WorkNotificationService } from './work-notification.service';
+import {
+  WorkNotificationService,
+  type WorkTaskChanges,
+} from './work-notification.service';
 import { extractMentionedUserIds } from '../utils/work-mentions';
 import {
   AddWorkCommentDto,
@@ -87,6 +90,25 @@ const DEFAULT_STATUSES: Array<{
 ];
 
 const PREVIEW_LENGTH = 140;
+
+/** The title, priority and due date changes an update made, if any. */
+export function changedFields(
+  before: Pick<WorkTask, 'title' | 'priority' | 'due_date'>,
+  after: Pick<WorkTask, 'title' | 'priority' | 'due_date'>,
+): WorkTaskChanges | null {
+  const day = (d: string | null | undefined) => (d ? d.slice(0, 10) : null);
+  const changes: WorkTaskChanges = {};
+  if (before.title !== after.title) {
+    changes.title = { from: before.title, to: after.title };
+  }
+  if (before.priority !== after.priority) {
+    changes.priority = { from: before.priority, to: after.priority };
+  }
+  if (day(before.due_date) !== day(after.due_date)) {
+    changes.due_date = { from: day(before.due_date), to: day(after.due_date) };
+  }
+  return Object.keys(changes).length ? changes : null;
+}
 
 /** First few words of a Markdown description as plain text, for board cards. */
 export function previewText(markdown: string | null | undefined): string {
@@ -235,21 +257,40 @@ export class WorkService {
       .createQueryBuilder('t')
       .select('t.project_id', 'project_id')
       .addSelect('COUNT(*)', 'count')
+      .addSelect(`COUNT(*) FILTER (WHERE s.category = 'DONE')`, 'done')
+      .addSelect(
+        `COUNT(*) FILTER (WHERE s.category IS DISTINCT FROM 'DONE' AND t.due_date < :today)`,
+        'overdue',
+      )
+      .leftJoin(WorkWorkflowStatus, 's', 's.id = t.status_id')
       .where('t.organization_id = :org', { org: user.organizationId })
       .andWhere('t.status = :active', { active: Status.ACTIVE })
       .andWhere('t.parent_task_id IS NULL')
+      .setParameter('today', utcToday())
       .groupBy('t.project_id')
-      .getRawMany<{ project_id: string; count: string }>();
-    const counts = new Map(rows.map((r) => [r.project_id, Number(r.count)]));
-    return projects.map((p) => ({
-      id: p.id,
-      name: p.name,
-      key_prefix: p.key_prefix,
-      color: p.color,
-      health_status: p.health_status,
-      inbound_email_token: p.inbound_email_token,
-      task_count: counts.get(p.id) ?? 0,
-    }));
+      .getRawMany<{
+        project_id: string;
+        count: string;
+        done?: string;
+        overdue?: string;
+      }>();
+    const counts = new Map(rows.map((r) => [r.project_id, r]));
+    return projects.map((p) => {
+      const row = counts.get(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        key_prefix: p.key_prefix,
+        description: p.description,
+        color: p.color,
+        health_status: p.health_status,
+        inbound_email_token: p.inbound_email_token,
+        updated_at: p.updated_at,
+        task_count: Number(row?.count ?? 0),
+        done_count: Number(row?.done ?? 0),
+        overdue_count: Number(row?.overdue ?? 0),
+      };
+    });
   }
 
   async createProject(user: LoggedInUser, dto: CreateWorkProjectDto) {
@@ -684,6 +725,11 @@ export class WorkService {
 
     const previousStatusId = task.status_id;
     const previousAssigneeId = task.assignee_id;
+    const previous = {
+      title: task.title,
+      priority: task.priority,
+      due_date: task.due_date,
+    };
     if (dto.status_id && dto.status_id !== task.status_id) {
       const pair = await this.statusRepo.find({
         where: {
@@ -752,7 +798,15 @@ export class WorkService {
 
     const saved = await this.taskRepo.save(task);
     if (saved.assignee_id !== previousAssigneeId) {
-      void this.notifier?.taskAssigned(this.notifyActor(user), saved);
+      void this.notifier?.taskAssigned(
+        this.notifyActor(user),
+        saved,
+        previousAssigneeId,
+      );
+    }
+    const changes = changedFields(previous, saved);
+    if (changes) {
+      void this.notifier?.taskUpdated(this.notifyActor(user), saved, changes);
     }
     // Only a real change fires rules; re-sending the same status does not.
     if (saved.status_id !== previousStatusId) {
@@ -816,15 +870,32 @@ export class WorkService {
     dto: BulkDeleteWorkTasksDto,
   ) {
     await this.assertProject(user, projectId);
-    const result = await this.taskRepo.update(
-      {
-        id: In(dto.task_ids),
-        project_id: projectId,
-        organization_id: user.organizationId,
-        status: Status.ACTIVE,
-      },
-      { status: Status.DELETED, modified_by: user.userId },
-    );
+    const where = {
+      id: In(dto.task_ids),
+      project_id: projectId,
+      organization_id: user.organizationId,
+      status: Status.ACTIVE,
+    };
+    // Who to tell is read before the delete; the update itself stays one statement
+    const doomed = this.notifier
+      ? await this.taskRepo.find({
+          where,
+          select: [
+            'id',
+            'project_id',
+            'task_key',
+            'title',
+            'assignee_id',
+            'reporter_id',
+            'organization_id',
+          ],
+        })
+      : [];
+    const result = await this.taskRepo.update(where, {
+      status: Status.DELETED,
+      modified_by: user.userId,
+    });
+    void this.notifier?.tasksDeleted(this.notifyActor(user), doomed);
     return { deleted: result.affected ?? 0 };
   }
 
@@ -901,6 +972,7 @@ export class WorkService {
     if (!task) throw new NotFoundException('Task not found.');
     task.status = Status.DELETED;
     await this.taskRepo.save(task);
+    void this.notifier?.tasksDeleted(this.notifyActor(user), [task]);
     return { deleted: true };
   }
 
@@ -926,11 +998,18 @@ export class WorkService {
       }),
     );
     await this.logActivity(user, taskId, 'COMMENTED');
+    const mentionedIds = extractMentionedUserIds(comment.body);
     void this.notifier?.mentioned(
       this.notifyActor(user),
       task,
       comment.body,
-      extractMentionedUserIds(comment.body),
+      mentionedIds,
+    );
+    void this.notifier?.commentAdded(
+      this.notifyActor(user),
+      task,
+      comment.body,
+      mentionedIds,
     );
     return comment;
   }

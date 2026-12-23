@@ -122,18 +122,17 @@ describe('WorkNotificationService', () => {
     });
   });
 
-  it('sends status changes in-app and push only, to assignee and reporter', async () => {
+  it('emails status changes to the assignee and reporter', async () => {
     const { service, notificationService } = makeNotifier();
     await service.statusChanged(
       { ...actor, ruleName: 'Close reviewed' },
       task({ status_id: 'st-done' }),
       'st-todo',
     );
-    expect(notificationService.broadcastAllChannels).not.toHaveBeenCalled();
-    const calls = notificationService.send.mock.calls.map((c) => c[0]);
-    expect(calls.map((c) => `${c.user_id}:${c.type}`).sort()).toEqual(
-      [`${BOB}:IN_APP`, `${BOB}:PUSH`, `${CARA}:IN_APP`, `${CARA}:PUSH`].sort(),
+    const calls = notificationService.broadcastAllChannels.mock.calls.map(
+      (c) => c[0],
     );
+    expect(calls.map((c) => c.user_id).sort()).toEqual([BOB, CARA].sort());
     expect(calls[0]).toMatchObject({
       title: 'BRL-7 moved to Done',
       message:
@@ -148,9 +147,9 @@ describe('WorkNotificationService', () => {
     const pending = service.statusChanged(actor, live, 'st-todo');
     live.status_id = 'st-todo'; // e.g. an automation runs right after
     await pending;
-    expect(notificationService.send.mock.calls[0][0].title).toBe(
-      'BRL-7 moved to Done',
-    );
+    expect(
+      notificationService.broadcastAllChannels.mock.calls[0][0].title,
+    ).toBe('BRL-7 moved to Done');
   });
 
   it('never throws when sending fails', async () => {
@@ -194,6 +193,9 @@ describe('WorkService notification hooks', () => {
       taskAssigned: jest.fn().mockResolvedValue(undefined),
       statusChanged: jest.fn().mockResolvedValue(undefined),
       mentioned: jest.fn().mockResolvedValue(undefined),
+      taskUpdated: jest.fn().mockResolvedValue(undefined),
+      commentAdded: jest.fn().mockResolvedValue(undefined),
+      tasksDeleted: jest.fn().mockResolvedValue(undefined),
     };
     const service = new WorkService(
       repo() as never,
@@ -217,8 +219,13 @@ describe('WorkService notification hooks', () => {
     await flush();
 
     expect(notifier.taskAssigned).toHaveBeenCalledTimes(1);
+    expect(notifier.taskAssigned.mock.calls[0][2]).toBeNull();
     expect(notifier.statusChanged).toHaveBeenCalledTimes(1);
     expect(notifier.statusChanged.mock.calls[0][2]).toBe('st-todo');
+    expect(notifier.taskUpdated).toHaveBeenCalledTimes(1);
+    expect(notifier.taskUpdated.mock.calls[0][2]).toEqual({
+      title: { from: 'Fix login', to: 'Renamed' },
+    });
   });
 
   it('on comment edit, notifies only people newly mentioned', async () => {

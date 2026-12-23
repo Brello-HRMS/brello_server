@@ -83,4 +83,12 @@ export enum NotificationEventType {
   WORK_TASK_ASSIGNED = 'work.task_assigned',
   WORK_MENTIONED = 'work.mentioned',
   WORK_STATUS_CHANGED = 'work.status_changed',
+  WORK_TASK_UNASSIGNED = 'work.task_unassigned',
+  WORK_COMMENT_ADDED = 'work.comment_added',
+  WORK_TASK_UPDATED = 'work.task_updated',
+  WORK_TASK_DELETED = 'work.task_deleted',
+  WORK_SPRINT_STARTED = 'work.sprint_started',
+  WORK_SPRINT_COMPLETED = 'work.sprint_completed',
+  WORK_INTAKE_RECEIVED = 'work.intake_received',
+  WORK_DUE_REMINDER = 'work.due_reminder',
 }

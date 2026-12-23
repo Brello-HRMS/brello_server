@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import type { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
 import { Status } from '../../../common/enums';
 import { WorkSprint } from '../entities/work-sprint.entity';
@@ -88,6 +88,10 @@ export class WorkExtrasService {
   ) {}
 
   /** Throws unless the project exists, is active and belongs to the caller's organisation. */
+  private notifyActor(user: LoggedInUser) {
+    return { organizationId: user.organizationId, actorId: user.userId };
+  }
+
   private async assertProject(user: LoggedInUser, projectId: string) {
     const project = await this.projectRepo.findOne({
       where: {
@@ -204,6 +208,16 @@ export class WorkExtrasService {
     const saved = await this.sprintRepo.save(sprint);
     // Day-one baseline for the burndown
     await this.burndown?.safeRecordSnapshot(saved);
+    if (this.notifier) {
+      const tasks = await this.taskRepo.find({
+        where: {
+          sprint_id: saved.id,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+      });
+      void this.notifier.sprintStarted(this.notifyActor(user), saved, tasks);
+    }
     return saved;
   }
 
@@ -255,6 +269,12 @@ export class WorkExtrasService {
     sprint.sprint_status = 'COMPLETED';
     sprint.completed_points = completedPoints;
     await this.sprintRepo.save(sprint);
+    void this.notifier?.sprintCompleted(
+      this.notifyActor(user),
+      sprint,
+      tasks,
+      new Set(rollover.map((t) => t.id)),
+    );
     return { sprint, rolledOverCount: rollover.length, completedPoints };
   }
 
@@ -594,7 +614,7 @@ export class WorkExtrasService {
         organization_id: user.organizationId,
         status: Status.ACTIVE,
       },
-      order: { created_at: 'ASC' },
+      order: { position: 'ASC', created_at: 'ASC' },
     });
   }
 
@@ -616,10 +636,18 @@ export class WorkExtrasService {
       if (!parent)
         throw new BadRequestException('Parent page not found in this project.');
     }
+    // New pages go to the end of their parent's list
+    const last = await this.pageRepo.maximum('position', {
+      project_id: projectId,
+      organization_id: user.organizationId,
+      status: Status.ACTIVE,
+      parent_page_id: dto.parent_page_id ? dto.parent_page_id : IsNull(),
+    });
     return this.pageRepo.save(
       this.pageRepo.create({
         project_id: projectId,
         parent_page_id: dto.parent_page_id ?? null,
+        position: (last ?? 0) + 1,
         title: dto.title.trim(),
         content: dto.content ?? '',
         author_id: user.userId,
@@ -647,7 +675,44 @@ export class WorkExtrasService {
     if (dto.title !== undefined) page.title = dto.title.trim();
     if (dto.content !== undefined) page.content = dto.content;
     if (dto.is_verified !== undefined) page.is_verified = dto.is_verified;
+    if (dto.parent_page_id !== undefined) {
+      await this.assertValidPageParent(user, page, dto.parent_page_id);
+      page.parent_page_id = dto.parent_page_id;
+    }
+    if (dto.position !== undefined) page.position = dto.position;
     return this.pageRepo.save(page);
+  }
+
+  /** A page can move under any page of its project except itself or its own sub-pages */
+  private async assertValidPageParent(
+    user: LoggedInUser,
+    page: WorkSpacePage,
+    parentId: string | null,
+  ) {
+    if (!parentId) return;
+    if (parentId === page.id)
+      throw new BadRequestException('A page cannot be placed inside itself.');
+    const pages = await this.pageRepo.find({
+      select: { id: true, parent_page_id: true },
+      where: {
+        project_id: page.project_id,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    const parentOf = new Map(pages.map((p) => [p.id, p.parent_page_id]));
+    if (!parentOf.has(parentId))
+      throw new BadRequestException('Parent page not found in this project.');
+    const seen = new Set<string>();
+    let current: string | null | undefined = parentId;
+    while (current && !seen.has(current)) {
+      if (current === page.id)
+        throw new BadRequestException(
+          'A page cannot be placed inside one of its own sub-pages.',
+        );
+      seen.add(current);
+      current = parentOf.get(current);
+    }
   }
 
   /** Soft-deletes the page; its child pages move up to the deleted page's parent. */
@@ -1082,6 +1147,7 @@ export class WorkExtrasService {
       },
       task,
     );
+    void this.notifier?.intakeReceived(project, task, dto.from);
     return task;
   }
 }

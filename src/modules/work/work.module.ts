@@ -18,6 +18,7 @@ import { WorkSprintSnapshot } from './entities/work-sprint-snapshot.entity';
 import { WorkService } from './services/work.service';
 import { WorkExtrasService } from './services/work-extras.service';
 import { WorkNotificationService } from './services/work-notification.service';
+import { WorkDueReminderService } from './services/work-due-reminder.service';
 import { WorkBurndownService } from './services/work-burndown.service';
 import { WorkRecurrenceService } from './services/work-recurrence.service';
 import { WorkController } from './controllers/work.controller';
@@ -54,6 +55,7 @@ import { NotificationModule } from '../notification/notification.module';
     WorkNotificationService,
     WorkBurndownService,
     WorkRecurrenceService,
+    WorkDueReminderService,
   ],
   exports: [WorkService, WorkExtrasService],
 })

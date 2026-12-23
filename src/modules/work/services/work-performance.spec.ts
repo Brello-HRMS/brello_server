@@ -21,6 +21,8 @@ const queryBuilder = (result: {
   for (const m of [
     'select',
     'addSelect',
+    'leftJoin',
+    'setParameter',
     'where',
     'andWhere',
     'groupBy',
@@ -65,7 +67,9 @@ describe('WORK performance paths', () => {
   it('counts tasks per project in the database', async () => {
     const taskRepo = repo({
       createQueryBuilder: jest.fn(() =>
-        queryBuilder({ raw: [{ project_id: 'p-1', count: '42' }] }),
+        queryBuilder({
+          raw: [{ project_id: 'p-1', count: '42', done: '40', overdue: '1' }],
+        }),
       ),
     });
     const service = makeWorkService(taskRepo);
@@ -78,6 +82,10 @@ describe('WORK performance paths', () => {
 
     const projects = await service.listProjects(user);
     expect(projects.map((p) => p.task_count)).toEqual([42, 0]);
+    expect(projects.map((p) => [p.done_count, p.overdue_count])).toEqual([
+      [40, 1],
+      [0, 0],
+    ]);
     expect(taskRepo.find).not.toHaveBeenCalled();
   });
 

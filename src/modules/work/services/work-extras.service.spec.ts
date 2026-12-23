@@ -208,6 +208,57 @@ describe('WorkExtrasService', () => {
     );
   });
 
+  describe('moving doc pages', () => {
+    // pg-1 > pg-2 > pg-3, and pg-4 at the top level
+    const tree = [
+      { id: 'pg-1', parent_page_id: null },
+      { id: 'pg-2', parent_page_id: 'pg-1' },
+      { id: 'pg-3', parent_page_id: 'pg-2' },
+      { id: 'pg-4', parent_page_id: null },
+    ];
+    const pageRepoFor = (id: string) => ({
+      findOne: jest.fn().mockResolvedValue({
+        ...tree.find((p) => p.id === id),
+        project_id: 'p-1',
+        position: 1,
+      }),
+      find: jest.fn().mockResolvedValue(tree),
+      save: jest.fn(async (x) => x),
+    });
+
+    it('moves a page under another page and to a new place in the list', async () => {
+      const pageRepo = pageRepoFor('pg-4');
+      const saved = await build({ pageRepo }).updateSpacePage(user, 'pg-4', {
+        parent_page_id: 'pg-3',
+        position: 2.5,
+      });
+      expect(saved).toMatchObject({ parent_page_id: 'pg-3', position: 2.5 });
+    });
+
+    it('moves a page to the top level', async () => {
+      const pageRepo = pageRepoFor('pg-3');
+      const saved = await build({ pageRepo }).updateSpacePage(user, 'pg-3', {
+        parent_page_id: null,
+      });
+      expect(saved.parent_page_id).toBeNull();
+      expect(pageRepo.find).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['itself', 'pg-1'],
+      ['one of its own sub-pages', 'pg-3'],
+      ['a page from another project', 'pg-x'],
+    ])('refuses to move a page inside %s', async (_label, parentId) => {
+      const pageRepo = pageRepoFor('pg-1');
+      await expect(
+        build({ pageRepo }).updateSpacePage(user, 'pg-1', {
+          parent_page_id: parentId,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(pageRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
   it('only lets the person who logged time remove it, and lowers the task total', async () => {
     const someoneElses = {
       id: 'tl-1',
