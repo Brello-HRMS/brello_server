@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class ExpandWorkModuleAllPhases1797260000000
-  implements MigrationInterface
-{
+export class ExpandWorkModuleAllPhases1797260000000 implements MigrationInterface {
   name = 'ExpandWorkModuleAllPhases1797260000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

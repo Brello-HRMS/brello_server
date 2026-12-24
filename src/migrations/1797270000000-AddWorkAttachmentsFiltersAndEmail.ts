@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddWorkAttachmentsFiltersAndEmail1797270000000
-  implements MigrationInterface
-{
+export class AddWorkAttachmentsFiltersAndEmail1797270000000 implements MigrationInterface {
   name = 'AddWorkAttachmentsFiltersAndEmail1797270000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

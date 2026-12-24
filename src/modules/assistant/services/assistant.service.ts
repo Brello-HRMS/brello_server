@@ -189,7 +189,7 @@ export class AssistantService {
       const results: Array<Record<string, unknown>> = [];
       for (const call of calls) {
         const toolName = call.name ?? '';
-        const args = (call.arguments ?? {}) as Record<string, unknown>;
+        const args = call.arguments ?? {};
 
         if (this.toolsService.isWriteProposal(toolName)) {
           const draft = this.toolsService.buildPendingAction(toolName, args);

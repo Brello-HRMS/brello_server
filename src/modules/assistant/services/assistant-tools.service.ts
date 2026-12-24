@@ -14,6 +14,18 @@ import { WorkService } from '../../work/services/work.service';
 import { FeedbackCategory } from '../../feedback/enums/feedback-category.enum';
 import { FeedbackType } from '../../feedback/enums/feedback-type.enum';
 
+/** Turns a tool argument into text; anything that is not a plain value falls back. */
+function asText(value: unknown, fallback = ''): string {
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return String(value);
+  }
+  return fallback;
+}
+
 export interface AssistantToolDeclaration {
   type: 'function';
   name: string;
@@ -87,7 +99,8 @@ export class AssistantToolsService {
       {
         type: 'function',
         name: 'get_my_leave_requests',
-        description: 'Fetch the current employee submitted/pending leave requests.',
+        description:
+          'Fetch the current employee submitted/pending leave requests.',
         parameters: { type: 'object', properties: {} },
       },
       {
@@ -135,7 +148,8 @@ export class AssistantToolsService {
       {
         type: 'function',
         name: 'get_my_reimbursements',
-        description: 'Fetch the current employee reimbursement claims and statuses.',
+        description:
+          'Fetch the current employee reimbursement claims and statuses.',
         parameters: { type: 'object', properties: {} },
       },
       {
@@ -153,14 +167,29 @@ export class AssistantToolsService {
         parameters: {
           type: 'object',
           properties: {
-            leave_type_id: { type: 'string', description: 'UUID of leave type' },
-            leave_type_name: { type: 'string', description: 'Human-readable leave type' },
+            leave_type_id: {
+              type: 'string',
+              description: 'UUID of leave type',
+            },
+            leave_type_name: {
+              type: 'string',
+              description: 'Human-readable leave type',
+            },
             from_date: { type: 'string', description: 'YYYY-MM-DD' },
             to_date: { type: 'string', description: 'YYYY-MM-DD' },
             reason: { type: 'string', description: 'Reason for leave' },
-            is_half_day: { type: 'boolean', description: 'Optional half-day flag' },
+            is_half_day: {
+              type: 'boolean',
+              description: 'Optional half-day flag',
+            },
           },
-          required: ['leave_type_id', 'leave_type_name', 'from_date', 'to_date', 'reason'],
+          required: [
+            'leave_type_id',
+            'leave_type_name',
+            'from_date',
+            'to_date',
+            'reason',
+          ],
         },
       },
       {
@@ -186,7 +215,10 @@ export class AssistantToolsService {
           type: 'object',
           properties: {
             title: { type: 'string', description: 'Short ticket title' },
-            description: { type: 'string', description: 'Detailed description' },
+            description: {
+              type: 'string',
+              description: 'Detailed description',
+            },
           },
           required: ['title', 'description'],
         },
@@ -206,7 +238,10 @@ export class AssistantToolsService {
         parameters: {
           type: 'object',
           properties: {
-            project_id: { type: 'string', description: 'UUID of the work project' },
+            project_id: {
+              type: 'string',
+              description: 'UUID of the work project',
+            },
             title: { type: 'string', description: 'Ticket title' },
             priority: {
               type: 'string',
@@ -237,10 +272,10 @@ export class AssistantToolsService {
   ): PendingActionDraft {
     switch (toolName) {
       case 'propose_apply_leave': {
-        const leaveTypeName = String(args.leave_type_name ?? 'Leave');
-        const fromDate = String(args.from_date ?? '');
-        const toDate = String(args.to_date ?? fromDate);
-        const reason = String(args.reason ?? '');
+        const leaveTypeName = asText(args.leave_type_name, 'Leave');
+        const fromDate = asText(args.from_date, '');
+        const toDate = asText(args.to_date, fromDate);
+        const reason = asText(args.reason, '');
         return {
           actionType: 'apply_leave',
           title: `Apply ${leaveTypeName}`,
@@ -249,7 +284,7 @@ export class AssistantToolsService {
         };
       }
       case 'propose_acknowledge_letter': {
-        const title = String(args.title ?? 'HR Letter');
+        const title = asText(args.title, 'HR Letter');
         return {
           actionType: 'acknowledge_letter',
           title: 'Acknowledge HR Letter',
@@ -258,7 +293,7 @@ export class AssistantToolsService {
         };
       }
       case 'propose_submit_feedback': {
-        const title = String(args.title ?? 'Support Ticket');
+        const title = asText(args.title, 'Support Ticket');
         return {
           actionType: 'submit_feedback',
           title: 'Submit Feedback Ticket',
@@ -267,7 +302,7 @@ export class AssistantToolsService {
         };
       }
       case 'propose_create_work_task': {
-        const title = String(args.title ?? 'New Ticket');
+        const title = asText(args.title, 'New Ticket');
         return {
           actionType: 'create_work_task',
           title: 'Create Work Ticket',
@@ -301,18 +336,23 @@ export class AssistantToolsService {
         return this.payslipService.getMyPayslips(user);
       case 'search_company_policies': {
         const grouped = await this.companyPolicyService.findGrouped(user);
-        const query = String(args.query ?? '').trim().toLowerCase();
+        const query = asText(args.query, '').trim().toLowerCase();
         if (!query || !Array.isArray(grouped)) return grouped;
         return grouped
-          .map((g: { name?: string; policies?: Array<{ title?: string; content?: string }> }) => ({
-            ...g,
-            policies: (g.policies ?? []).filter(
-              (p) =>
-                (p.title ?? '').toLowerCase().includes(query) ||
-                (p.content ?? '').toLowerCase().includes(query) ||
-                (g.name ?? '').toLowerCase().includes(query),
-            ),
-          }))
+          .map(
+            (g: {
+              name?: string;
+              policies?: Array<{ title?: string; content?: string }>;
+            }) => ({
+              ...g,
+              policies: (g.policies ?? []).filter(
+                (p) =>
+                  (p.title ?? '').toLowerCase().includes(query) ||
+                  (p.content ?? '').toLowerCase().includes(query) ||
+                  (g.name ?? '').toLowerCase().includes(query),
+              ),
+            }),
+          )
           .filter((g) => g.policies.length > 0);
       }
       case 'get_my_reimbursements':
@@ -349,16 +389,16 @@ export class AssistantToolsService {
     switch (actionType) {
       case 'apply_leave':
         return this.leaveRequestService.create(user, {
-          leave_type_id: String(payload.leave_type_id ?? ''),
-          from_date: String(payload.from_date ?? ''),
-          to_date: String(payload.to_date ?? payload.from_date ?? ''),
-          reason: String(payload.reason ?? 'Requested via Brello Assistant'),
+          leave_type_id: asText(payload.leave_type_id, ''),
+          from_date: asText(payload.from_date, ''),
+          to_date: asText(payload.to_date ?? payload.from_date, ''),
+          reason: asText(payload.reason, 'Requested via Brello Assistant'),
           is_half_day: Boolean(payload.is_half_day ?? false),
         } as never);
       case 'acknowledge_letter':
         return this.issuedLetterService.acknowledgeMine(
           user,
-          String(payload.letter_id ?? ''),
+          asText(payload.letter_id, ''),
         );
       case 'submit_feedback':
         return this.feedbackService.create(
@@ -368,16 +408,16 @@ export class AssistantToolsService {
           {
             type: FeedbackType.FEEDBACK,
             category: FeedbackCategory.SUGGESTION,
-            title: String(payload.title ?? 'Assistant Ticket'),
-            ticket_description: String(payload.description ?? ''),
+            title: asText(payload.title, 'Assistant Ticket'),
+            ticket_description: asText(payload.description, ''),
           } as never,
         );
       case 'create_work_task':
         return this.workService.createTask(
           user,
-          String(payload.project_id ?? ''),
+          asText(payload.project_id, ''),
           {
-            title: String(payload.title ?? 'New Ticket'),
+            title: asText(payload.title, 'New Ticket'),
             priority: (payload.priority as 'MEDIUM') ?? 'MEDIUM',
           },
         );
