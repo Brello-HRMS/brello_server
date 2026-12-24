@@ -118,7 +118,14 @@ export class WorkNotificationService {
       !!previousAssigneeId &&
       previousAssigneeId !== assigneeId &&
       previousAssigneeId !== actor.actorId;
-    if (!tellNew && !tellPrevious) return;
+    // On a reassignment (not a new task) watchers hear about it too
+    const watchersToTell =
+      previousAssigneeId === undefined
+        ? []
+        : this.withoutActor(task.watcher_ids ?? [], actor).filter(
+            (id) => id !== assigneeId && id !== previousAssigneeId,
+          );
+    if (!tellNew && !tellPrevious && watchersToTell.length === 0) return;
     await this.safely('taskAssigned', async () => {
       const actorName = await this.actorLabel(actor);
       const details = await this.taskDetails(task);
@@ -138,6 +145,21 @@ export class WorkNotificationService {
           title: `${task.task_key} is no longer assigned to you`,
           message: `${actorName} reassigned "${task.title}" to ${newName}.`,
           event_type: NotificationEventType.WORK_TASK_UNASSIGNED,
+          details,
+        });
+      }
+      const watchers = await this.orgMembers(
+        actor.organizationId,
+        watchersToTell,
+      );
+      if (watchers.length > 0) {
+        const newName = assigneeId
+          ? await this.userLabel(assigneeId)
+          : 'no one';
+        await this.notify(watchers, task, {
+          title: `${task.task_key} was reassigned`,
+          message: `${actorName} reassigned "${task.title}" to ${newName}.`,
+          event_type: NotificationEventType.WORK_TASK_UPDATED,
           details,
         });
       }
@@ -177,12 +199,13 @@ export class WorkNotificationService {
   ) {
     const task = { ...current };
     const mentioned = new Set(mentionedIds);
-    const recipients = this.withoutActor(
-      [task.assignee_id, task.reporter_id],
-      actor,
-    ).filter((id) => !mentioned.has(id));
-    if (recipients.length === 0) return;
+    const candidates = this.withoutActor(this.audienceIds(task), actor).filter(
+      (id) => !mentioned.has(id),
+    );
+    if (candidates.length === 0) return;
     await this.safely('commentAdded', async () => {
+      const recipients = await this.withActiveWatchers(task, candidates);
+      if (recipients.length === 0) return;
       const actorName = await this.actorLabel(actor);
       await this.notify(recipients, task, {
         title: `${actorName} commented on ${task.task_key}`,
@@ -200,12 +223,11 @@ export class WorkNotificationService {
   ) {
     // Copy first: automations may change the same task object after this call
     const task = { ...current };
-    const recipients = this.withoutActor(
-      [task.assignee_id, task.reporter_id],
-      actor,
-    );
-    if (recipients.length === 0 || fromStatusId === task.status_id) return;
+    const candidates = this.withoutActor(this.audienceIds(task), actor);
+    if (candidates.length === 0 || fromStatusId === task.status_id) return;
     await this.safely('statusChanged', async () => {
+      const recipients = await this.withActiveWatchers(task, candidates);
+      if (recipients.length === 0) return;
       const ids = [fromStatusId, task.status_id].filter(
         (id): id is string => !!id,
       );
@@ -250,12 +272,11 @@ export class WorkNotificationService {
         value: `${formatWorkDate(changes.due_date.from)} → ${formatWorkDate(changes.due_date.to)}`,
       });
     }
-    const recipients = this.withoutActor(
-      [task.assignee_id, task.reporter_id],
-      actor,
-    );
-    if (rows.length === 0 || recipients.length === 0) return;
+    const candidates = this.withoutActor(this.audienceIds(task), actor);
+    if (rows.length === 0 || candidates.length === 0) return;
     await this.safely('taskUpdated', async () => {
+      const recipients = await this.withActiveWatchers(task, candidates);
+      if (recipients.length === 0) return;
       const actorName = await this.actorLabel(actor);
       const what = rows.map((r) => r.label.toLowerCase()).join(', ');
       await this.notify(recipients, task, {
@@ -447,6 +468,27 @@ export class WorkNotificationService {
         );
       }
     });
+  }
+
+  /** Assignee, reporter and watchers of a task. */
+  private audienceIds(task: WorkTask): Array<string | null> {
+    return [task.assignee_id, task.reporter_id, ...(task.watcher_ids ?? [])];
+  }
+
+  /**
+   * Keeps the assignee and reporter, and only those watchers who are still
+   * active members of the organisation (someone may have left since).
+   */
+  private async withActiveWatchers(task: WorkTask, ids: string[]) {
+    const core = new Set(
+      [task.assignee_id, task.reporter_id].filter((id): id is string => !!id),
+    );
+    const watcherIds = ids.filter((id) => !core.has(id));
+    if (watcherIds.length === 0) return ids;
+    const active = new Set(
+      await this.orgMembers(task.organization_id, watcherIds),
+    );
+    return ids.filter((id) => core.has(id) || active.has(id));
   }
 
   private withoutActor(ids: Array<string | null>, actor: WorkNotifyActor) {

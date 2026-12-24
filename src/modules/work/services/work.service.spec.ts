@@ -19,6 +19,7 @@ describe('WorkService', () => {
         key_prefix: 'BRL',
         task_seq: 2,
       }),
+      find: jest.fn().mockResolvedValue([]),
       create: jest.fn((x) => ({ id: 'p-new', ...x })),
       save: jest.fn(async (x) => x),
       // Atomic task_seq increment: UPDATE … RETURNING task_seq

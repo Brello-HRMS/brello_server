@@ -9,6 +9,8 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../../core/guards/jwt-auth.guard';
@@ -18,8 +20,14 @@ import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorato
 import type { LoggedInUser as LoggedInUserInterface } from '../../auth/interfaces/logged-in-user.interface';
 import { WorkService } from '../services/work.service';
 import { WorkExtrasService } from '../services/work-extras.service';
+import { WorkTemplatesService } from '../services/work-templates.service';
+import { WorkCustomizationService } from '../services/work-customization.service';
 import {
+  AddWatcherDto,
   AddWorkCommentDto,
+  CreateTaskTemplateDto,
+  SaveTaskAsTemplateDto,
+  UpdateTaskTemplateDto,
   BulkDeleteWorkTasksDto,
   BulkUpdateWorkTasksDto,
   CreateAutomationRuleDto,
@@ -41,6 +49,8 @@ import {
   UpdateWorkProjectDto,
   UpdateWorkStatusDto,
   UpdateWorkTaskDto,
+  UpdateWorkCustomizationDto,
+  WorkUserPreferencesDto,
 } from '../dto/work.dto';
 
 const WORK = 'WORK_BOARD';
@@ -59,6 +69,8 @@ export class WorkController {
   constructor(
     private readonly workService: WorkService,
     private readonly extrasService: WorkExtrasService,
+    private readonly templatesService: WorkTemplatesService,
+    private readonly customizationService: WorkCustomizationService,
   ) {}
 
   @Get('projects')
@@ -192,6 +204,28 @@ export class WorkController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.workService.restoreTask(user, projectId, id);
+  }
+
+  /** Open a task by its key, e.g. WEB-12 (former project keys work too). */
+  @Get('tasks/by-key/:key')
+  @RequirePermission(WORK, 'view')
+  findTaskByKey(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('key') key: string,
+  ) {
+    return this.workService.findTaskByKey(user, key);
+  }
+
+  /** Whether a project key is free; project_id excludes that project's own key. */
+  @Get('project-keys/check')
+  @RequirePermission(WORK, 'view')
+  checkKeyPrefix(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Query('key') key: string,
+    @Query('project_id', new ParseUUIDPipe({ optional: true }))
+    projectId?: string,
+  ) {
+    return this.workService.checkKeyPrefix(user, key, projectId);
   }
 
   @Get('tasks/:id')
@@ -577,5 +611,140 @@ export class WorkController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.extrasService.deleteTimeLog(user, id);
+  }
+
+  // ─── Watchers ──────────────────────────────────────────────────────────────
+  // Watching yourself only needs view access; changing someone else's needs edit.
+
+  @Post('tasks/:id/watch')
+  @RequirePermission(WORK, 'view')
+  @HttpCode(HttpStatus.OK)
+  watchTask(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.workService.watchTask(user, id);
+  }
+
+  @Delete('tasks/:id/watch')
+  @RequirePermission(WORK, 'view')
+  unwatchTask(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.workService.unwatchTask(user, id);
+  }
+
+  @Post('tasks/:id/watchers')
+  @RequirePermission(WORK, EDIT)
+  @HttpCode(HttpStatus.OK)
+  addWatcher(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddWatcherDto,
+  ) {
+    return this.workService.addWatcher(user, id, dto.user_id);
+  }
+
+  @Delete('tasks/:id/watchers/:userId')
+  @RequirePermission(WORK, EDIT)
+  removeWatcher(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.workService.removeWatcher(user, id, userId);
+  }
+
+  // ─── Task templates ────────────────────────────────────────────────────────
+
+  @Get('projects/:projectId/templates')
+  @RequirePermission(WORK, 'view')
+  listTemplates(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    return this.templatesService.listTemplates(user, projectId);
+  }
+
+  @Post('projects/:projectId/templates')
+  @RequirePermission(WORK, 'create')
+  @HttpCode(HttpStatus.CREATED)
+  createTemplate(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: CreateTaskTemplateDto,
+  ) {
+    return this.templatesService.createTemplate(user, projectId, dto);
+  }
+
+  @Post('tasks/:id/save-as-template')
+  @RequirePermission(WORK, 'create')
+  @HttpCode(HttpStatus.CREATED)
+  saveTaskAsTemplate(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveTaskAsTemplateDto,
+  ) {
+    return this.templatesService.saveTaskAsTemplate(user, id, dto);
+  }
+
+  @Patch('templates/:id')
+  @RequirePermission(WORK, EDIT)
+  updateTemplate(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTaskTemplateDto,
+  ) {
+    return this.templatesService.updateTemplate(user, id, dto);
+  }
+
+  @Delete('templates/:id')
+  @RequirePermission(WORK, 'delete')
+  deleteTemplate(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.templatesService.deleteTemplate(user, id);
+  }
+
+  // ─── Customization ─────────────────────────────────────────────────────────
+
+  @Patch('projects/:projectId/customization')
+  @RequirePermission(WORK, EDIT)
+  updateCustomization(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: UpdateWorkCustomizationDto,
+  ) {
+    return this.customizationService.updateCustomization(user, projectId, dto);
+  }
+
+  @Get('projects/:projectId/customization/usage')
+  @RequirePermission(WORK, 'view')
+  customizationUsage(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    return this.customizationService.usage(user, projectId);
+  }
+
+  @Get('projects/:projectId/preferences')
+  @RequirePermission(WORK, 'view')
+  getPreferences(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    return this.customizationService.getPreferences(user, projectId);
+  }
+
+  @Put('projects/:projectId/preferences')
+  @RequirePermission(WORK, 'view')
+  savePreferences(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: WorkUserPreferencesDto,
+  ) {
+    return this.customizationService.savePreferences(user, projectId, dto);
   }
 }

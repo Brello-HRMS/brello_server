@@ -13,11 +13,15 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+
+/** Keys of project-defined task types and priorities */
+const SCHEMA_KEY_RE = /^[A-Z][A-Z0-9_]{0,23}$/;
 
 export class CreateWorkProjectDto {
   @IsString()
@@ -27,7 +31,9 @@ export class CreateWorkProjectDto {
 
   @IsString()
   @IsOptional()
-  @MaxLength(12)
+  @Matches(/^[A-Za-z][A-Za-z0-9]{1,9}$/, {
+    message: 'Key must be 2–10 letters or numbers, starting with a letter.',
+  })
   key_prefix?: string;
 
   @IsString()
@@ -155,13 +161,15 @@ export class CreateWorkTaskDto {
   @IsOptional()
   parent_task_id?: string;
 
-  @IsIn(['EPIC', 'STORY', 'TASK', 'BUG', 'SUB_ITEM'])
+  /** A type key from the project's task types */
+  @Matches(SCHEMA_KEY_RE)
   @IsOptional()
-  task_type?: 'EPIC' | 'STORY' | 'TASK' | 'BUG' | 'SUB_ITEM';
+  task_type?: string;
 
-  @IsIn(['URGENT', 'HIGH', 'MEDIUM', 'LOW'])
+  /** A priority key from the project's priorities */
+  @Matches(SCHEMA_KEY_RE)
   @IsOptional()
-  priority?: 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
+  priority?: string;
 
   @IsUUID()
   @IsOptional()
@@ -199,6 +207,11 @@ export class CreateWorkTaskDto {
   @IsObject()
   @IsOptional()
   custom_values?: Record<string, unknown>;
+
+  /** Fills unset fields from this template and adds its sub-items. */
+  @IsUUID()
+  @IsOptional()
+  template_id?: string;
 }
 
 export class WorkRecurrenceDto {
@@ -238,13 +251,15 @@ export class UpdateWorkTaskDto {
   @IsOptional()
   status_id?: string;
 
-  @IsIn(['EPIC', 'STORY', 'TASK', 'BUG', 'SUB_ITEM'])
+  /** A type key from the project's task types */
+  @Matches(SCHEMA_KEY_RE)
   @IsOptional()
-  task_type?: 'EPIC' | 'STORY' | 'TASK' | 'BUG' | 'SUB_ITEM';
+  task_type?: string;
 
-  @IsIn(['URGENT', 'HIGH', 'MEDIUM', 'LOW'])
+  /** A priority key from the project's priorities */
+  @Matches(SCHEMA_KEY_RE)
   @IsOptional()
-  priority?: 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
+  priority?: string;
 
   @IsUUID()
   @IsOptional()
@@ -483,6 +498,14 @@ export class UpdateWorkProjectDto {
   @MaxLength(120)
   name?: string;
 
+  /** Renames every task key (WEB-12 → SITE-12); old keys keep resolving */
+  @IsString()
+  @IsOptional()
+  @Matches(/^[A-Za-z][A-Za-z0-9]{1,9}$/, {
+    message: 'Key must be 2–10 letters or numbers, starting with a letter.',
+  })
+  key_prefix?: string;
+
   @IsString()
   @IsOptional()
   description?: string;
@@ -503,6 +526,13 @@ export class UpdateWorkProjectDto {
   @IsBoolean()
   @IsOptional()
   sprints_enabled?: boolean;
+
+  /** Weekly limit per person in the workload view (points or tasks). */
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  @IsOptional()
+  workload_capacity?: number;
 
   /** Client project whose timesheet gets this board's logged time; null unlinks. */
   @IsUUID()
@@ -582,4 +612,263 @@ export class BulkDeleteWorkTasksDto {
   @ArrayMaxSize(WORK_BULK_LIMIT)
   @IsUUID('all', { each: true })
   task_ids: string[];
+}
+
+// ─── Task templates ──────────────────────────────────────────────────────────
+
+export class CreateTaskTemplateDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  title: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(20000)
+  description?: string;
+
+  /** A type key from the project's task types */
+  @Matches(SCHEMA_KEY_RE)
+  @IsOptional()
+  task_type?: string;
+
+  /** A priority key from the project's priorities */
+  @Matches(SCHEMA_KEY_RE)
+  @IsOptional()
+  priority?: string;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  story_points?: number | null;
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  @IsOptional()
+  labels?: string[];
+
+  /** Titles of the sub-items each new task gets. */
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(255, { each: true })
+  @IsOptional()
+  sub_items?: string[];
+}
+
+export class UpdateTaskTemplateDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  @IsOptional()
+  name?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  @IsOptional()
+  title?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(20000)
+  description?: string;
+
+  /** A type key from the project's task types */
+  @Matches(SCHEMA_KEY_RE)
+  @IsOptional()
+  task_type?: string;
+
+  /** A priority key from the project's priorities */
+  @Matches(SCHEMA_KEY_RE)
+  @IsOptional()
+  priority?: string;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  story_points?: number | null;
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  @IsOptional()
+  labels?: string[];
+
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(255, { each: true })
+  @IsOptional()
+  sub_items?: string[];
+}
+
+/** Saves an existing task (and its sub-items) as a template. */
+export class SaveTaskAsTemplateDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name: string;
+}
+
+// ─── Watchers ────────────────────────────────────────────────────────────────
+
+export class AddWatcherDto {
+  @IsUUID()
+  user_id: string;
+}
+
+// ─── Customization ───────────────────────────────────────────────────────────
+
+export class WorkTypeDefDto {
+  @Matches(SCHEMA_KEY_RE)
+  key: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  label: string;
+
+  @Matches(/^#[0-9a-fA-F]{6}$/)
+  color: string;
+
+  @IsString()
+  @MaxLength(32)
+  icon: string;
+
+  @IsBoolean()
+  @IsOptional()
+  archived?: boolean;
+}
+
+export class WorkPriorityDefDto {
+  @Matches(SCHEMA_KEY_RE)
+  key: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  label: string;
+
+  @Matches(/^#[0-9a-fA-F]{6}$/)
+  color: string;
+
+  @IsString()
+  @MaxLength(32)
+  icon: string;
+
+  @IsBoolean()
+  @IsOptional()
+  is_default?: boolean;
+}
+
+export class WorkTabSettingsDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  hidden: string[];
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  order: string[];
+
+  @IsString()
+  default_tab: string;
+}
+
+/**
+ * Project-wide customization. Lists are sent whole. Removing a type or
+ * priority that tasks still use needs a replacement in *_replacements
+ * (old key → new key); those tasks and templates are moved to it.
+ */
+export class UpdateWorkCustomizationDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => WorkTypeDefDto)
+  @IsOptional()
+  task_types?: WorkTypeDefDto[];
+
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => WorkPriorityDefDto)
+  @IsOptional()
+  priorities?: WorkPriorityDefDto[];
+
+  @ValidateNested()
+  @Type(() => WorkTabSettingsDto)
+  @IsOptional()
+  tab_settings?: WorkTabSettingsDto;
+
+  @IsObject()
+  @IsOptional()
+  type_replacements?: Record<string, string>;
+
+  @IsObject()
+  @IsOptional()
+  priority_replacements?: Record<string, string>;
+}
+
+export class WorkListColumnDto {
+  /** Built-in column id or "cf:<custom field key>" */
+  @IsString()
+  @MaxLength(80)
+  key: string;
+
+  @IsInt()
+  @Min(40)
+  @Max(800)
+  @IsOptional()
+  width?: number;
+}
+
+/**
+ * One person's layout for one project. Every key is optional; a PUT merges
+ * the keys it sends into what is stored, and null removes a key.
+ */
+export class WorkUserPreferencesDto {
+  @IsArray()
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  @IsOptional()
+  card_fields?: string[] | null;
+
+  @IsString()
+  @MaxLength(40)
+  @IsOptional()
+  board_group?: string | null;
+
+  @IsString()
+  @MaxLength(40)
+  @IsOptional()
+  list_group?: string | null;
+
+  @IsString()
+  @MaxLength(40)
+  @IsOptional()
+  list_sort?: string | null;
+
+  /** Visible List columns in display order */
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => WorkListColumnDto)
+  @IsOptional()
+  list_columns?: WorkListColumnDto[] | null;
+
+  /** Overrides the project's default tab for this person */
+  @IsString()
+  @MaxLength(40)
+  @IsOptional()
+  default_tab?: string | null;
 }

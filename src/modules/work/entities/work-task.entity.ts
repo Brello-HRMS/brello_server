@@ -2,8 +2,13 @@ import { Column, Entity, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import type { WorkRecurrence } from '../utils/recurrence';
 
-export type WorkTaskType = 'EPIC' | 'STORY' | 'TASK' | 'BUG' | 'SUB_ITEM';
-export type WorkTaskPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
+/**
+ * A key from the project's task types (EPIC and SUB_ITEM are built in), see
+ * utils/work-schema.
+ */
+export type WorkTaskType = string;
+/** A key from the project's priorities */
+export type WorkTaskPriority = string;
 
 @Entity('work_tasks')
 @Index(['organization_id', 'project_id', 'status_id'])
@@ -11,6 +16,7 @@ export type WorkTaskPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
 // Named so the migration and TypeORM sync agree on them
 @Index('IDX_work_tasks_org_sprint', ['organization_id', 'sprint_id'])
 @Index('IDX_work_tasks_parent', ['parent_task_id'])
+@Index('IDX_work_tasks_org_task_key', ['organization_id', 'task_key'])
 @Index('IDX_work_tasks_org_epic', ['organization_id', 'epic_id'])
 @Index('IDX_work_tasks_recurrence_due', ['recurrence_next_date'], {
   where: '"recurrence_next_date" IS NOT NULL',
@@ -86,6 +92,10 @@ export class WorkTask extends BaseEntity {
   /** Due date of the next copy the nightly job will create; null when none. */
   @Column({ type: 'date', nullable: true })
   recurrence_next_date: string | null;
+
+  /** People who asked to be told about this task's changes (user ids). */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  watcher_ids: string[];
 
   /** On a generated copy: the task whose repeat rule created it. */
   @Column({ type: 'uuid', nullable: true })

@@ -41,6 +41,8 @@ import {
   UpdateSavedFilterDto,
   UpdateSprintDto,
 } from '../dto/work.dto';
+import { defaultPriorityKey, defaultTypeKey } from '../utils/work-schema';
+import { allocateTaskKey } from '../utils/work-key';
 
 /** Who an automation run acts for: the user who caused it, or the project owner for email intake. */
 export interface AutomationContext {
@@ -1189,20 +1191,19 @@ export class WorkExtrasService {
       throw new BadRequestException('Project has no active workflow status.');
     }
 
-    project.task_seq = (project.task_seq ?? 0) + 1;
-    await this.projectRepo.save(project);
+    const taskKey = await allocateTaskKey(this.projectRepo, project);
 
     const task = await this.taskRepo.save(
       this.taskRepo.create({
         project_id: project.id,
-        task_key: `${project.key_prefix}-${project.task_seq}`,
+        task_key: taskKey,
         status_id: defaultStatus.id,
-        task_type: 'TASK',
+        task_type: defaultTypeKey(project),
         title: dto.subject.trim(),
         description: [dto.from ? `From: ${dto.from}` : null, dto.body ?? '']
           .filter(Boolean)
           .join('\n\n'),
-        priority: 'MEDIUM',
+        priority: defaultPriorityKey(project),
         reporter_id: project.owner_id,
         is_triage: true,
         position: project.task_seq * 1000,

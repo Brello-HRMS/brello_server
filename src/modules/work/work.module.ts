@@ -15,12 +15,16 @@ import { WorkTimeLog } from './entities/work-time-log.entity';
 import { WorkSavedFilter } from './entities/work-saved-filter.entity';
 import { WorkTaskAttachment } from './entities/work-task-attachment.entity';
 import { WorkSprintSnapshot } from './entities/work-sprint-snapshot.entity';
+import { WorkTaskTemplate } from './entities/work-task-template.entity';
+import { WorkUserPreference } from './entities/work-user-preference.entity';
 import { WorkService } from './services/work.service';
 import { WorkExtrasService } from './services/work-extras.service';
 import { WorkNotificationService } from './services/work-notification.service';
 import { WorkDueReminderService } from './services/work-due-reminder.service';
 import { WorkBurndownService } from './services/work-burndown.service';
 import { WorkRecurrenceService } from './services/work-recurrence.service';
+import { WorkTemplatesService } from './services/work-templates.service';
+import { WorkCustomizationService } from './services/work-customization.service';
 import { WorkController } from './controllers/work.controller';
 import { WorkInboundController } from './controllers/work-inbound.controller';
 import { RbacModule } from '../rbac/rbac.module';
@@ -46,6 +50,8 @@ import { Project } from '../project/entities/project.entity';
       WorkSavedFilter,
       WorkTaskAttachment,
       WorkSprintSnapshot,
+      WorkTaskTemplate,
+      WorkUserPreference,
       Project, // read only: client projects a board can feed timesheets into
     ]),
     RbacModule, // provides PermissionResolverService for AccessGuard
@@ -60,6 +66,8 @@ import { Project } from '../project/entities/project.entity';
     WorkBurndownService,
     WorkRecurrenceService,
     WorkDueReminderService,
+    WorkTemplatesService,
+    WorkCustomizationService,
   ],
   exports: [WorkService, WorkExtrasService],
 })

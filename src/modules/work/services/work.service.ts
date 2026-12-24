@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -18,12 +19,28 @@ import { WorkCustomFieldDefinition } from '../entities/work-custom-field.entity'
 import { WorkTask } from '../entities/work-task.entity';
 import { WorkTaskActivity } from '../entities/work-task-activity.entity';
 import { WorkTaskComment } from '../entities/work-task-comment.entity';
+import { WorkTaskTemplate } from '../entities/work-task-template.entity';
 import { automationContextFor, WorkExtrasService } from './work-extras.service';
 import {
   WorkNotificationService,
   type WorkTaskChanges,
 } from './work-notification.service';
 import { extractMentionedUserIds } from '../utils/work-mentions';
+import {
+  assertPriority,
+  assertTaskType,
+  defaultPriorityKey,
+  defaultTypeKey,
+} from '../utils/work-schema';
+import {
+  allocateTaskKey,
+  firstFreePrefix,
+  KEY_PREFIX_HINT,
+  KEY_PREFIX_RE,
+  normalizePrefix,
+  parseTaskKey,
+  suggestKeyPrefix,
+} from '../utils/work-key';
 import {
   AddWorkCommentDto,
   BulkDeleteWorkTasksDto,
@@ -151,6 +168,9 @@ export class WorkService {
     @Optional()
     @InjectRepository(Project)
     private readonly clientProjectRepo?: Repository<Project>,
+    @Optional()
+    @InjectRepository(WorkTaskTemplate)
+    private readonly templateRepo?: Repository<WorkTaskTemplate>,
   ) {}
 
   private async assertProject(user: LoggedInUser, projectId: string) {
@@ -245,7 +265,13 @@ export class WorkService {
       if (
         field.field_type === 'SELECT' &&
         field.options.length > 0 &&
-        !field.options.some((o) => o.value === String(val))
+        !field.options.some(
+          (o) =>
+            o.value ===
+            (typeof val === 'object'
+              ? JSON.stringify(val)
+              : String(val as string | number | boolean)),
+        )
       ) {
         throw new BadRequestException(`Invalid option for "${field.label}".`);
       }
@@ -292,6 +318,8 @@ export class WorkService {
         inbound_email_token: p.inbound_email_token,
         sprints_enabled: p.sprints_enabled ?? true,
         client_project_id: p.client_project_id ?? null,
+        task_types: p.task_types ?? null,
+        priorities: p.priorities ?? null,
         updated_at: p.updated_at,
         task_count: Number(row?.count ?? 0),
         done_count: Number(row?.done ?? 0),
@@ -301,14 +329,15 @@ export class WorkService {
   }
 
   async createProject(user: LoggedInUser, dto: CreateWorkProjectDto) {
-    const rawPrefix =
-      dto.key_prefix ||
-      dto.name
-        .replace(/[^A-Za-z0-9]/g, '')
-        .slice(0, 4)
-        .toUpperCase() ||
-      'WRK';
-    const keyPrefix = rawPrefix.toUpperCase().slice(0, 12);
+    const taken = await this.takenPrefixes(user);
+    let keyPrefix: string;
+    if (dto.key_prefix) {
+      keyPrefix = normalizePrefix(dto.key_prefix);
+      this.assertPrefixFree(keyPrefix, taken);
+    } else {
+      // No key given: derive one from the name and step past any in use
+      keyPrefix = firstFreePrefix(suggestKeyPrefix(dto.name), taken);
+    }
 
     const project = await this.projectRepo.save(
       this.projectRepo.create({
@@ -353,12 +382,20 @@ export class WorkService {
       project.owner_id = dto.owner_id;
     }
     if (dto.name !== undefined) project.name = dto.name.trim();
+    if (
+      dto.key_prefix !== undefined &&
+      normalizePrefix(dto.key_prefix) !== project.key_prefix
+    ) {
+      return this.renameKeyPrefix(user, project, dto);
+    }
     if (dto.description !== undefined) project.description = dto.description;
     if (dto.color !== undefined) project.color = dto.color;
     if (dto.health_status !== undefined)
       project.health_status = dto.health_status;
     if (dto.sprints_enabled !== undefined)
       project.sprints_enabled = dto.sprints_enabled;
+    if (dto.workload_capacity !== undefined)
+      project.workload_capacity = dto.workload_capacity;
     if (dto.client_project_id !== undefined) {
       if (dto.client_project_id) {
         await this.assertClientProject(user, dto.client_project_id);
@@ -367,6 +404,146 @@ export class WorkService {
     }
     project.modified_by = user.userId;
     return this.projectRepo.save(project);
+  }
+
+  // ─── Task keys ─────────────────────────────────────────────────────────────
+
+  /**
+   * Prefixes other active projects hold, current or former, so every task key
+   * (old ones too) points at exactly one project.
+   */
+  private async takenPrefixes(user: LoggedInUser, exceptProjectId?: string) {
+    const projects = await this.projectRepo.find({
+      where: { organization_id: user.organizationId, status: Status.ACTIVE },
+      select: ['id', 'name', 'key_prefix', 'previous_key_prefixes'],
+    });
+    const taken = new Map<string, string>();
+    for (const p of projects) {
+      if (p.id === exceptProjectId) continue;
+      taken.set(p.key_prefix.toUpperCase(), p.name);
+      for (const old of p.previous_key_prefixes ?? []) {
+        if (!taken.has(old)) taken.set(old, p.name);
+      }
+    }
+    return taken;
+  }
+
+  private assertPrefixFree(prefix: string, taken: Map<string, string>) {
+    if (!KEY_PREFIX_RE.test(prefix)) {
+      throw new BadRequestException(KEY_PREFIX_HINT);
+    }
+    const owner = taken.get(prefix);
+    if (owner) {
+      throw new ConflictException(
+        `The key ${prefix} is already used by "${owner}". Pick another.`,
+      );
+    }
+  }
+
+  /** Whether a key is free, with a free suggestion when it isn't. */
+  async checkKeyPrefix(
+    user: LoggedInUser,
+    rawKey: string,
+    exceptProjectId?: string,
+  ) {
+    const key = normalizePrefix(rawKey ?? '');
+    const taken = await this.takenPrefixes(user, exceptProjectId);
+    const valid = KEY_PREFIX_RE.test(key);
+    const usedBy = taken.get(key) ?? null;
+    return {
+      key,
+      valid,
+      available: valid && !usedBy,
+      used_by: usedBy,
+      suggestion: valid ? firstFreePrefix(key, taken) : null,
+    };
+  }
+
+  /**
+   * Gives the project a new prefix and renames all its task keys in one
+   * transaction (WEB-12 → SITE-12). Numbers stay the same, and the old prefix
+   * is kept so links with the old keys still open the task.
+   */
+  private async renameKeyPrefix(
+    user: LoggedInUser,
+    project: WorkProject,
+    dto: UpdateWorkProjectDto,
+  ) {
+    const next = normalizePrefix(dto.key_prefix as string);
+    const taken = await this.takenPrefixes(user, project.id);
+    this.assertPrefixFree(next, taken);
+    const old = project.key_prefix;
+    const previous = [
+      ...new Set([...(project.previous_key_prefixes ?? []), old]),
+    ].filter((p) => p !== next);
+
+    await this.projectRepo.manager.transaction(async (em) => {
+      // Lock the row so a task created mid-rename can't get the old prefix
+      await em
+        .createQueryBuilder(WorkProject, 'p')
+        .setLock('pessimistic_write')
+        .where('p.id = :id', { id: project.id })
+        .getOne();
+      await em.query(
+        `UPDATE "work_tasks"
+            SET "task_key" = $1 || substr("task_key", length($2) + 1)
+          WHERE "project_id" = $3
+            AND "organization_id" = $4
+            AND "task_key" LIKE $5`,
+        [next, old, project.id, user.organizationId, `${old}-%`],
+      );
+      await em.update(
+        WorkProject,
+        { id: project.id, organization_id: user.organizationId },
+        {
+          key_prefix: next,
+          previous_key_prefixes: previous,
+          modified_by: user.userId,
+        },
+      );
+    });
+
+    // Apply the other fields of the same request
+    const rest: UpdateWorkProjectDto = { ...dto, key_prefix: undefined };
+    return this.updateProject(user, project.id, rest);
+  }
+
+  /**
+   * Finds a task by its key ("WEB-12"), also under a project's former prefix.
+   * Returns where to open it.
+   */
+  async findTaskByKey(user: LoggedInUser, rawKey: string) {
+    const parsed = parseTaskKey(rawKey ?? '');
+    if (!parsed) throw new NotFoundException('Task not found.');
+    const matches = await this.projectRepo
+      .createQueryBuilder('p')
+      .where('p.organization_id = :org', { org: user.organizationId })
+      .andWhere('p.status = :active', { active: Status.ACTIVE })
+      .andWhere(
+        '(p.key_prefix = :prefix OR p.previous_key_prefixes @> :asJson::jsonb)',
+        { prefix: parsed.prefix, asJson: JSON.stringify([parsed.prefix]) },
+      )
+      .getMany();
+    // A current prefix wins over a former one
+    const project =
+      matches.find((p) => p.key_prefix === parsed.prefix) ?? matches[0];
+    if (!project) throw new NotFoundException('Task not found.');
+    const taskKey = `${project.key_prefix}-${parsed.number}`;
+    const task = await this.taskRepo.findOne({
+      where: {
+        organization_id: user.organizationId,
+        project_id: project.id,
+        task_key: taskKey,
+        status: Status.ACTIVE,
+      },
+      select: ['id', 'project_id', 'task_key'],
+    });
+    if (!task) throw new NotFoundException(`${taskKey} was not found.`);
+    return {
+      id: task.id,
+      project_id: task.project_id,
+      task_key: task.task_key,
+    };
   }
 
   /** Active client projects of the organisation, for the timesheet link picker. */
@@ -658,6 +835,9 @@ export class WorkService {
     dto: CreateWorkTaskDto,
   ) {
     const project = await this.assertProject(user, projectId);
+    const template = dto.template_id
+      ? await this.findTemplate(user, projectId, dto.template_id)
+      : null;
     const statuses = await this.ensureDefaultStatuses(user, projectId);
     const targetStatus =
       (dto.status_id && statuses.find((s) => s.id === dto.status_id)) ||
@@ -674,17 +854,17 @@ export class WorkService {
     const customValues = dto.custom_values ?? {};
     this.validateCustomValues(fields, customValues, true);
 
+    // Type and priority come from the project's own lists
+    const taskType = dto.parent_task_id
+      ? 'SUB_ITEM'
+      : (dto.task_type ?? template?.task_type ?? defaultTypeKey(project));
+    if (!dto.parent_task_id) assertTaskType(project, taskType);
+    const priority =
+      dto.priority ?? template?.priority ?? defaultPriorityKey(project);
+    assertPriority(project, priority);
+
     // One atomic increment, so two tasks created at once never share a key
-    const seqResult = await this.projectRepo
-      .createQueryBuilder()
-      .update(WorkProject)
-      .set({ task_seq: () => 'COALESCE(task_seq, 0) + 1' })
-      .where('id = :id', { id: project.id })
-      .returning('task_seq')
-      .execute();
-    const raw = seqResult.raw as Array<{ task_seq: number }>;
-    project.task_seq = Number(raw[0].task_seq);
-    const taskKey = `${project.key_prefix}-${project.task_seq}`;
+    const taskKey = await allocateTaskKey(this.projectRepo, project);
 
     const task = this.taskRepo.create({
       project_id: projectId,
@@ -693,19 +873,22 @@ export class WorkService {
       sprint_id: dto.sprint_id ?? null,
       epic_id: dto.epic_id ?? null,
       status_id: targetStatus.id,
-      task_type: dto.parent_task_id ? 'SUB_ITEM' : (dto.task_type ?? 'TASK'),
+      task_type: taskType,
       title: dto.title.trim(),
-      description: dto.description ?? '',
-      priority: dto.priority ?? 'MEDIUM',
+      description: dto.description ?? template?.description ?? '',
+      priority,
       assignee_id: dto.assignee_id ?? null,
       reporter_id: user.userId,
       start_date: dto.start_date ?? null,
       due_date: dto.due_date ?? null,
-      story_points: dto.story_points ?? null,
+      story_points:
+        dto.story_points !== undefined
+          ? dto.story_points
+          : (template?.story_points ?? null),
       is_triage: dto.is_triage ?? false,
       position: project.task_seq * 1000,
       is_flagged: false,
-      labels: dto.labels ?? [],
+      labels: dto.labels ?? template?.labels ?? [],
       custom_values: customValues,
       organization_id: user.organizationId,
       enterprise_id: user.enterpriseId,
@@ -719,7 +902,91 @@ export class WorkService {
       automationContextFor(user),
       saved,
     );
+    if (template && !saved.parent_task_id) {
+      for (const subTitle of template.sub_items ?? []) {
+        if (!subTitle.trim()) continue;
+        await this.createTask(user, projectId, {
+          title: subTitle,
+          parent_task_id: saved.id,
+        });
+      }
+    }
     return saved;
+  }
+
+  private async findTemplate(
+    user: LoggedInUser,
+    projectId: string,
+    templateId: string,
+  ) {
+    const template = await this.templateRepo?.findOne({
+      where: {
+        id: templateId,
+        project_id: projectId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!template) throw new NotFoundException('Template not found.');
+    return template;
+  }
+
+  // ─── Watchers ──────────────────────────────────────────────────────────────
+
+  /** Start watching a task yourself. */
+  watchTask(user: LoggedInUser, taskId: string) {
+    return this.changeWatchers(user, taskId, user.userId, true);
+  }
+
+  /** Stop watching a task yourself. */
+  unwatchTask(user: LoggedInUser, taskId: string) {
+    return this.changeWatchers(user, taskId, user.userId, false);
+  }
+
+  /** Add someone else as a watcher; they must be an active org member. */
+  async addWatcher(user: LoggedInUser, taskId: string, userId: string) {
+    const member = await this.userRepo.findOne({
+      where: {
+        id: userId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+      select: ['id'],
+    });
+    if (!member) {
+      throw new BadRequestException(
+        'Watchers must be active members of this organisation.',
+      );
+    }
+    return this.changeWatchers(user, taskId, userId, true);
+  }
+
+  removeWatcher(user: LoggedInUser, taskId: string, userId: string) {
+    return this.changeWatchers(user, taskId, userId, false);
+  }
+
+  private async changeWatchers(
+    user: LoggedInUser,
+    taskId: string,
+    userId: string,
+    watch: boolean,
+  ) {
+    const task = await this.taskRepo.findOne({
+      where: {
+        id: taskId,
+        organization_id: user.organizationId,
+        status: Status.ACTIVE,
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+    const current = task.watcher_ids ?? [];
+    const next = watch
+      ? [...new Set([...current, userId])]
+      : current.filter((id) => id !== userId);
+    if (next.length !== current.length) {
+      await this.taskRepo.update(task.id, { watcher_ids: next });
+    }
+    return { task_id: task.id, watcher_ids: next };
   }
 
   async getTaskDetail(user: LoggedInUser, taskId: string) {
@@ -783,6 +1050,23 @@ export class WorkService {
       const merged = { ...task.custom_values, ...dto.custom_values };
       this.validateCustomValues(fields, merged, false);
       task.custom_values = merged;
+    }
+
+    if (
+      (dto.task_type !== undefined && dto.task_type !== task.task_type) ||
+      (dto.priority !== undefined && dto.priority !== task.priority)
+    ) {
+      const project = await this.projectRepo.findOne({
+        where: { id: task.project_id, organization_id: user.organizationId },
+      });
+      if (!project) throw new NotFoundException('Project not found.');
+      if (dto.task_type !== undefined) {
+        if (task.task_type === 'SUB_ITEM' && dto.task_type !== 'SUB_ITEM') {
+          throw new BadRequestException("A sub-item's type can't be changed.");
+        }
+        assertTaskType(project, dto.task_type, task.task_type);
+      }
+      if (dto.priority !== undefined) assertPriority(project, dto.priority);
     }
 
     const previousStatusId = task.status_id;
@@ -1126,6 +1410,12 @@ export class WorkService {
       }),
     );
     await this.logActivity(user, taskId, 'COMMENTED');
+    // Commenting on a task means you care about it: keep the author posted.
+    const watchers = task.watcher_ids ?? [];
+    if (!watchers.includes(user.userId)) {
+      task.watcher_ids = [...watchers, user.userId];
+      await this.taskRepo.update(task.id, { watcher_ids: task.watcher_ids });
+    }
     const mentionedIds = extractMentionedUserIds(comment.body);
     void this.notifier?.mentioned(
       this.notifyActor(user),

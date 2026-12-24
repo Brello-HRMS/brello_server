@@ -92,6 +92,18 @@ describe('WorkExtrasService', () => {
         task_seq: 4,
       }),
       save: jest.fn(async (x) => x),
+      createQueryBuilder: jest.fn(() => {
+        const qb = {
+          update: () => qb,
+          set: () => qb,
+          where: () => qb,
+          returning: () => qb,
+          execute: jest
+            .fn()
+            .mockResolvedValue({ raw: [{ task_seq: 5, key_prefix: 'BRL' }] }),
+        };
+        return qb;
+      }),
     };
     const statusRepo = {
       find: jest.fn().mockResolvedValue([{ id: 'st-1', is_default: true }]),
