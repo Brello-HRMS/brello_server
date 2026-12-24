@@ -12,6 +12,10 @@ import { PlanModule } from '../../plan/entities/plan-module.entity';
 import { PlanModuleAction } from '../../plan/entities/plan-module-action.entity';
 import { Status } from '../../../common/enums';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
+import { onCacheInvalidation } from '../../../common/cache/cache-bus';
+
+/** Cache-bus name cleared when anything feeding permissions changes. */
+export const PERMISSION_CACHE_NAME = 'permissions';
 
 /** Map of moduleId → { actionName → granted } */
 export type PermissionMap = Map<string, Map<string, boolean>>;
@@ -46,11 +50,14 @@ export interface PermissionResult {
  * AccessGuard can call hasPermission several times per request (module ×
  * action), and the webapp fires many requests in parallel on page load. Each
  * uncached resolve costs ~5–7 queries, so results are cached per
- * (user, org, app) for a few seconds and concurrent lookups share one promise.
- * Writes that change roles, module access or subscriptions call
- * invalidatePermissionCache(); other instances converge within the TTL.
+ * (user, org, app) and concurrent lookups share one promise.
+ * PermissionCacheSubscriber clears it on every TypeORM write to roles, role
+ * apps, role mappings, module access, modules, actions, plan modules or
+ * subscriptions (no raw-SQL writes to those tables exist outside migrations
+ * and seeds), and the cache bus clears it on the other server processes. The
+ * TTL only bounds staleness when Redis is down or a subscription expires.
  */
-const PERMISSION_CACHE_TTL_MS = 15_000;
+const PERMISSION_CACHE_TTL_MS = 60_000;
 const PERMISSION_CACHE_MAX_ENTRIES = 2_000;
 const permissionCache = new Map<
   string,
@@ -68,6 +75,8 @@ export function invalidatePermissionCache(organizationId?: string): void {
     if (key.includes(marker)) permissionCache.delete(key);
   }
 }
+
+onCacheInvalidation(PERMISSION_CACHE_NAME, () => invalidatePermissionCache());
 
 /**
  * PermissionResolverService

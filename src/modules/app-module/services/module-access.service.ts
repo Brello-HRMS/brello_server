@@ -24,6 +24,7 @@ import { RoleService } from '../../role/services/role.service';
 import { RoleRepository } from '../../role/repositories/role.repository';
 import { RoleAppRepository } from '../../role/repositories/role-app.repository';
 import { UpdateRolePermissionsListDto } from '../dto/module-access.dto';
+import { isEditableAction } from '../utils/editable-actions';
 
 @Injectable()
 export class ModuleAccessService implements OnModuleInit {
@@ -64,16 +65,23 @@ export class ModuleAccessService implements OnModuleInit {
     }
   }
 
-  async findAll(user?: LoggedInUser): Promise<ModuleAccess[]> {
-    const all = await this.moduleAccessRepository.findAll();
-    if (user && !user.isPlatformAdmin) {
-      return all.filter(
-        (m: any) =>
-          !m.role?.organization_id ||
-          m.role.organization_id === user.organizationId,
-      );
+  /**
+   * Module access of the caller's organisation's roles (platform admins: all
+   * roles), optionally for one role. Filtered in SQL: loading every row and
+   * filtering here returned megabytes for one request.
+   */
+  async findAll(user?: LoggedInUser, roleId?: string): Promise<ModuleAccess[]> {
+    if (!user || user.isPlatformAdmin) {
+      return this.moduleAccessRepository.findAll({ roleId });
     }
-    return all;
+    if (roleId) {
+      // 403/404 for a role outside the caller's organisation.
+      await this.roleService.findOne(roleId, user);
+    }
+    return this.moduleAccessRepository.findAll({
+      organizationId: user.organizationId,
+      roleId,
+    });
   }
 
   async assignByCode(
@@ -307,19 +315,39 @@ export class ModuleAccessService implements OnModuleInit {
       );
     }
 
+    const editActionId = allActions.find(
+      (a) => a.name.toLowerCase() === 'edit',
+    )?.id;
+    const updateActionId = allActions.find(
+      (a) => a.name.toLowerCase() === 'update',
+    )?.id;
+
     const result: any[] = [];
     for (const mod of allModules) {
       if (planId && !enabledModuleIds.has(mod.id)) continue;
 
       const allowedActionIds = planActionMap.get(mod.id);
+      const offered = allActions.filter(
+        (action) =>
+          (!planId || allowedActionIds?.has(action.id)) &&
+          isEditableAction(mod.code, action.name),
+      );
+      // "Edit" and "Update" mean the same thing to people; show one checkbox.
+      // Saving it sets both (see updatePermissionsList).
+      const mergeEditUpdate =
+        !!editActionId &&
+        !!updateActionId &&
+        offered.some((a) => a.id === editActionId) &&
+        offered.some((a) => a.id === updateActionId);
 
-      for (const action of allActions) {
-        if (planId && (!allowedActionIds || !allowedActionIds.has(action.id))) {
-          continue;
-        }
+      for (const action of offered) {
+        if (mergeEditUpdate && action.id === updateActionId) continue;
 
         const accessKey = `${mod.id}_${action.id}`;
-        const isChecked = accessMap.get(accessKey) ?? isOwnerRole;
+        let isChecked = accessMap.get(accessKey) ?? isOwnerRole;
+        if (mergeEditUpdate && action.id === editActionId && !isChecked) {
+          isChecked = accessMap.get(`${mod.id}_${updateActionId}`) ?? false;
+        }
 
         result.push({
           id: accessKey,
@@ -355,10 +383,50 @@ export class ModuleAccessService implements OnModuleInit {
       accessMap.set(`${access.module_id}_${access.action_id}`, access);
     }
 
+    const [allActions, payloadModules] = await Promise.all([
+      this.actionRepository.findAll(),
+      this.appModuleRepository.findByIds([
+        ...new Set([
+          ...dto.permissions.map((p) => p.module_id),
+          ...existingAccessList.map((a) => a.module_id),
+        ]),
+      ]),
+    ]);
+    const actionNameById = new Map(
+      allActions.map((a) => [a.id, a.name.toLowerCase()]),
+    );
+    const moduleCodeById = new Map(payloadModules.map((m) => [m.id, m.code]));
+    const editActionId = allActions.find(
+      (a) => a.name.toLowerCase() === 'edit',
+    )?.id;
+    const updateActionId = allActions.find(
+      (a) => a.name.toLowerCase() === 'update',
+    )?.id;
+
+    // The editor shows one "Edit" checkbox for edit + update: apply it to both.
+    const permissions = [...dto.permissions];
+    if (editActionId && updateActionId) {
+      const sent = new Set(
+        permissions.map((p) => `${p.module_id}_${p.action_id}`),
+      );
+      for (const item of dto.permissions) {
+        const twin =
+          item.action_id === editActionId
+            ? updateActionId
+            : item.action_id === updateActionId
+              ? editActionId
+              : null;
+        if (twin && !sent.has(`${item.module_id}_${twin}`)) {
+          permissions.push({ ...item, action_id: twin });
+          sent.add(`${item.module_id}_${twin}`);
+        }
+      }
+    }
+
     const updates: ModuleAccess[] = [];
     const inserts: Partial<ModuleAccess>[] = [];
 
-    for (const item of dto.permissions) {
+    for (const item of permissions) {
       const key = `${item.module_id}_${item.action_id}`;
       const existing = accessMap.get(key);
 
@@ -384,9 +452,15 @@ export class ModuleAccessService implements OnModuleInit {
     for (const existing of existingAccessList) {
       const key = `${existing.module_id}_${existing.action_id}`;
       // If it's not in the request payload or explicitly checked=false in the request
-      const payloadItem = dto.permissions.find(
+      const payloadItem = permissions.find(
         (p) => `${p.module_id}_${p.action_id}` === key,
       );
+      // Actions the editor no longer shows are left as they are.
+      const offeredInEditor = isEditableAction(
+        moduleCodeById.get(existing.module_id),
+        actionNameById.get(existing.action_id) ?? '',
+      );
+      if (!payloadItem && !offeredInEditor) continue;
       if (!payloadItem || !payloadItem.checked) {
         toDeleteIds.push(existing.id);
       }
@@ -416,14 +490,33 @@ export class ModuleAccessService implements OnModuleInit {
       }
     }
 
+    // A role reaches an app only through its app_id or role_apps. Granting a
+    // permission in another app (e.g. Employee-app modules on an Admin role)
+    // must also open that app, or the grant never takes effect.
+    const grantedAppIds = new Set(
+      permissions
+        .filter((p) => p.checked)
+        .map((p) => payloadModules.find((m) => m.id === p.module_id)?.app_id)
+        .filter((id): id is string => !!id && id !== role.app_id),
+    );
+    if (grantedAppIds.size > 0) {
+      const roleApps = await this.roleAppRepository.findByRoleId(role.id);
+      const linked = new Set(roleApps.map((ra) => ra.app_id));
+      const missing = [...grantedAppIds].filter((id) => !linked.has(id));
+      if (missing.length > 0) {
+        await this.roleAppRepository.syncAppsForRole(role.id, [
+          ...new Set([role.app_id, ...linked, ...missing]),
+        ]);
+      }
+    }
+
     // When a platform role's permissions change, propagate new grants to all cloned org roles.
     // We only ADD new entries — we never remove from org roles, preserving any custom config.
     if (!role.organization_id && role.is_system_role) {
-      this.propagateToOrgRoles(role.id, role.app_id, dto.permissions).catch(
-        (err) =>
-          this.logger.error(
-            `Failed to propagate platform role permissions: ${err.message}`,
-          ),
+      this.propagateToOrgRoles(role.id, role.app_id, permissions).catch((err) =>
+        this.logger.error(
+          `Failed to propagate platform role permissions: ${err.message}`,
+        ),
       );
     }
 

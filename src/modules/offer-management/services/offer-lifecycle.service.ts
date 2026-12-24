@@ -460,6 +460,11 @@ export class OfferLifecycleService {
 
   // ── Private Helpers ────────────────────────────────────────────────────────
 
+  /** 404 unless the offer exists in the caller's organisation. */
+  async assertExists(user: LoggedInUser, id: string): Promise<void> {
+    await this.findByOrg(user, id);
+  }
+
   private async findByOrg(user: LoggedInUser, id: string): Promise<Offer> {
     const offer = await this.offerRepo.findOneByOrg(id, user.organizationId);
     if (!offer) throw new NotFoundException(`Offer "${id}" not found`);

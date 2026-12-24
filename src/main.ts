@@ -1,3 +1,4 @@
+import cluster from 'node:cluster';
 import { timingSafeEqual } from 'crypto';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
@@ -132,4 +133,69 @@ async function bootstrap() {
   `);
 }
 
-void bootstrap();
+/**
+ * Opt-in multi-process mode. With WEB_CONCURRENCY > 1 the primary process
+ * forks that many API workers sharing the port (Node cluster) and restarts
+ * any that die. Unset or 1 runs a single process exactly as before.
+ *
+ * Safe because scheduled jobs claim each run through a Redis lock
+ * (@RunOnce), rate limits are counted in Redis, and in-memory caches are
+ * cleared on every worker through the Redis cache bus.
+ */
+function startCluster(workers: number): void {
+  let shuttingDown = false;
+  const recentExits: number[] = [];
+
+  const fork = () => cluster.fork();
+
+  // Start one worker first so start-up work (e.g. index or seed checks) is
+  // not run by every worker at once; the rest follow once it is listening.
+  // (If the first one dies before listening, its replacement triggers this.)
+  fork();
+  cluster.once('listening', () => {
+    for (let i = 1; i < workers; i++) fork();
+  });
+
+  cluster.on('exit', (worker, code, signal) => {
+    if (shuttingDown) return;
+    const now = Date.now();
+    recentExits.push(now);
+    while (recentExits.length && now - recentExits[0] > 60_000) {
+      recentExits.shift();
+    }
+    // Back off when workers keep crashing (e.g. the database is down).
+    const delay = recentExits.length > 5 ? 10_000 : 1_000;
+    console.error(
+      `API worker ${worker.process.pid} exited (${signal ?? code}); restarting in ${delay / 1000}s`,
+    );
+    setTimeout(() => {
+      if (!shuttingDown) fork();
+    }, delay);
+  });
+
+  const shutdown = (sig: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    for (const w of Object.values(cluster.workers ?? {})) w?.kill(sig);
+    const deadline = setTimeout(() => process.exit(0), 10_000);
+    deadline.unref();
+    cluster.on('exit', () => {
+      if (Object.keys(cluster.workers ?? {}).length === 0) process.exit(0);
+    });
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  console.log(`API primary ${process.pid}: starting ${workers} workers`);
+}
+
+const WEB_CONCURRENCY = Math.max(
+  1,
+  Math.floor(Number(process.env.WEB_CONCURRENCY ?? 1)) || 1,
+);
+
+if (WEB_CONCURRENCY > 1 && cluster.isPrimary) {
+  startCluster(WEB_CONCURRENCY);
+} else {
+  void bootstrap();
+}

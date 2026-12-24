@@ -115,19 +115,21 @@ export class OfferController {
 
   @Get(':id/timeline')
   @RequirePermission('OFFER_CANDIDATES', 'view')
-  getTimeline(
+  async getTimeline(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    await this.lifecycleService.assertExists(user, id);
     return this.timelineRepo.findByOfferAndOrg(id, user.organizationId);
   }
 
   @Get(':id/versions')
   @RequirePermission('OFFER_CANDIDATES', 'view')
-  getVersions(
+  async getVersions(
     @LoggedInUser() user: LoggedInUserInterface,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    await this.lifecycleService.assertExists(user, id);
     return this.versionRepo.findAllByOfferAndOrg(id, user.organizationId);
   }
 

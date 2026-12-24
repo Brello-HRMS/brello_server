@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { onCacheInvalidation } from '../../common/cache/cache-bus';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, Repository } from 'typeorm';
 
@@ -26,6 +27,11 @@ export interface SetupStatusResponse {
   };
 }
 
+/** Cache-bus name cleared when any table counted by setup status changes. */
+export const ORG_SETUP_STATUS_CACHE_NAME = 'org-setup-status';
+const SETUP_STATUS_CACHE_TTL_MS = 30_000;
+const SETUP_STATUS_CACHE_MAX_ENTRIES = 2_000;
+
 @Injectable()
 export class OrgSetupService {
   constructor(
@@ -45,9 +51,46 @@ export class OrgSetupService {
     private attendanceRuleRepo: Repository<AttendanceRule>,
     @InjectRepository(User)
     private userRepo: Repository<User>,
-  ) {}
+  ) {
+    onCacheInvalidation(ORG_SETUP_STATUS_CACHE_NAME, () =>
+      this.statusCache.clear(),
+    );
+  }
+
+  /**
+   * The web app asks for setup status on every screen; it runs ten counts.
+   * Cached per organisation for a short time and cleared whenever one of the
+   * counted tables is written (OrgSetupStatusCacheSubscriber + cache bus).
+   */
+  private readonly statusCache = new Map<
+    string,
+    { expiresAt: number; value: Promise<SetupStatusResponse> }
+  >();
 
   async getSetupStatus(orgId: string): Promise<SetupStatusResponse> {
+    const now = Date.now();
+    const hit = this.statusCache.get(orgId);
+    if (hit && hit.expiresAt > now) return hit.value;
+    const value = this.computeSetupStatus(orgId);
+    if (this.statusCache.size >= SETUP_STATUS_CACHE_MAX_ENTRIES) {
+      const oldest = this.statusCache.keys().next().value;
+      if (oldest !== undefined) this.statusCache.delete(oldest);
+    }
+    this.statusCache.set(orgId, {
+      expiresAt: now + SETUP_STATUS_CACHE_TTL_MS,
+      value,
+    });
+    value.catch(() => {
+      if (this.statusCache.get(orgId)?.value === value) {
+        this.statusCache.delete(orgId);
+      }
+    });
+    return value;
+  }
+
+  private async computeSetupStatus(
+    orgId: string,
+  ): Promise<SetupStatusResponse> {
     // Platform default departments/designations are copied into every new org on
     // creation (keeping the template's code). Those seeded copies must NOT count as
     // the org having set up depts/designations itself — only user-created records do.

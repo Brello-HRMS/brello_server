@@ -35,6 +35,7 @@ import { ModuleAccess } from '../../app-module/entities/module-access.entity';
 import { Role } from 'src/modules/role/entities/role.entity';
 import { RoleApp } from 'src/modules/role/entities/role-app.entity';
 import { App } from 'src/modules/app/entities/app.entity';
+import { ensureDefaultEmployeeRole } from '../../role/utils/default-employee-role';
 import { AuthService } from 'src/modules/auth/services/auth.service';
 import { AuthResponseDto } from 'src/modules/auth/dto/auth-response.dto';
 import { PlanService } from 'src/modules/plan/services/plan.service';
@@ -137,7 +138,8 @@ export class OrganizationService {
         organization: savedOrg,
         name: dto.name,
         email: user.email,
-        phone: user.phone,
+        // Signup does not require a phone; it can be added on the profile later.
+        phone: user.phone || null,
         industry_type_id: dto.business_type_id || undefined,
         enterprise_id: enterpriseId, // Set common field
       });
@@ -435,6 +437,14 @@ export class OrganizationService {
         }
       }
     }
+
+    // Every organisation needs a self-service Employee role: new hires are
+    // mapped to it, and without it they cannot sign in.
+    await ensureDefaultEmployeeRole(manager, {
+      organizationId,
+      enterpriseId,
+      planId,
+    });
 
     return savedOwnerRole;
   }

@@ -165,4 +165,29 @@ describe('TimesheetService', () => {
     ]);
     expect(result.pagination).toEqual({ page: 1, limit: 10, total: 1 });
   });
+
+  it('getCalendarEntries defaults to the current month', async () => {
+    repo.findForCalendar = jest.fn().mockResolvedValue([]);
+    const now = new Date();
+
+    const res = await service.getCalendarEntries(user, {});
+
+    expect(repo.findForCalendar).toHaveBeenCalledWith(
+      'org-1',
+      'u-1',
+      now.getFullYear(),
+      now.getMonth() + 1,
+    );
+    expect(res).toEqual({
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      calendar: [],
+    });
+  });
+
+  it('getCalendarEntries uses the requested month', async () => {
+    repo.findForCalendar = jest.fn().mockResolvedValue([]);
+    await service.getCalendarEntries(user, { year: 2026, month: 3 });
+    expect(repo.findForCalendar).toHaveBeenCalledWith('org-1', 'u-1', 2026, 3);
+  });
 });

@@ -1,0 +1,10 @@
+{
+  "name": "brello-load-test",
+  "private": true,
+  "type": "module",
+  "description": "Load-test helpers; kept apart from the server dependencies.",
+  "dependencies": {
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.9"
+  }
+}

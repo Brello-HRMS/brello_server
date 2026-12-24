@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { SearchQueryService } from './search-query.service';
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -34,7 +34,7 @@ describe('SearchQueryService', () => {
     recentSearchRepository = {
       findByUser: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockResolvedValue(undefined),
-      deleteById: jest.fn().mockResolvedValue(undefined),
+      deleteById: jest.fn().mockResolvedValue(true),
       clearAll: jest.fn().mockResolvedValue(undefined),
     } as any;
     permissionResolverService = {
@@ -154,6 +154,13 @@ describe('SearchQueryService', () => {
         title: 'Acme Corp',
         route: '/project/clients/c-1',
       });
+    });
+
+    it("404s when the recent search is not the caller's", async () => {
+      (recentSearchRepository as any).deleteById.mockResolvedValueOnce(false);
+      await expect(
+        (service as any).deleteRecentSearch('rs-unknown', user),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('deletes and clears recent searches scoped to user and enterprise', async () => {

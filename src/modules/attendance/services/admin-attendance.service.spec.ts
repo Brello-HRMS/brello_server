@@ -178,4 +178,18 @@ describe('AdminAttendanceService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(recordRepo.create).not.toHaveBeenCalled();
   });
+
+  it('getEmployeeHistory 404s for an employee outside the organisation', async () => {
+    const userRepo = { exists: jest.fn().mockResolvedValue(false) };
+    dataSource.getRepository.mockReturnValueOnce(userRepo);
+    recordRepo.listForEmployee = jest.fn();
+
+    await expect(
+      service.getEmployeeHistory(admin, 'emp-unknown', {} as any),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(userRepo.exists).toHaveBeenCalledWith({
+      where: { id: 'emp-unknown', organization_id: 'org-1' },
+    });
+    expect(recordRepo.listForEmployee).not.toHaveBeenCalled();
+  });
 });

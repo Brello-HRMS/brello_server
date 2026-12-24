@@ -36,3 +36,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.cache/*
 /certs/*
 .env.prod
+
+# Load test sign-ins and results
+test/load/.secrets/
+test/load/results/

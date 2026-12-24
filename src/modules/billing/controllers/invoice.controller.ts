@@ -11,7 +11,6 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
-  NotFoundException,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { LoggedInUser } from '../../../common/decorators/logged-in-user.decorator';
@@ -34,10 +33,9 @@ export class InvoiceController {
   @Get('current')
   @RequirePermission('BILLING', 'view')
   @HttpCode(HttpStatus.OK)
+  /** The open invoice, or null when there is none (not an error). */
   async getCurrent(@LoggedInUser() user: LoggedInUserInterface) {
-    const invoice = await this.invoiceService.findCurrent(user.organizationId);
-    if (!invoice) throw new NotFoundException('No open invoice');
-    return invoice;
+    return (await this.invoiceService.findCurrent(user.organizationId)) ?? null;
   }
 
   @Get()

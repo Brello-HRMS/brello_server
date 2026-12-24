@@ -46,6 +46,10 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { LoggedInUserInterceptor } from './common/interceptors/logged-in-user.interceptor';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { RedisModule } from './common/redis/redis.module';
+import { RedisService } from './common/redis/redis.service';
+import { RedisThrottlerStorage } from './common/redis/redis-throttler.storage';
+import { CacheBusModule } from './common/cache/cache-bus.module';
 
 @Module({
   imports: [
@@ -59,12 +63,19 @@ import { ThrottlerModule } from '@nestjs/throttler';
       useFactory: databaseConfigFactory,
     }),
     ScheduleModule.forRoot(),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 10,
-      },
-    ]),
+    // Rate limits are counted in Redis so they hold across server processes
+    // (WEB_CONCURRENCY workers); in-memory fallback when Redis is down.
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisService],
+      useFactory: (redis: RedisService) => ({
+        throttlers: [{ ttl: 60000, limit: 10 }],
+        storage: new RedisThrottlerStorage(redis),
+      }),
+    }),
+    // Clears in-memory caches (permissions, apps, attendance rules) on every
+    // server process when the data behind them changes.
+    CacheBusModule,
 
     // Feature modules — loaded in dependency order
     // (EnterpriseModule first because OrganizationModule depends on it)

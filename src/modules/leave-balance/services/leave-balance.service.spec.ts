@@ -190,4 +190,28 @@ describe('LeaveBalanceService', () => {
       }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
+
+  it('getBalanceForEmployee 404s for an employee outside the organisation', async () => {
+    const userRepo = { exists: jest.fn().mockResolvedValue(false) };
+    balanceRepo.findForEmployee = jest.fn();
+    const scoped = new LeaveBalanceService(
+      auditContext,
+      dataSource,
+      balanceRepo,
+      ledgerRepo,
+      {} as any,
+      {} as any,
+      userRepo as any,
+      {} as any,
+      notificationService,
+    );
+
+    await expect(
+      scoped.getBalanceForEmployee(user, 'emp-unknown'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(userRepo.exists).toHaveBeenCalledWith({
+      where: { id: 'emp-unknown', organization_id: 'org-1' },
+    });
+    expect(balanceRepo.findForEmployee).not.toHaveBeenCalled();
+  });
 });

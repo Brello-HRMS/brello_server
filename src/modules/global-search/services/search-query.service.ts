@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { LoggedInUser } from '../../auth/interfaces/logged-in-user.interface';
@@ -227,11 +232,14 @@ export class SearchQueryService {
     if (!user?.userId?.trim() || !user?.enterpriseId?.trim()) {
       throw new BadRequestException('Invalid user or enterprise context');
     }
-    await this.recentSearchRepository.deleteById(
+    const deleted = await this.recentSearchRepository.deleteById(
       id,
       user.userId,
       user.enterpriseId,
     );
+    if (!deleted) {
+      throw new NotFoundException('Recent search not found');
+    }
   }
 
   async clearRecentSearches(user: LoggedInUser): Promise<void> {

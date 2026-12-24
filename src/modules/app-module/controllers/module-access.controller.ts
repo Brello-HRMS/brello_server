@@ -11,6 +11,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Query,
 } from '@nestjs/common';
 import { ModuleAccessService } from '../services/module-access.service';
 import {
@@ -18,6 +19,7 @@ import {
   UpdateModuleAccessDto,
   AssignModuleAccessByCodeDto,
   UpdateRolePermissionsListDto,
+  ListModuleAccessQueryDto,
 } from '../dto/module-access.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AccessGuard } from '../../../core/guards/access.guard';
@@ -53,8 +55,11 @@ export class ModuleAccessController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ACCESS_PERMISSIONS', 'view')
-  findAll(@LoggedInUser() user: LoggedInUserInterface) {
-    return this.moduleAccessService.findAll(user);
+  findAll(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Query() query: ListModuleAccessQueryDto,
+  ) {
+    return this.moduleAccessService.findAll(user, query.role_id);
   }
 
   @Get('role/:roleId')

@@ -67,3 +67,9 @@ export class UpdateRolePermissionsListDto {
   @Type(() => UpdateRolePermissionItemDto)
   permissions: UpdateRolePermissionItemDto[];
 }
+
+export class ListModuleAccessQueryDto {
+  @IsOptional()
+  @IsUUID()
+  role_id?: string;
+}

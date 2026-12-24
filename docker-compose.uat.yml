@@ -5,10 +5,18 @@ services:
     image: ghcr.io/brello-hrms/brello_server:uat
     container_name: brello_server_uat
     restart: always
+    # Server-only secrets (CONFIG__section__key=value), created by the deploy.
+    env_file:
+      - brello.secrets.env
     environment:
       APP_ENV: uat
       NODE_ENV: production
       PORT: 8000
+      # API worker processes (Node cluster). 1 = single process, as today.
+      # Raise to the EC2 vCPU count (e.g. 2) to serve more users at once:
+      # cron jobs, rate limits and caches already coordinate through Redis.
+      # Check memory first: each worker uses roughly 200-300 MB.
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - '8000:8000'

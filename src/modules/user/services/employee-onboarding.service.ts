@@ -13,6 +13,9 @@ import { NotificationType } from '../../../common/enums/notification-type.enum';
 import { NotificationService } from '../../notification/services/notification.service';
 import { UserRoleMap } from '../../rbac/entities/user-role-map.entity';
 import { Role } from '../../role/entities/role.entity';
+import { ensureDefaultEmployeeRole } from '../../role/utils/default-employee-role';
+import { Organization } from '../../organization/entities/organization.entity';
+import { OrganizationSubscription } from '../../plan/entities/organization-subscription.entity';
 import { User } from '../entities/user.entity';
 import { UserProfile } from '../entities/user-profile.entity';
 import { EmployeeStatus } from '../enums/user.enum';
@@ -102,6 +105,35 @@ export class EmployeeOnboardingService {
             code: 'EMPLOYEE',
           })
           .getOne());
+    }
+
+    if (!targetRole && !preferredRoleId) {
+      // Organisations set up before the default Employee role existed have
+      // none; create it so the new hire can sign in.
+      const em: EntityManager | undefined =
+        repoProvider instanceof EntityManager
+          ? repoProvider
+          : repoProvider.manager;
+      if (em) {
+        try {
+          const org = await em.findOne(Organization, {
+            where: { id: organizationId },
+          });
+          const sub = await em.findOne(OrganizationSubscription, {
+            where: { organization_id: organizationId, status: Status.ACTIVE },
+            order: { created_at: 'DESC' },
+          });
+          targetRole = await ensureDefaultEmployeeRole(em, {
+            organizationId,
+            enterpriseId: org?.enterprise_id ?? null,
+            planId: sub?.plan_id ?? null,
+          });
+        } catch (err) {
+          this.logger.warn(
+            `Could not create the default Employee role for org ${organizationId}: ${(err as Error).message}`,
+          );
+        }
+      }
     }
 
     if (!targetRole) return null;

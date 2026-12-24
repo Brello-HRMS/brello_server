@@ -288,6 +288,15 @@ export class LeaveBalanceService {
     total_available: number;
     balances: BalanceView[];
   }> {
+    // Past employees' balances stay viewable, so status is not checked here,
+    // but the id must be a person in the caller's organisation.
+    const employeeExists = await this.userRepo.exists({
+      where: { id: employeeId, organization_id: user.organizationId },
+    });
+    if (!employeeExists) {
+      throw new NotFoundException(`Employee ${employeeId} not found`);
+    }
+
     const year = leaveYear ?? this.currentLeaveYear();
     const cycle = this.computeCycle(year);
 

@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   Logger,
+  BadRequestException,
 } from '@nestjs/common';
 import { CreateRoleDto } from '../dto/create-role.dto';
 import { UpdateRoleDto } from '../dto/update-role.dto';
@@ -56,11 +57,18 @@ export class RoleService {
       );
     }
 
-    const { is_system_defined, ...roleData } = createRoleDto;
+    const { is_system_defined, app_ids, ...roleData } = createRoleDto;
+    await this.assertEnterpriseApps(user, app_ids);
     const role = await this.roleRepository.create({
       ...roleData,
       is_system_role: is_system_defined || false,
     });
+    // Without role_apps a role only reaches its primary app, so a role meant
+    // for both the Admin and Employee apps never showed the Employee app.
+    await this.roleAppRepository.syncAppsForRole(
+      role.id,
+      [...new Set([role.app_id, ...(app_ids ?? [])])].filter(Boolean),
+    );
     this.logger.log(`Role created successfully: ${role.id}`);
     this.searchIndexingService.indexRole(
       role,
@@ -120,15 +128,24 @@ export class RoleService {
     });
   }
 
+  /**
+   * Roles of one organisation. Other users always get their own
+   * organisation's roles; platform admins must name the organisation.
+   */
   async findByFilter(
-    organizationId: string,
-    enterpriseId: string,
+    organizationId: string | undefined,
+    enterpriseId: string | undefined,
     user: LoggedInUser,
   ): Promise<Role[]> {
+    if (user.isPlatformAdmin && (!organizationId || !enterpriseId)) {
+      throw new BadRequestException(
+        'organization_id and enterprise_id are required for platform administrators',
+      );
+    }
     const targetOrg = user.isPlatformAdmin
-      ? organizationId
+      ? organizationId!
       : user.organizationId;
-    const targetEnt = user.isPlatformAdmin ? enterpriseId : user.enterpriseId;
+    const targetEnt = user.isPlatformAdmin ? enterpriseId! : user.enterpriseId;
     this.logger.log(
       `Fetching roles for org: ${targetOrg}, enterprise: ${targetEnt}`,
     );
@@ -200,8 +217,10 @@ export class RoleService {
       is_system_defined,
       enterprise_id: _ignoredEnt,
       organization_id: _ignoredOrg,
+      app_ids,
       ...roleData
     } = updateRoleDto;
+    await this.assertEnterpriseApps(user, app_ids);
     const updatedRole = await this.roleRepository.update(id, {
       ...roleData,
       ...(is_system_defined !== undefined
@@ -211,6 +230,21 @@ export class RoleService {
     if (!updatedRole) {
       throw new NotFoundException(
         `Role with ID '${id}' not found after update`,
+      );
+    }
+
+    if (app_ids?.length || roleData.app_id) {
+      await this.roleAppRepository.syncAppsForRole(
+        id,
+        [
+          ...new Set([
+            updatedRole.app_id,
+            ...(app_ids ??
+              (await this.roleAppRepository.findByRoleId(id)).map(
+                (ra) => ra.app_id,
+              )),
+          ]),
+        ].filter(Boolean),
       );
     }
 
@@ -240,6 +274,26 @@ export class RoleService {
 
     this.searchIndexingService.removeRole(id, user.enterpriseId);
     this.logger.log(`Role soft deleted successfully: ${id}`);
+  }
+
+  /** Org admins may only attach apps their enterprise subscribes to. */
+  private async assertEnterpriseApps(
+    user: LoggedInUser,
+    appIds?: string[],
+  ): Promise<void> {
+    if (!appIds?.length || user.isPlatformAdmin || !user.enterpriseId) return;
+    const allowed = new Set(
+      await this.roleAppRepository.filterEnterpriseApps(
+        user.enterpriseId,
+        appIds,
+      ),
+    );
+    const unknown = appIds.filter((id) => !allowed.has(id));
+    if (unknown.length) {
+      throw new BadRequestException(
+        'One or more selected apps are not part of your subscription.',
+      );
+    }
   }
 
   async findPlatformRoles(user: LoggedInUser): Promise<Role[]> {

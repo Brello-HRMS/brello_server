@@ -333,6 +333,16 @@ export class AdminAttendanceService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
+    const userRepo = this.dataSource?.getRepository?.(User);
+    if (userRepo && typeof userRepo.exists === 'function') {
+      const employeeExists = await userRepo.exists({
+        where: { id: employeeId, organization_id: user.organizationId },
+      });
+      if (!employeeExists) {
+        throw new NotFoundException('Employee not found in this organization.');
+      }
+    }
+
     const { data, total } = await this.recordRepo.listForEmployee(
       user.organizationId,
       employeeId,

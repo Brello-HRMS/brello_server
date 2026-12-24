@@ -70,6 +70,20 @@ export class RedisService implements OnModuleDestroy {
     return res === 'OK';
   }
 
+  /** True when the connection is up and commands run immediately. */
+  isReady(): boolean {
+    return this.publisher.status === 'ready';
+  }
+
+  /** Runs a Lua script atomically on the server. */
+  async evalScript(
+    script: string,
+    keys: string[],
+    args: Array<string | number>,
+  ): Promise<unknown> {
+    return this.publisher.eval(script, keys.length, ...keys, ...args);
+  }
+
   async del(key: string): Promise<void> {
     await this.publisher.del(key);
   }

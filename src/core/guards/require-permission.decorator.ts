@@ -24,8 +24,35 @@ export interface PermissionRequirement {
 export const RequirePermission = (
   moduleCode: string | string[],
   actionName: string | string[],
-): MethodDecorator & ClassDecorator =>
-  SetMetadata(PERMISSION_KEY, {
+): MethodDecorator & ClassDecorator => {
+  recordCheckedPermission(moduleCode, actionName);
+  return SetMetadata(PERMISSION_KEY, {
     moduleCode,
     actionName,
   } as PermissionRequirement);
+};
+
+/**
+ * Every (module code → action names) pair some route checks, filled in as the
+ * controllers load. The role permission editor uses it to hide actions that
+ * nothing checks (e.g. "Dashboard – Clone").
+ */
+const checkedPermissions = new Map<string, Set<string>>();
+
+function recordCheckedPermission(
+  moduleCode: string | string[],
+  actionName: string | string[],
+): void {
+  const codes = Array.isArray(moduleCode) ? moduleCode : [moduleCode];
+  const actions = Array.isArray(actionName) ? actionName : [actionName];
+  for (const code of codes) {
+    const set = checkedPermissions.get(code) ?? new Set<string>();
+    for (const action of actions) set.add(action.toLowerCase());
+    checkedPermissions.set(code, set);
+  }
+}
+
+/** Action names (lower case) that server routes check for a module code. */
+export function getServerCheckedActions(moduleCode: string): Set<string> {
+  return checkedPermissions.get(moduleCode) ?? new Set<string>();
+}

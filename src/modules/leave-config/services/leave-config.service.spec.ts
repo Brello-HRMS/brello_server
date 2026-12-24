@@ -269,16 +269,14 @@ describe('LeaveConfigService', () => {
       );
     });
 
-    it('findCurrent returns current org config or throws NotFoundException', async () => {
+    it('findCurrent returns current org config, or null before setup', async () => {
       const cfg = { id: 'lc-current' };
       configRepo.findCurrent.mockResolvedValueOnce(cfg);
       await expect(service.findCurrent(user)).resolves.toBe(cfg);
       expect(configRepo.findCurrent).toHaveBeenCalledWith('org-1');
 
       configRepo.findCurrent.mockResolvedValueOnce(null);
-      await expect(service.findCurrent(user)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(service.findCurrent(user)).resolves.toBeNull();
     });
   });
 });

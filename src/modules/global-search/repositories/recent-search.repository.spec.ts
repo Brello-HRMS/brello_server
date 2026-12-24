@@ -68,6 +68,17 @@ describe('RecentSearchRepository', () => {
     expect(dataSource.query).not.toHaveBeenCalled();
   });
 
+  it('reports whether deleteById removed a row', async () => {
+    dataSource.query.mockResolvedValueOnce([[{ id: 'rs-1' }], 1]);
+    await expect(repo.deleteById('rs-1', 'user-1', 'ent-1')).resolves.toBe(
+      true,
+    );
+    dataSource.query.mockResolvedValueOnce([[], 0]);
+    await expect(repo.deleteById('rs-x', 'user-1', 'ent-1')).resolves.toBe(
+      false,
+    );
+  });
+
   it('clamps findByUser limit between 1 and 50', async () => {
     await repo.findByUser('user-1', 'ent-1', -4);
     expect(dataSource.query.mock.calls[0][1][2]).toBe(1);

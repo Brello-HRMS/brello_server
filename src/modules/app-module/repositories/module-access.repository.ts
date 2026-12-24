@@ -18,11 +18,28 @@ export class ModuleAccessRepository {
     return this.repository.save(moduleAccess);
   }
 
-  async findAll(): Promise<ModuleAccess[]> {
-    return this.repository.find({
-      relations: ['role', 'module', 'action'],
-      order: { created_at: 'DESC' },
-    });
+  /**
+   * Module-access rows, narrowed in SQL: to one organisation's roles and/or
+   * one role. With no filter every row is returned (platform admins only).
+   */
+  async findAll(
+    filter: { organizationId?: string; roleId?: string } = {},
+  ): Promise<ModuleAccess[]> {
+    const qb = this.repository
+      .createQueryBuilder('ma')
+      .leftJoinAndSelect('ma.role', 'role')
+      .leftJoinAndSelect('ma.module', 'module')
+      .leftJoinAndSelect('ma.action', 'action')
+      .orderBy('ma.created_at', 'DESC');
+    if (filter.organizationId) {
+      qb.andWhere('role.organization_id = :organizationId', {
+        organizationId: filter.organizationId,
+      });
+    }
+    if (filter.roleId) {
+      qb.andWhere('ma.role_id = :roleId', { roleId: filter.roleId });
+    }
+    return qb.getMany();
   }
 
   async findOneById(id: string): Promise<ModuleAccess> {

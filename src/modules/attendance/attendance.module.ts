@@ -41,6 +41,7 @@ import { AttendanceService } from './services/attendance.service';
 import { AdminAttendanceService } from './services/admin-attendance.service';
 import { RemoteApprovalService } from './services/remote-approval.service';
 import { AttendanceRuleResolverService } from './services/attendance-rule-resolver.service';
+import { AttendanceRuleCacheSubscriber } from './subscribers/attendance-rule-cache.subscriber';
 import { ShiftController } from './controllers/shift.controller';
 import { WeeklyOffController } from './controllers/weekly-off.controller';
 import { AttendanceRuleController } from './controllers/attendance-rule.controller';
@@ -93,6 +94,7 @@ import { RbacModule } from '../rbac/rbac.module';
     AdminAttendanceService,
     RemoteApprovalService,
     AttendanceRuleResolverService,
+    AttendanceRuleCacheSubscriber,
     AttendanceMaterializationService,
     AttendanceCronService,
     AutoCheckoutService,

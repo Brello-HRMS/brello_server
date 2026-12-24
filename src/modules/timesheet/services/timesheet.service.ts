@@ -463,11 +463,14 @@ export class TimesheetService {
     user: LoggedInUser,
     query: TimesheetCalendarQueryDto,
   ) {
+    const now = new Date();
+    const year = query.year ?? now.getFullYear();
+    const month = query.month ?? now.getMonth() + 1;
     const rows = await this.timesheetRepository.findForCalendar(
       user.organizationId,
       user.userId,
-      query.year,
-      query.month,
+      year,
+      month,
     );
 
     // Group by date so the frontend can map entries onto calendar slots
@@ -494,7 +497,7 @@ export class TimesheetService {
       })),
     }));
 
-    return { year: query.year, month: query.month, calendar: grouped };
+    return { year, month, calendar: grouped };
   }
 
   // ─── Dashboard ─────────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -83,6 +84,14 @@ export class UserRoleMapService {
     userId: string,
     user: LoggedInUser,
   ): Promise<UserRoleMap[]> {
+    const userExists = await this.userRepo.exists({
+      where: user.isPlatformAdmin
+        ? { id: userId }
+        : { id: userId, organization_id: user.organizationId },
+    });
+    if (!userExists) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
     return this.userRoleMapRepository.findByUserId(userId, user.organizationId);
   }
 

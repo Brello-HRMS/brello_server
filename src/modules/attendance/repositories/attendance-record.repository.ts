@@ -127,9 +127,22 @@ export class AttendanceRecordRepository {
       .andWhere('r.is_deleted = false');
 
     if (filters.year) {
-      qb.andWhere('EXTRACT(YEAR FROM r.date) = :year', { year: filters.year });
-    }
-    if (filters.month) {
+      // A date range (not EXTRACT) lets Postgres use the
+      // (organization_id, employee_id, date) index.
+      const year = Number(filters.year);
+      const month = filters.month ? Number(filters.month) : null;
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const start = month ? `${year}-${pad(month)}-01` : `${year}-01-01`;
+      const end = month
+        ? month === 12
+          ? `${year + 1}-01-01`
+          : `${year}-${pad(month + 1)}-01`
+        : `${year + 1}-01-01`;
+      qb.andWhere('r.date >= :startDate AND r.date < :endDate', {
+        startDate: start,
+        endDate: end,
+      });
+    } else if (filters.month) {
       qb.andWhere('EXTRACT(MONTH FROM r.date) = :month', {
         month: filters.month,
       });

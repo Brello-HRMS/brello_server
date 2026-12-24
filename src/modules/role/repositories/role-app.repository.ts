@@ -10,6 +10,20 @@ export class RoleAppRepository {
     private readonly repository: Repository<RoleApp>,
   ) {}
 
+  /** The subset of appIds that the enterprise subscribes to (active). */
+  async filterEnterpriseApps(
+    enterpriseId: string,
+    appIds: string[],
+  ): Promise<string[]> {
+    if (!appIds.length) return [];
+    const rows: Array<{ app_id: string }> = await this.repository.manager.query(
+      `SELECT app_id FROM enterprise_app
+        WHERE enterprise_id = $1 AND status = 'ACTIVE' AND app_id = ANY($2::uuid[])`,
+      [enterpriseId, appIds],
+    );
+    return rows.map((r) => r.app_id);
+  }
+
   async findByRoleId(roleId: string): Promise<RoleApp[]> {
     return this.repository.find({
       where: { role_id: roleId },

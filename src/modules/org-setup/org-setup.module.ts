@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { RbacModule } from '../rbac/rbac.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OrgSetupController } from './org-setup.controller';
+import { OrgSetupStatusCacheSubscriber } from './subscribers/org-setup-status-cache.subscriber';
 import { OrgSetupService } from './org-setup.service';
 
 import { Department } from '../departments/entities/department.entity';
@@ -31,7 +32,7 @@ import { OrgSetupCron } from './org-setup.cron';
     RbacModule,
   ],
   controllers: [OrgSetupController],
-  providers: [OrgSetupService, OrgSetupCron],
+  providers: [OrgSetupService, OrgSetupCron, OrgSetupStatusCacheSubscriber],
   exports: [OrgSetupService],
 })
 export class OrgSetupModule {}

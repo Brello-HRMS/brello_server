@@ -266,4 +266,15 @@ describe('OfferLifecycleService', () => {
       withPreview.previewLetter(user, { candidate_id: 'cand-1' }),
     ).rejects.toThrow('Choose a letter template');
   });
+
+  it('assertExists 404s for an offer outside the organisation', async () => {
+    offerRepo.findOneByOrg = jest.fn().mockResolvedValue(null);
+    await expect(
+      service.assertExists(user, 'offer-unknown'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(offerRepo.findOneByOrg).toHaveBeenCalledWith(
+      'offer-unknown',
+      user.organizationId,
+    );
+  });
 });

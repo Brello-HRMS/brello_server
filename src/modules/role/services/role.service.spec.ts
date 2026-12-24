@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -55,6 +56,7 @@ describe('RoleService', () => {
     findByRoleId: jest.Mock;
     syncAppsForRole: jest.Mock;
     deleteByRoleId: jest.Mock;
+    filterEnterpriseApps: jest.Mock;
   };
   let searchIndexingService: {
     indexRole: jest.Mock;
@@ -104,6 +106,7 @@ describe('RoleService', () => {
       findByRoleId: jest.fn().mockResolvedValue([]),
       syncAppsForRole: jest.fn().mockResolvedValue(undefined),
       deleteByRoleId: jest.fn().mockResolvedValue(undefined),
+      filterEnterpriseApps: jest.fn().mockResolvedValue([]),
     };
     searchIndexingService = {
       indexRole: jest.fn(),
@@ -122,6 +125,40 @@ describe('RoleService', () => {
   });
 
   describe('create', () => {
+    it('links every chosen app, and refuses apps outside the subscription', async () => {
+      roleAppRepository.filterEnterpriseApps.mockResolvedValue([
+        'app-admin',
+        'app-emp',
+      ]);
+      roleRepository.create.mockImplementation((data: any) =>
+        Promise.resolve({ id: 'role-new', ...data }),
+      );
+      await service.create(
+        {
+          name: 'Staff',
+          app_id: 'app-admin',
+          app_ids: ['app-admin', 'app-emp'],
+        } as CreateRoleDto,
+        regularUser,
+      );
+      expect(roleAppRepository.syncAppsForRole).toHaveBeenCalledWith(
+        'role-new',
+        ['app-admin', 'app-emp'],
+      );
+
+      roleAppRepository.filterEnterpriseApps.mockResolvedValue(['app-admin']);
+      await expect(
+        service.create(
+          {
+            name: 'Other',
+            app_id: 'app-admin',
+            app_ids: ['app-admin', 'app-work'],
+          } as CreateRoleDto,
+          regularUser,
+        ),
+      ).rejects.toThrow('not part of your subscription');
+    });
+
     it('creates a role scoped to user enterprise and org and indexes it', async () => {
       const dto = {
         name: 'HR Manager',
@@ -263,6 +300,28 @@ describe('RoleService', () => {
       expect(roleRepository.findByFilter).toHaveBeenCalledWith(
         regularUser.organizationId,
         regularUser.enterpriseId,
+      );
+    });
+
+    it('defaults to the caller organisation when no ids are passed', async () => {
+      await service.findByFilter(undefined, undefined, regularUser);
+
+      expect(roleRepository.findByFilter).toHaveBeenCalledWith(
+        regularUser.organizationId,
+        regularUser.enterpriseId,
+      );
+    });
+
+    it('requires both ids from platform admins', async () => {
+      await expect(
+        service.findByFilter(undefined, 'ent-1', platformAdmin),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(roleRepository.findByFilter).not.toHaveBeenCalled();
+
+      await service.findByFilter('org-9', 'ent-9', platformAdmin);
+      expect(roleRepository.findByFilter).toHaveBeenCalledWith(
+        'org-9',
+        'ent-9',
       );
     });
   });

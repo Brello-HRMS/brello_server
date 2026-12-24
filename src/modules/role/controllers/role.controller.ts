@@ -55,8 +55,10 @@ export class RoleController {
   @HttpCode(HttpStatus.OK)
   @RequirePermission('ACCESS_ROLES', 'view')
   findByFilter(
-    @Query('organization_id', ParseUUIDPipe) organizationId: string,
-    @Query('enterprise_id', ParseUUIDPipe) enterpriseId: string,
+    @Query('organization_id', new ParseUUIDPipe({ optional: true }))
+    organizationId: string | undefined,
+    @Query('enterprise_id', new ParseUUIDPipe({ optional: true }))
+    enterpriseId: string | undefined,
     @LoggedInUser() user: LoggedInUserInterface,
   ) {
     return this.roleService.findByFilter(organizationId, enterpriseId, user);

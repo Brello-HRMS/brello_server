@@ -97,22 +97,29 @@ export class RecentSearchRepository {
     );
   }
 
+  /** Deletes one of the user's recent searches; false when none matched. */
   async deleteById(
     id: string,
     userId: string,
     enterpriseId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!id?.trim() || !userId?.trim() || !enterpriseId?.trim()) {
-      return;
+      return false;
     }
     const tableName = this.getTableName();
-    await this.dataSource.query(
+    const result: unknown = await this.dataSource.query(
       `
       DELETE FROM ${tableName}
       WHERE id = $1 AND user_id = $2 AND enterprise_id = $3
+      RETURNING id
       `,
       [id, userId, enterpriseId],
     );
+    // Postgres DELETE results come back as [rows, rowCount].
+    if (Array.isArray(result) && Array.isArray(result[0])) {
+      return result[0].length > 0;
+    }
+    return Array.isArray(result) && result.length > 0;
   }
 
   async clearAll(userId: string, enterpriseId: string): Promise<void> {

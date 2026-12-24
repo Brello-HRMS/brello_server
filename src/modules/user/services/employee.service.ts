@@ -410,15 +410,12 @@ export class EmployeeService {
       }
     }
 
-    let profileData: UserProfile | null = null;
-    if (user.user_profile_id) {
-      // Assuming findById on profile repo handles relations
-      profileData = await this.profileRepository.findByUserId(user.id);
-    }
-
-    let roles: Array<{ id: string; name: string; code?: string | null }> = [];
-    try {
-      if (this.dataSource?.getRepository) {
+    // Profile and roles are independent: load them together.
+    const loadRoles = async (): Promise<
+      Array<{ id: string; name: string; code?: string | null }>
+    > => {
+      try {
+        if (!this.dataSource?.getRepository) return [];
         const urmRepo = this.dataSource.getRepository(UserRoleMap);
         const roleMaps = await urmRepo.find({
           where: {
@@ -429,17 +426,26 @@ export class EmployeeService {
           },
           relations: ['role'],
         });
-        roles = roleMaps
+        return roleMaps
           .filter((m) => m.role && m.role.status === Status.ACTIVE)
           .map((m) => ({
             id: m.role.id,
             name: m.role.name,
             code: m.role.code ?? null,
           }));
+      } catch {
+        return [];
       }
-    } catch {
-      roles = [];
-    }
+    };
+    const [profileData, roles]: [
+      UserProfile | null,
+      Array<{ id: string; name: string; code?: string | null }>,
+    ] = await Promise.all([
+      user.user_profile_id
+        ? this.profileRepository.findByUserId(user.id)
+        : Promise.resolve(null),
+      loadRoles(),
+    ]);
 
     return {
       id: user.id,

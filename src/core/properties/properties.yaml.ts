@@ -7,6 +7,38 @@ const YAML_CONFIG = `${APP_ENV}.properties.yaml`;
 
 const DEV_RESEND_KEY = 're_' + 'PimKrdnn_KGLW1fz22raRdcgKK2WK1CFa';
 
+/**
+ * Lets the environment supply any setting, so secrets need not live in the
+ * YAML files (which are committed and copied into the Docker image).
+ * `CONFIG__smtp__password=…` sets `smtp.password`;
+ * `CONFIG__db__postgres__DB_PASSWORD=…` sets `db.postgres.DB_PASSWORD`.
+ * Keys are matched case-insensitively against the YAML; new keys keep the
+ * case given.
+ */
+export function applyEnvOverrides(
+  config: Record<string, any>,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  for (const [name, value] of Object.entries(env)) {
+    if (!name.startsWith('CONFIG__') || value === undefined) continue;
+    const path = name.slice('CONFIG__'.length).split('__').filter(Boolean);
+    if (!path.length) continue;
+    let node: Record<string, any> = config;
+    for (let i = 0; i < path.length; i++) {
+      const key =
+        Object.keys(node).find(
+          (k) => k.toLowerCase() === path[i].toLowerCase(),
+        ) ?? path[i];
+      if (i === path.length - 1) {
+        node[key] = value;
+      } else {
+        if (typeof node[key] !== 'object' || node[key] === null) node[key] = {};
+        node = node[key];
+      }
+    }
+  }
+}
+
 export default () => {
   const possiblePaths = [
     ...(process.env.CONFIG_FILE_PATH ? [process.env.CONFIG_FILE_PATH] : []),
@@ -24,6 +56,7 @@ export default () => {
         any
       >;
       if (config) {
+        applyEnvOverrides(config);
         if (
           !config.resend ||
           !config.resend.api_key ||

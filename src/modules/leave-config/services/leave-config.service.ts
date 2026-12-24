@@ -169,13 +169,8 @@ export class LeaveConfigService {
   /**
    * Retrieves the current/latest leave configuration for the user's organization.
    */
-  async findCurrent(user: LoggedInUser): Promise<LeaveConfig> {
-    const config = await this.configRepo.findCurrent(user.organizationId);
-    if (!config) {
-      throw new NotFoundException(
-        `No leave configuration found for the organization`,
-      );
-    }
-    return config;
+  /** The organisation's leave setup, or null before one has been created. */
+  async findCurrent(user: LoggedInUser): Promise<LeaveConfig | null> {
+    return (await this.configRepo.findCurrent(user.organizationId)) ?? null;
   }
 }

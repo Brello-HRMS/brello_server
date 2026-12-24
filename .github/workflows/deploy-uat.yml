@@ -74,6 +74,11 @@ jobs:
 
             curl -sSL https://raw.githubusercontent.com/${{ github.repository }}/uat/docker-compose.uat.yml -o docker-compose.uat.yml
 
+            # Secrets live on the server, not in git: CONFIG__section__key=value
+            # lines in this file override the committed properties YAML.
+            touch brello.secrets.env
+            chmod 600 brello.secrets.env
+
             docker compose -f docker-compose.uat.yml pull
 
             # Apply pending migrations with the new image before swapping containers.
