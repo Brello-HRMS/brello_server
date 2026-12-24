@@ -3,7 +3,7 @@ import {
   buildPostgresDataSourceOptions,
   databaseConfigFactory,
 } from './database.config';
-import { AppDataSource } from './data-source';
+import { AppDataSource, withSchemaSearchPath } from './data-source';
 
 describe('databaseConfigFactory & AppDataSource', () => {
   it('enables synchronize in dev by default and configures migrations', () => {
@@ -59,5 +59,22 @@ describe('databaseConfigFactory & AppDataSource', () => {
       'typeorm_migrations',
     );
     expect(AppDataSource.options.migrations).toHaveLength(1);
+  });
+
+  it('points the migration CLI search_path at the app schema', () => {
+    const options = withSchemaSearchPath({
+      type: 'postgres',
+      schema: 'brello_v3',
+      extra: { max: 5 },
+    });
+    expect(options.extra).toEqual({
+      max: 5,
+      options: '-c search_path=brello_v3,public',
+    });
+  });
+
+  it('leaves options alone when no schema is set', () => {
+    const base = { type: 'postgres' as const, extra: { max: 5 } };
+    expect(withSchemaSearchPath(base)).toBe(base);
   });
 });

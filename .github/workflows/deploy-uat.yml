@@ -75,6 +75,15 @@ jobs:
             curl -sSL https://raw.githubusercontent.com/${{ github.repository }}/uat/docker-compose.uat.yml -o docker-compose.uat.yml
 
             docker compose -f docker-compose.uat.yml pull
+
+            # Apply pending migrations with the new image before swapping containers.
+            # set -e stops the deploy here if one fails, so the old container keeps
+            # serving and the schema is not left half-applied (TypeORM wraps the run
+            # in one transaction). The CLI DataSource sets search_path to the app
+            # schema (brello_v3), so unqualified table names land in the right place.
+            echo "🗄️ Running database migrations..."
+            docker compose -f docker-compose.uat.yml run --rm --no-deps app npm run migration:run:dist
+
             GEMINI_API_KEY="${{ secrets.GEMINI_API_KEY }}" docker compose -f docker-compose.uat.yml up -d --remove-orphans
 
             docker image prune -f

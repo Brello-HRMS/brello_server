@@ -24,7 +24,9 @@
     "migration:create": "npx typeorm migration:create",
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
-    "migration:show": "npm run typeorm -- migration:show"
+    "migration:show": "npm run typeorm -- migration:show",
+    "migration:run:dist": "typeorm -d dist/config/data-source.js migration:run",
+    "migration:show:dist": "typeorm -d dist/config/data-source.js migration:show"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1000.0",

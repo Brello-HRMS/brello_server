@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
+import { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import loadProperties from '../core/properties/properties.yaml';
 import { buildPostgresDataSourceOptions } from './database.config';
 
@@ -14,7 +15,29 @@ export function createAppDataSource(): DataSource {
   }
 
   const configService = new ConfigService(properties);
-  return new DataSource(buildPostgresDataSourceOptions(configService));
+  const options = buildPostgresDataSourceOptions(
+    configService,
+  ) as PostgresConnectionOptions;
+  return new DataSource(withSchemaSearchPath(options));
+}
+
+/**
+ * Migrations use unqualified table names. Without this the server's default
+ * search_path ("$user", public) sends them to `public` instead of the app's
+ * schema (e.g. brello_v3 on uat), so they fail or silently do nothing.
+ * Only the migration CLI uses this DataSource, so the app itself is unchanged.
+ */
+export function withSchemaSearchPath(
+  options: PostgresConnectionOptions,
+): PostgresConnectionOptions {
+  if (!options.schema) return options;
+  return {
+    ...options,
+    extra: {
+      ...options.extra,
+      options: `-c search_path=${options.schema},public`,
+    },
+  };
 }
 
 /**
