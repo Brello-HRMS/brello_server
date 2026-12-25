@@ -66,19 +66,19 @@ export class FixNewOrgSetupDefaults1797420000000 implements MigrationInterface {
       const { app_id: workAppId, module_id: workModuleId } = work[0];
       await queryRunner.query(
         `INSERT INTO "plan_app" ("plan_id", "app_id", "is_active", "status")
-         SELECT p."id", $1, true, 'ACTIVE' FROM "plan" p WHERE p."status" = 'ACTIVE'
+         SELECT p."id", $1::uuid, true, 'ACTIVE' FROM "plan" p WHERE p."status" = 'ACTIVE'
          ON CONFLICT ("plan_id", "app_id") DO UPDATE SET "is_active" = true, "status" = 'ACTIVE'`,
         [workAppId],
       );
       await queryRunner.query(
         `INSERT INTO "plan_module" ("plan_id", "module_id", "enabled", "status")
-         SELECT p."id", $1, true, 'ACTIVE' FROM "plan" p WHERE p."status" = 'ACTIVE'
+         SELECT p."id", $1::uuid, true, 'ACTIVE' FROM "plan" p WHERE p."status" = 'ACTIVE'
          ON CONFLICT ("plan_id", "module_id") DO UPDATE SET "enabled" = true, "status" = 'ACTIVE'`,
         [workModuleId],
       );
       await queryRunner.query(
         `INSERT INTO "plan_module_action" ("plan_id", "module_id", "action_id", "enabled", "status")
-         SELECT p."id", $1, ac."id", true, 'ACTIVE'
+         SELECT p."id", $1::uuid, ac."id", true, 'ACTIVE'
            FROM "plan" p CROSS JOIN "actions" ac
           WHERE p."status" = 'ACTIVE' AND ac."status" = 'ACTIVE'
          ON CONFLICT ("plan_id", "module_id", "action_id") DO UPDATE SET "enabled" = true, "status" = 'ACTIVE'`,
@@ -87,18 +87,21 @@ export class FixNewOrgSetupDefaults1797420000000 implements MigrationInterface {
       // Enterprises of organisations subscribed to an active plan
       await queryRunner.query(
         `INSERT INTO "enterprise_app" ("enterprise_id", "app_id", "status")
-         SELECT DISTINCT o."enterprise_id", $1, 'ACTIVE'
-           FROM "organizations" o
-           JOIN "organization_subscription" s ON s."organization_id" = o."id" AND s."status" = 'ACTIVE'
-           JOIN "plan" p ON p."id" = s."plan_id" AND p."status" = 'ACTIVE'
-          WHERE o."enterprise_id" IS NOT NULL
+         SELECT e."id", $1::uuid, 'ACTIVE'
+           FROM "enterprise" e
+          WHERE EXISTS (
+            SELECT 1 FROM "organizations" o
+              JOIN "organization_subscription" s ON s."organization_id" = o."id" AND s."status" = 'ACTIVE'
+              JOIN "plan" p ON p."id" = s."plan_id" AND p."status" = 'ACTIVE'
+             WHERE o."enterprise_id" = e."id"
+          )
          ON CONFLICT ("enterprise_id", "app_id") DO UPDATE SET "status" = 'ACTIVE'`,
         [workAppId],
       );
       // Owners get every module of their plan's apps, so linking the app is enough.
       await queryRunner.query(
         `INSERT INTO "role_apps" ("role_id", "app_id")
-         SELECT r."id", $1 FROM "role" r
+         SELECT r."id", $1::uuid FROM "role" r
           WHERE r."organization_id" IS NOT NULL AND r."status" = 'ACTIVE'
             AND UPPER(COALESCE(r."code", r."name")) = 'OWNER'
             AND NOT EXISTS (
@@ -140,7 +143,7 @@ export class FixNewOrgSetupDefaults1797420000000 implements MigrationInterface {
       `INSERT INTO "user_role_map" ("user_id", "role_id", "organization_id")
        SELECT u."id", r."id", u."organization_id"
          FROM "users" u
-         JOIN "user_profile" up ON up."user_id" = u."id"
+         JOIN "user_profile" up ON up."id" = u."user_profile_id"
          JOIN LATERAL (
            SELECT r2."id" FROM "role" r2
             WHERE r2."organization_id" = u."organization_id" AND r2."status" = 'ACTIVE'
