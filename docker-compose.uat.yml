@@ -17,9 +17,34 @@ services:
       # cron jobs, rate limits and caches already coordinate through Redis.
       # Check memory first: each worker uses roughly 200-300 MB.
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      # Error lines (server, browser, crashes) are also kept as
+      # logs/errors-YYYY-MM-DD.jsonl on the host for 14 days, so they survive
+      # deploys. Search them with: grep or jq on ~/apps/brello_server/logs.
+      LOG_DIR: /app/logs
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - '8000:8000'
+    volumes:
+      - ./logs:/app/logs
+    # Docker's own log files: capped so they can't fill the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: '20m'
+        max-file: '10'
+    # Marks the container unhealthy when the API or its database stops answering.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     depends_on:
       - redis
 

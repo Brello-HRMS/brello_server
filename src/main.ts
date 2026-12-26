@@ -1,5 +1,5 @@
 import cluster from 'node:cluster';
-import { timingSafeEqual } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+import { writeErrorLog } from './common/logging/error-log';
 import { ConfigService } from '@nestjs/config';
 import { createBullBoard } from '@bull-board/api';
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
@@ -16,6 +17,26 @@ import { Queue } from 'bullmq';
 import { QUEUE_TOKENS } from './modules/queue/queue.constants';
 
 // Bootstrap Application - Initializes and configures the NestJS application
+// Errors outside any request (a timer, a queue callback) would otherwise be
+// lost or crash the process without a searchable log line.
+process.on('unhandledRejection', (reason) => {
+  writeErrorLog({
+    type: 'process_error',
+    message: `Unhandled promise rejection: ${reason instanceof Error ? reason.message : String(reason)}`,
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+process.on('uncaughtException', (err) => {
+  writeErrorLog({
+    type: 'process_error',
+    message: `Uncaught exception: ${err.message}`,
+    stack: err.stack,
+  });
+  // State is unknown after an uncaught exception: exit and let Docker or the
+  // cluster primary restart this process.
+  process.exit(1);
+});
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
@@ -28,6 +49,18 @@ async function bootstrap() {
 
   // Cookie parser — required for reading HttpOnly refresh token cookies
   app.use(cookieParser());
+
+  // Every request gets an id (kept from X-Request-Id when a proxy sets one).
+  // It is returned in the X-Request-Id header and in error responses, and is
+  // written to every error log line, so a reported error can be found.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const incoming = req.header('x-request-id');
+    const id =
+      incoming && /^[\w.-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+    (req as Request & { requestId?: string }).requestId = id;
+    res.setHeader('X-Request-Id', id);
+    next();
+  });
 
   const config: ConfigService = app.get(ConfigService);
   const isProduction =
@@ -50,6 +83,7 @@ async function bootstrap() {
   app.enableCors({
     origin: parsedOrigins?.length ? parsedOrigins : isProduction ? false : true,
     credentials: true,
+    exposedHeaders: ['X-Request-Id'],
   });
 
   // Global validation pipe

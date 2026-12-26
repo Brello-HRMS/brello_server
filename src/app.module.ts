@@ -51,10 +51,15 @@ import { RedisService } from './common/redis/redis.service';
 import { RedisThrottlerStorage } from './common/redis/redis-throttler.storage';
 import { CacheBusModule } from './common/cache/cache-bus.module';
 
+import { HealthModule } from './modules/health/health.module';
+
 @Module({
   imports: [
     // Load YAML properties first (makes ConfigService available globally)
     PropertiesModule,
+
+    // GET /health for load balancers, Docker and uptime monitors
+    HealthModule,
 
     // TypeORM uses ConfigService to read db.postgres.* from YAML
     TypeOrmModule.forRootAsync({

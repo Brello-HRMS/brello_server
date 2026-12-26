@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { writeErrorLog } from '../logging/error-log';
 
 /**
  * Global exception filter that formats all HTTP and database errors into
@@ -78,10 +79,33 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
     }
 
-    this.logger.error(
-      `HTTP ${status} Error: ${JSON.stringify(message)} - Path: ${request.url}`,
-      exception instanceof Error ? exception.stack : undefined,
-    );
+    const requestId: string | undefined = request.requestId;
+    if (Number(status) >= 500) {
+      // Server faults: one searchable JSON line with everything needed to
+      // find and reproduce it. The original error stays in the log only.
+      writeErrorLog({
+        type: 'server_error',
+        message:
+          exception instanceof Error
+            ? exception.message
+            : JSON.stringify(message),
+        requestId,
+        method: request.method,
+        // No query string: it can carry tokens.
+        path: String(request.originalUrl ?? request.url).split('?')[0],
+        status,
+        errorCode,
+        userId: request.user?.userId,
+        organizationId: request.user?.organizationId,
+        stack: exception instanceof Error ? exception.stack : undefined,
+      });
+    } else {
+      // Client mistakes (validation, not found, no access) are normal
+      // traffic: one short line, no stack.
+      this.logger.warn(
+        `HTTP ${status} ${errorCode} ${request.method} ${String(request.url).split('?')[0]} [${requestId ?? '-'}]: ${JSON.stringify(message)}`,
+      );
+    }
 
     response.status(status).json({
       success: false,
@@ -91,6 +115,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       path: request.url,
       message,
       errorCode,
+      requestId,
     });
   }
 }
