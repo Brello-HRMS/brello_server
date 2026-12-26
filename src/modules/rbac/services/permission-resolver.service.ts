@@ -33,6 +33,11 @@ export interface ResolvedModule {
   actions: Set<string>;
   icon?: string;
   path?: string;
+  /** Menu layout; null/absent when the module isn't arranged */
+  menu_parent_id?: string | null;
+  menu_label?: string | null;
+  menu_order?: number | null;
+  menu_area?: string | null;
 }
 
 export interface PermissionResult {
@@ -40,6 +45,11 @@ export interface PermissionResult {
   permissions: Map<string, Set<string>>;
   /** All resolved modules with their accessible actions */
   modules: ResolvedModule[];
+  /**
+   * Menu groups the modules above sit under. For display only: a group listed
+   * here gives no access, so it must never be used for permission checks.
+   */
+  menuGroups?: ResolvedModule[];
   /** The planId used for restriction (null if no subscription found) */
   planId: string | null;
 }
@@ -462,28 +472,45 @@ export class PermissionResolverService {
       }
     }
 
+    const toResolved = (
+      mod: AppModule,
+      actions: Set<string>,
+    ): ResolvedModule => ({
+      id: mod.id,
+      name: mod.name,
+      code: mod.code,
+      wbs_code: mod.wbs_code,
+      parent_id: mod.parent_id ?? null,
+      app_id: mod.app_id,
+      actions,
+      icon: mod.icon,
+      path: mod.path,
+      menu_parent_id: mod.menu_parent_id ?? null,
+      menu_label: mod.menu_label ?? null,
+      menu_order: mod.menu_order ?? null,
+      menu_area: mod.menu_area ?? null,
+    });
+
     // Build output
     const resolvedModules: ResolvedModule[] = [];
     for (const mod of allModules) {
       const actions = effectivePermissions.get(mod.id);
       if (actions && actions.size > 0) {
-        resolvedModules.push({
-          id: mod.id,
-          name: mod.name,
-          code: mod.code,
-          wbs_code: mod.wbs_code,
-          parent_id: mod.parent_id ?? null,
-          app_id: mod.app_id,
-          actions,
-          icon: mod.icon,
-          path: mod.path,
-        });
+        resolvedModules.push(toResolved(mod, actions));
       }
     }
+
+    const groupIds = new Set(
+      resolvedModules.map((m) => m.menu_parent_id).filter(Boolean),
+    );
+    const menuGroups = allModules
+      .filter((m) => groupIds.has(m.id))
+      .map((m) => toResolved(m, new Set()));
 
     return {
       permissions: effectivePermissions,
       modules: resolvedModules,
+      menuGroups,
       planId: null, // filled by caller when needed
     };
   }

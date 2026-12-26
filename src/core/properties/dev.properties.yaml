@@ -34,6 +34,9 @@ db:
     DB_PASSWORD: 'Brello@1234'
     DB_NAME: 'brello'
     DB_SCHEMA: 'brello_v3'
+    # This database is shared with uat: auto-sync drops every column and index
+    # the local entities don't declare. Schema changes go through migrations.
+    SYNCHRONIZE: false
 
 smtp:
   host: 'smtp.hostinger.com'

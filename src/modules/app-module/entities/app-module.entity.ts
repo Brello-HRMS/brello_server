@@ -78,4 +78,32 @@ export class AppModule extends BaseEntity {
   /** Navigation path (e.g., /dashboard/daily) */
   @Column({ type: 'varchar', length: 150, nullable: true })
   path: string;
+
+  // ── Menu layout ──────────────────────────────────────────────────────────
+  // Kept apart from parent_id, which also decides permissions. All optional: a
+  // module that isn't arranged falls back to parent_id, name and wbs_code.
+
+  /** Menu group this module is listed under — null for top level */
+  @Column({ type: 'uuid', nullable: true })
+  menu_parent_id: string | null;
+
+  @ManyToOne(() => AppModule, {
+    nullable: true,
+    eager: false,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'menu_parent_id' })
+  menu_parent: AppModule;
+
+  /** Name shown in the menu */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  menu_label: string | null;
+
+  /** Position among its menu siblings */
+  @Column({ type: 'int', nullable: true })
+  menu_order: number | null;
+
+  /** Top-level items: 'main' (menu bar) or 'settings' (settings panel) */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  menu_area: string | null;
 }
