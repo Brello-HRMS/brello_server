@@ -13,6 +13,8 @@ import { User } from '../../user/entities/user.entity';
 import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { GeoFence } from '../entities/geo-fence.entity';
 import { Shift } from '../entities/shift.entity';
+import { WeeklyOff } from '../entities/weekly-off.entity';
+import { TtlCache } from '../../../common/cache/ttl-cache';
 import { RuleAssignmentRepository } from '../repositories/rule-assignment.repository';
 
 export interface ResolvedRule {
@@ -32,9 +34,20 @@ const ruleCache = new Map<
   { expiresAt: number; value: Promise<CachedRule> }
 >();
 
+const weeklyOffCache = new TtlCache<WeeklyOff | null>(RULE_CACHE_TTL_MS);
+
+/** Weekly-off definition by id, cached with the rules (same invalidation). */
+export function getCachedWeeklyOff(
+  id: string,
+  load: () => Promise<WeeklyOff | null>,
+): Promise<WeeklyOff | null> {
+  return weeklyOffCache.get(id, load);
+}
+
 /** Drop every cached rule resolution in this process. */
 export function invalidateAttendanceRuleCache(): void {
   ruleCache.clear();
+  weeklyOffCache.clear();
 }
 onCacheInvalidation(ATTENDANCE_RULE_CACHE_NAME, invalidateAttendanceRuleCache);
 

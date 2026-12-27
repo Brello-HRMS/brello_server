@@ -12,6 +12,10 @@ export interface DailyPreviewFilters {
   departmentId?: string;
   shiftId?: string;
   attendanceStatus?: AttendanceStatus;
+  /** Any of these statuses (applied before paging). */
+  attendanceStatuses?: AttendanceStatus[];
+  /** Leave this employee out (applied before paging). */
+  excludeEmployeeId?: string;
   attendanceMode?: AttendanceMode;
   search?: string;
   page: number;
@@ -191,6 +195,16 @@ export class AttendanceRecordRepository {
     if (filters.attendanceStatus) {
       qb.andWhere('r.attendance_status = :status', {
         status: filters.attendanceStatus,
+      });
+    }
+    if (filters.attendanceStatuses?.length) {
+      qb.andWhere('r.attendance_status IN (:...statuses)', {
+        statuses: filters.attendanceStatuses,
+      });
+    }
+    if (filters.excludeEmployeeId) {
+      qb.andWhere('r.employee_id <> :excludeId', {
+        excludeId: filters.excludeEmployeeId,
       });
     }
     if (filters.attendanceMode) {

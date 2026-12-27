@@ -6,6 +6,7 @@ import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { GeoFence } from '../entities/geo-fence.entity';
 import { RuleAssignment } from '../entities/rule-assignment.entity';
 import { Shift } from '../entities/shift.entity';
+import { WeeklyOff } from '../entities/weekly-off.entity';
 import { ATTENDANCE_RULE_CACHE_NAME } from '../services/attendance-rule-resolver.service';
 
 /**
@@ -18,7 +19,13 @@ export class AttendanceRuleCacheSubscriber extends CacheInvalidationSubscriber {
   constructor(@InjectDataSource() dataSource: DataSource) {
     super(
       dataSource,
-      new Set<unknown>([AttendanceRule, Shift, RuleAssignment, GeoFence]),
+      new Set<unknown>([
+        AttendanceRule,
+        Shift,
+        RuleAssignment,
+        GeoFence,
+        WeeklyOff,
+      ]),
       [ATTENDANCE_RULE_CACHE_NAME],
     );
   }

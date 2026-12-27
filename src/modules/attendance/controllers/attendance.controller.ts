@@ -15,6 +15,7 @@ import { AttendanceService } from '../services/attendance.service';
 import { CheckInDto } from '../dto/check-in.dto';
 import { CheckOutDto } from '../dto/check-out.dto';
 import { MeHistoryQueryDto } from '../dto/me-history-query.dto';
+import { TeamTodayQueryDto } from '../dto/team-today-query.dto';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
 import {
   preCheckQuerySchema,
@@ -84,8 +85,11 @@ export class AttendanceController {
   }
 
   @Get('me/team/today')
-  getTeamToday(@LoggedInUser() user: LoggedInUserInterface) {
-    return this.attendanceService.getTeamAttendanceToday(user);
+  getTeamToday(
+    @LoggedInUser() user: LoggedInUserInterface,
+    @Query() query: TeamTodayQueryDto,
+  ) {
+    return this.attendanceService.getTeamAttendanceToday(user, query);
   }
 
   @Get('me/history')

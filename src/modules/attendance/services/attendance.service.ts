@@ -15,7 +15,10 @@ import { MeHistoryQueryDto } from '../dto/me-history-query.dto';
 import { AttendanceRecordRepository } from '../repositories/attendance-record.repository';
 import { AttendanceSessionRepository } from '../repositories/attendance-session.repository';
 import { RemoteApprovalRepository } from '../repositories/remote-approval.repository';
-import { AttendanceRuleResolverService } from './attendance-rule-resolver.service';
+import {
+  AttendanceRuleResolverService,
+  getCachedWeeklyOff,
+} from './attendance-rule-resolver.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { RedisService } from '../../../common/redis/redis.service';
 import { AttendanceRecord } from '../entities/attendance-record.entity';
@@ -51,6 +54,13 @@ import { Status } from '../../../common/enums';
  * seconds. A check-in or check-out in this process clears them at once.
  */
 const TODAY_BOARD_TTL_MS = 10_000;
+
+const ACTIVE_ATTENDANCE_STATUSES = [
+  AttendanceStatus.PRESENT,
+  AttendanceStatus.LATE,
+  AttendanceStatus.HALF_DAY,
+  AttendanceStatus.PENDING_APPROVAL,
+];
 
 @Injectable()
 export class AttendanceService {
@@ -925,7 +935,10 @@ export class AttendanceService {
 
   async getPeersToday(user: LoggedInUser) {
     const date = todayLocalDate();
+    const limit = 50;
 
+    // Only people who are in, filtered in SQL before the page is cut, so the
+    // first `limit` rows are all peers. One extra row covers the caller.
     const rows = await this.peersTodayCache.get(
       `${user.organizationId}:${date}`,
       async () =>
@@ -933,23 +946,17 @@ export class AttendanceService {
           await this.recordRepo.dailyPreview({
             organizationId: user.organizationId,
             date,
+            attendanceStatuses: ACTIVE_ATTENDANCE_STATUSES,
             page: 1,
-            limit: 50,
+            limit: limit + 1,
             skipCount: true,
           })
         ).rows,
     );
 
-    const activeStatuses = [
-      AttendanceStatus.PRESENT,
-      AttendanceStatus.LATE,
-      AttendanceStatus.HALF_DAY,
-      AttendanceStatus.PENDING_APPROVAL,
-    ];
-
-    const peers = rows
-      .filter((r) => activeStatuses.includes(r.record.attendance_status))
+    return rows
       .filter((r) => r.record.employee_id !== user.userId)
+      .slice(0, limit)
       .map((r) => {
         const nameParts = [r.first_name, r.middle_name, r.last_name].filter(
           Boolean,
@@ -961,15 +968,35 @@ export class AttendanceService {
           time: formatTime12(r.record.first_check_in_at),
         };
       });
-
-    return peers;
   }
 
-  getTeamAttendanceToday(user: LoggedInUser) {
+  async getTeamAttendanceToday(
+    user: LoggedInUser,
+    paging: { page?: number; limit?: number } = {},
+  ) {
     const date = todayLocalDate();
-    return this.teamTodayCache.get(`${user.organizationId}:${date}`, () =>
-      this.loadTeamAttendanceToday(user.organizationId, date),
+    const board = await this.teamTodayCache.get(
+      `${user.organizationId}:${date}`,
+      () => this.loadTeamAttendanceToday(user.organizationId, date),
     );
+    const { loggedIn, notLoggedIn } = board;
+    const result = {
+      loggedIn,
+      notLoggedIn,
+      loggedIn_total: loggedIn.length,
+      notLoggedIn_total: notLoggedIn.length,
+    };
+    // No limit: the whole board, as before.
+    if (!paging.limit) return result;
+    const start = ((paging.page ?? 1) - 1) * paging.limit;
+    const end = start + paging.limit;
+    return {
+      ...result,
+      loggedIn: loggedIn.slice(start, end),
+      notLoggedIn: notLoggedIn.slice(start, end),
+      page: paging.page ?? 1,
+      limit: paging.limit,
+    };
   }
 
   private async loadTeamAttendanceToday(organizationId: string, date: string) {
@@ -1033,13 +1060,6 @@ export class AttendanceService {
       status: string;
     }> = [];
 
-    const activeStatuses = [
-      AttendanceStatus.PRESENT,
-      AttendanceStatus.LATE,
-      AttendanceStatus.HALF_DAY,
-      AttendanceStatus.PENDING_APPROVAL,
-    ];
-
     for (const u of activeUsers) {
       const nameParts = [u.first_name, u.middle_name, u.last_name].filter(
         Boolean,
@@ -1050,7 +1070,7 @@ export class AttendanceService {
       const avatar = u.user_profile?.photo_id ?? null;
       const rec = recordMap.get(u.id);
 
-      if (rec && activeStatuses.includes(rec.attendance_status)) {
+      if (rec && ACTIVE_ATTENDANCE_STATUSES.includes(rec.attendance_status)) {
         loggedIn.push({
           id: u.id,
           name,
@@ -1284,7 +1304,9 @@ export class AttendanceService {
       // AttendanceRule has a weekly_off_id FK column
       const weeklyOffId = (rule as any).weekly_off_id as string | null;
       if (weeklyOffId) {
-        const weeklyOff = await this.recordRepo.findWeeklyOff(weeklyOffId);
+        const weeklyOff = await getCachedWeeklyOff(weeklyOffId, () =>
+          this.recordRepo.findWeeklyOff(weeklyOffId),
+        );
         if (weeklyOff) {
           for (const dateStr of weekDates) {
             if (isWeeklyOffDay(dateStr, weeklyOff)) {

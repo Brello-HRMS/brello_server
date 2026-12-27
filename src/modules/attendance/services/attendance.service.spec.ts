@@ -498,4 +498,48 @@ describe('AttendanceService (check-in / check-out + edge & negative cases)', () 
     expect(res.attendance_id).toBe('rec-open');
     expect(res.worked_minutes).toBeGreaterThanOrEqual(119);
   });
+  it('peers board filters to people who are in before paging and leaves the caller out', async () => {
+    const row = (id: string) => ({
+      record: { employee_id: id, first_check_in_at: null },
+      first_name: id,
+      middle_name: null,
+      last_name: null,
+      department_name: null,
+    });
+    recordRepo.dailyPreview = jest.fn().mockResolvedValue({
+      rows: [row('a'), row(user.userId), row('b')],
+      total: 3,
+    });
+    const peers = await service.getPeersToday({
+      ...user,
+      organizationId: 'org-peers',
+    });
+    expect(peers.map((p: any) => p.id)).toEqual(['a', 'b']);
+    const filters = recordRepo.dailyPreview.mock.calls[0][0];
+    expect(filters.attendanceStatuses).toContain(AttendanceStatus.PRESENT);
+    expect(filters.limit).toBe(51);
+  });
+
+  it('team board returns everyone without a limit and pages each list with one', async () => {
+    const loaded = {
+      loggedIn: [{ id: '1' }, { id: '2' }, { id: '3' }],
+      notLoggedIn: [{ id: '4' }],
+    };
+    jest
+      .spyOn(service as any, 'loadTeamAttendanceToday')
+      .mockResolvedValue(loaded);
+    const u = { ...user, organizationId: 'org-team' };
+
+    const all = await service.getTeamAttendanceToday(u);
+    expect(all.loggedIn).toHaveLength(3);
+    expect(all.loggedIn_total).toBe(3);
+
+    const paged: any = await service.getTeamAttendanceToday(u, {
+      page: 2,
+      limit: 2,
+    });
+    expect(paged.loggedIn.map((x: any) => x.id)).toEqual(['3']);
+    expect(paged.notLoggedIn).toEqual([]);
+    expect(paged.loggedIn_total).toBe(3);
+  });
 });
