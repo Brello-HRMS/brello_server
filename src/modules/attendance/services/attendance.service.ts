@@ -762,6 +762,12 @@ export class AttendanceService {
     let resolvedRule: AttendanceRule | null = null;
 
     let allowMultipleCheckins = false;
+    // The open-session lookup does not depend on the rule, so run both at once.
+    const openSessionPromise = this.sessionRepo.findOpenSession(
+      user.organizationId,
+      user.userId,
+    );
+    openSessionPromise.catch(() => undefined);
     try {
       const { rule, shift, geoFence } =
         await this.ruleResolver.resolveForEmployee(
@@ -784,10 +790,7 @@ export class AttendanceService {
       // No rule assigned: still return null today payload below
     }
 
-    const openSession = await this.sessionRepo.findOpenSession(
-      user.organizationId,
-      user.userId,
-    );
+    const openSession = await openSessionPromise;
     let date = resolveShiftDate(new Date(), resolvedShift);
     let record = await this.recordRepo.findForEmployeeOnDate(
       user.organizationId,
