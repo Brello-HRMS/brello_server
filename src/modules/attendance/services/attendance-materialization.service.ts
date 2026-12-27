@@ -496,10 +496,16 @@ export class AttendanceMaterializationService {
     });
     const ruleCache = new Map<string, AttendanceRule | null>();
 
+    const empIds = [...new Set(records.map((r) => r.employee_id))];
+    const empById = new Map(
+      (empIds.length
+        ? await this.userRepo.find({ where: { id: In(empIds) } })
+        : []
+      ).map((u) => [u.id, u]),
+    );
+
     for (const rec of records) {
-      const emp = await this.userRepo.findOne({
-        where: { id: rec.employee_id },
-      });
+      const emp = empById.get(rec.employee_id) ?? null;
       const rule = await this.resolveRule(
         orgId,
         rec.employee_id,

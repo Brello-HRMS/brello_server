@@ -462,9 +462,9 @@ export class PayrollProcessingService {
       item.payout_status = PayoutStatus.PAID;
       item.paid_at = paidAt;
       item.modified_by = user.userId;
-      await this.itemRepo.save(item);
       markedPaid++;
     }
+    await this.itemRepo.saveMany(unpaidTargets);
 
     run.is_disbursed = processed.every(
       (i) => i.payout_status === PayoutStatus.PAID,

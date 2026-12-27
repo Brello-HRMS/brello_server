@@ -187,13 +187,14 @@ export class TimesheetService {
     }
 
     const now = new Date();
-    for (const entry of entries) {
-      await this.timesheetRepository.update(entry.id, {
+    await this.timesheetRepository.updateMany(
+      entries.map((e) => e.id),
+      {
         submission_status: TimesheetSubmissionStatus.SUBMITTED,
         modified_by: user.userId,
         modified_at: now,
-      });
-    }
+      },
+    );
 
     return {
       submitted_count: entries.length,

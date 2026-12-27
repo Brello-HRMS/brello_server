@@ -66,8 +66,8 @@ export class HolidayCalendarService {
     }
 
     const holidays = await this.holidayRepo.findByCalendar(sourceId);
-    for (const h of holidays) {
-      await this.holidayRepo.create({
+    await this.holidayRepo.createMany(
+      holidays.map((h) => ({
         calendar_id: targetId,
         name: h.name,
         date: h.date,
@@ -77,8 +77,8 @@ export class HolidayCalendarService {
         organization_id: user.organizationId,
         enterprise_id: user.enterpriseId,
         modified_by: user.userId,
-      });
-    }
+      })),
+    );
   }
 
   async findAll(

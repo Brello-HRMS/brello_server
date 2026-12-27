@@ -16,6 +16,11 @@ export class UserAssetsRepository {
     return this.repository.save(newAsset);
   }
 
+  async createMany(assets: Partial<UserAssets>[]): Promise<UserAssets[]> {
+    if (!assets.length) return [];
+    return this.repository.save(assets.map((a) => this.repository.create(a)));
+  }
+
   async findById(id: string): Promise<UserAssets | null> {
     return this.repository.findOne({
       where: { id, status: Not(Status.DELETED) },

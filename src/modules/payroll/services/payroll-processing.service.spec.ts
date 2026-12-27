@@ -60,6 +60,7 @@ describe('PayrollProcessingService', () => {
       findById: jest.fn(),
       countByStatus: jest.fn(),
       save: jest.fn((i) => i),
+      saveMany: jest.fn((items) => items),
     };
     adjustmentRepo = {
       sumForUser: jest.fn().mockResolvedValue({ bonus: 0, deduction: 0 }),

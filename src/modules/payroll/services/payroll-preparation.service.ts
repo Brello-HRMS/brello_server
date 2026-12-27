@@ -9,6 +9,7 @@ import { EmployeeSalaryRepository } from '../repositories/employee-salary.reposi
 import { PayrollRunService } from './payroll-run.service';
 import { AuditContextService } from '../../audit/services/audit-context.service';
 import { PayrollSetting } from '../entities/payroll-setting.entity';
+import { PayrollRunItem } from '../entities/payroll-run-item.entity';
 import { PayrollItemStatus, PayrollRunStatus } from '../enums/payroll.enum';
 import {
   buildAttendancePayrollSnapshot,
@@ -64,9 +65,12 @@ export class PayrollPreparationService {
     let pending = 0;
     let errors = 0;
 
+    const existingItems = await this.itemRepo.findByRunKeyedByUser(runId);
+    const toSave: PayrollRunItem[] = [];
+
     for (const emp of employees) {
       const item =
-        (await this.itemRepo.findByRunAndUser(runId, emp.user_id)) ??
+        existingItems.get(emp.user_id) ??
         this.itemRepo.create({
           enterprise_id: user.enterpriseId,
           organization_id: user.organizationId,
@@ -121,8 +125,9 @@ export class PayrollPreparationService {
         }
       }
 
-      await this.itemRepo.save(item);
+      toSave.push(item);
     }
+    await this.itemRepo.saveMany(toSave);
 
     run.total_employees = employees.length;
     await this.runRepo.save(run);

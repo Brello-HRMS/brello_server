@@ -829,15 +829,15 @@ export class EmployeeService {
     if (dto.assignedAssets) {
       // Clear existing assets and add new ones (Simplified)
       // await this.assetsRepository.softDelete({ user_profile_id: user.user_profile_id });
-      for (const assetName of dto.assignedAssets) {
-        await this.assetsRepository.create({
+      await this.assetsRepository.createMany(
+        dto.assignedAssets.map((assetName) => ({
           name: assetName,
           user_profile_id: user.user_profile_id,
           enterprise_id: user.enterprise_id,
           organization_id: user.organization_id,
           status: Status.ACTIVE,
-        });
-      }
+        })),
+      );
     }
 
     await this.createAuditLog(

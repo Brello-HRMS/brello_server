@@ -16,6 +16,11 @@ export class HolidayRepository {
     return this.repository.save(holiday);
   }
 
+  async createMany(rows: Partial<Holiday>[]): Promise<Holiday[]> {
+    if (!rows.length) return [];
+    return this.repository.save(rows.map((r) => this.repository.create(r)));
+  }
+
   async findByCalendar(
     calendarId: string,
     filters: { type?: HolidayType; month?: number; sort?: string } = {},

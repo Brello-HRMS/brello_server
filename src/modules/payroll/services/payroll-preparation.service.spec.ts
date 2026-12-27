@@ -28,9 +28,10 @@ describe('PayrollPreparationService', () => {
   beforeEach(() => {
     runRepo = { save: jest.fn((r) => r) };
     itemRepo = {
-      findByRunAndUser: jest.fn().mockResolvedValue(null),
+      findByRunKeyedByUser: jest.fn().mockResolvedValue(new Map()),
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn((i) => i),
+      saveMany: jest.fn((items) => items),
       countByStatus: jest.fn(),
       findAllByRun: jest.fn(),
     };
@@ -109,11 +110,11 @@ describe('PayrollPreparationService', () => {
       pending: 1,
       errors: 1,
     });
-    const firstSaved = itemRepo.save.mock.calls[0][0];
+    const firstSaved = itemRepo.saveMany.mock.calls[0][0][0];
     expect(firstSaved.lop_days).toBe(3); // 2 absent + 1 unpaid
     expect(firstSaved.item_status).toBe(PayrollItemStatus.PENDING);
 
-    const secondSaved = itemRepo.save.mock.calls[1][0];
+    const secondSaved = itemRepo.saveMany.mock.calls[0][0][1];
     expect(secondSaved.total_working_days).toBe(30);
     expect(secondSaved.present_days).toBe(0);
     expect(secondSaved.lop_days).toBe(30); // no attendance and no paid leave => full-month LOP
@@ -179,7 +180,7 @@ describe('PayrollPreparationService', () => {
     await service.prepare(user, 'run-sparse');
 
     const [noneSaved, oneAbsentSaved, onePresentSaved, paidLeaveSaved] =
-      itemRepo.save.mock.calls.map((c: any[]) => c[0]);
+      itemRepo.saveMany.mock.calls[0][0];
 
     expect(noneSaved).toMatchObject({
       total_working_days: 30,
@@ -289,10 +290,10 @@ describe('PayrollPreparationService', () => {
 
     await service.prepare(user, 'run-2');
 
-    const uncoveredSaved = itemRepo.save.mock.calls[0][0];
+    const uncoveredSaved = itemRepo.saveMany.mock.calls[0][0][0];
     expect(uncoveredSaved.lop_days).toBe(1); // 2 uncovered half-days = 1 LOP day
 
-    const coveredSaved = itemRepo.save.mock.calls[1][0];
+    const coveredSaved = itemRepo.saveMany.mock.calls[0][0][1];
     expect(coveredSaved.lop_days).toBe(0); // shielded by 1.0 day of paid half-day leave
   });
 });

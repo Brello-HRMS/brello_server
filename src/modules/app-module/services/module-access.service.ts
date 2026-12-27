@@ -477,17 +477,14 @@ export class ModuleAccessService implements OnModuleInit {
 
     if (updates.length > 0) {
       this.logger.log(`Updating ${updates.length} module access records.`);
-      for (const update of updates) {
-        await this.moduleAccessRepository.save(update);
-      }
+      await this.moduleAccessRepository.saveMany(updates);
     }
 
     if (inserts.length > 0) {
       this.logger.log(`Inserting ${inserts.length} module access records.`);
-      for (const insert of inserts) {
-        const newRecord = this.moduleAccessRepository.create(insert);
-        await this.moduleAccessRepository.save(newRecord);
-      }
+      await this.moduleAccessRepository.saveMany(
+        inserts.map((insert) => this.moduleAccessRepository.create(insert)),
+      );
     }
 
     // A role reaches an app only through its app_id or role_apps. Granting a
@@ -552,15 +549,16 @@ export class ModuleAccessService implements OnModuleInit {
         (p) => !existingKeys.has(`${p.module_id}_${p.action_id}`),
       );
 
-      for (const perm of toInsert) {
-        const record = this.moduleAccessRepository.create({
-          role_id: orgRole.id,
-          module_id: perm.module_id,
-          action_id: perm.action_id,
-          access_flag: true,
-        });
-        await this.moduleAccessRepository.save(record);
-      }
+      await this.moduleAccessRepository.saveMany(
+        toInsert.map((perm) =>
+          this.moduleAccessRepository.create({
+            role_id: orgRole.id,
+            module_id: perm.module_id,
+            action_id: perm.action_id,
+            access_flag: true,
+          }),
+        ),
+      );
 
       if (toInsert.length) {
         this.logger.log(

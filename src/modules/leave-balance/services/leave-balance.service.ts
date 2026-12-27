@@ -223,13 +223,15 @@ export class LeaveBalanceService {
     let initialized = 0;
     const skipped: { employee_id: string; reason: string }[] = [];
 
-    for (const employeeId of employeeIds) {
-      const exists = await this.balanceRepo.existsForEmployeeYear(
-        employeeId,
+    const alreadyInitialized =
+      await this.balanceRepo.findInitializedEmployeeIds(
+        employeeIds,
         dto.leave_year,
         user.organizationId,
       );
-      if (exists) {
+
+    for (const employeeId of employeeIds) {
+      if (alreadyInitialized.has(employeeId)) {
         skipped.push({
           employee_id: employeeId,
           reason: 'ALREADY_INITIALIZED',

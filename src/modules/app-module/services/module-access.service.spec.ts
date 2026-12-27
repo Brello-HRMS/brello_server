@@ -170,6 +170,7 @@ describe('ModuleAccessService', () => {
         findByRole: jest.fn().mockResolvedValue(existing),
         delete: jest.fn().mockResolvedValue(undefined),
         save: jest.fn().mockResolvedValue(undefined),
+        saveMany: jest.fn().mockResolvedValue([]),
         create: jest.fn((x) => x),
       };
       const roleAppRepo = {

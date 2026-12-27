@@ -54,6 +54,7 @@ describe('RoleService', () => {
   };
   let roleAppRepository: {
     findByRoleId: jest.Mock;
+    findByRoleIds: jest.Mock;
     syncAppsForRole: jest.Mock;
     deleteByRoleId: jest.Mock;
     filterEnterpriseApps: jest.Mock;
@@ -104,6 +105,7 @@ describe('RoleService', () => {
     };
     roleAppRepository = {
       findByRoleId: jest.fn().mockResolvedValue([]),
+      findByRoleIds: jest.fn().mockResolvedValue(new Map()),
       syncAppsForRole: jest.fn().mockResolvedValue(undefined),
       deleteByRoleId: jest.fn().mockResolvedValue(undefined),
       filterEnterpriseApps: jest.fn().mockResolvedValue([]),
@@ -533,11 +535,13 @@ describe('RoleService', () => {
       const sysRoles = [{ id: 'p-1', name: 'Super' }];
       const apps = [{ app_id: 'app-1' }];
       roleRepository.findPlatformSystemRoles.mockResolvedValueOnce(sysRoles);
-      roleAppRepository.findByRoleId.mockResolvedValueOnce(apps);
+      roleAppRepository.findByRoleIds.mockResolvedValueOnce(
+        new Map([['p-1', apps]]),
+      );
 
       const res = await service.findPlatformRoles(platformAdmin);
 
-      expect(roleAppRepository.findByRoleId).toHaveBeenCalledWith('p-1');
+      expect(roleAppRepository.findByRoleIds).toHaveBeenCalledWith(['p-1']);
       expect(res[0].roleApps).toEqual(apps);
     });
 

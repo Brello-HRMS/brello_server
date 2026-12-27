@@ -20,6 +20,21 @@ export class PayrollRunItemRepository {
     });
   }
 
+  /** All existing items of a run keyed by user id (one query). */
+  async findByRunKeyedByUser(
+    runId: string,
+  ): Promise<Map<string, PayrollRunItem>> {
+    const rows = await this.itemRepo.find({
+      where: { payroll_run_id: runId },
+    });
+    return new Map(rows.map((r) => [r.user_id, r]));
+  }
+
+  async saveMany(items: PayrollRunItem[]): Promise<PayrollRunItem[]> {
+    if (!items.length) return [];
+    return this.itemRepo.save(items);
+  }
+
   async findById(
     organizationId: string,
     runId: string,

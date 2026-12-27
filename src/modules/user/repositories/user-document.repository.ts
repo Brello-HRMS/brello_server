@@ -16,6 +16,11 @@ export class UserDocumentRepository {
     return this.repository.save(newDoc);
   }
 
+  async createMany(docs: Partial<UserDocument>[]): Promise<UserDocument[]> {
+    if (!docs.length) return [];
+    return this.repository.save(docs.map((d) => this.repository.create(d)));
+  }
+
   async findById(id: string): Promise<UserDocument | null> {
     return this.repository.findOne({
       where: { id, status: Not(Status.DELETED) },

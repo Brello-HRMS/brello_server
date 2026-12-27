@@ -91,6 +91,7 @@ describe('TimesheetService', () => {
       submission_status: TimesheetSubmissionStatus.SUBMITTED,
     });
     repo.update = jest.fn().mockResolvedValue(undefined);
+    repo.updateMany = jest.fn().mockResolvedValue(undefined);
 
     await expect(
       service.updateEntry(user, 'ts-sub', { task_description: 'Edit' }),
@@ -105,7 +106,8 @@ describe('TimesheetService', () => {
     ]);
     const subRes = await service.submitEntries(user, { ids: ['ts-1', 'ts-2'] });
     expect(subRes.submitted_count).toBe(2);
-    expect(repo.update).toHaveBeenCalledTimes(2);
+    expect(repo.updateMany).toHaveBeenCalledTimes(1);
+    expect(repo.updateMany.mock.calls[0][0]).toEqual(['ts-1', 'ts-2']);
 
     await expect(service.approveEntry(user, 'ts-sub')).rejects.toBeInstanceOf(
       ForbiddenException,

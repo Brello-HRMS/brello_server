@@ -131,6 +131,23 @@ export class LeaveBalanceRepository {
     });
   }
 
+  /** Which of these employees already have balances for the year (one query). */
+  async findInitializedEmployeeIds(
+    employeeIds: string[],
+    leaveYear: number,
+    organizationId: string,
+  ): Promise<Set<string>> {
+    if (!employeeIds.length) return new Set();
+    const rows = await this.repo
+      .createQueryBuilder('lb')
+      .select('DISTINCT lb.employee_id', 'employee_id')
+      .where('lb.employee_id IN (:...employeeIds)', { employeeIds })
+      .andWhere('lb.leave_year = :leaveYear', { leaveYear })
+      .andWhere('lb.organization_id = :organizationId', { organizationId })
+      .getRawMany<{ employee_id: string }>();
+    return new Set(rows.map((r) => r.employee_id));
+  }
+
   async existsForEmployeeYear(
     employeeId: string,
     leaveYear: number,

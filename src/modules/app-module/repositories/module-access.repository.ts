@@ -18,6 +18,12 @@ export class ModuleAccessRepository {
     return this.repository.save(moduleAccess);
   }
 
+  /** Insert/update many rows in one batched statement. */
+  async saveMany(rows: ModuleAccess[]): Promise<ModuleAccess[]> {
+    if (!rows.length) return [];
+    return this.repository.save(rows);
+  }
+
   /**
    * Module-access rows, narrowed in SQL: to one organisation's roles and/or
    * one role. With no filter every row is returned (platform admins only).

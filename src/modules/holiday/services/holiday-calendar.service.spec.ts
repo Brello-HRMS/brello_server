@@ -32,6 +32,7 @@ describe('HolidayCalendarService', () => {
     holidayRepo = {
       findByCalendar: jest.fn().mockResolvedValue([]),
       create: jest.fn(async (d) => ({ id: 'hol-cloned', ...d })),
+      createMany: jest.fn(async (rows) => rows),
       softDeleteByCalendar: jest.fn().mockResolvedValue(undefined),
     };
     auditContext = {
@@ -97,17 +98,19 @@ describe('HolidayCalendarService', () => {
         'cal-src',
         'org-1',
       );
-      expect(holidayRepo.create).toHaveBeenCalledWith({
-        calendar_id: 'cal-new',
-        name: 'New Year',
-        date: '2026-01-01',
-        type: HolidayType.PUBLIC,
-        color: '#00AA00',
-        description: 'First day',
-        organization_id: 'org-1',
-        enterprise_id: 'ent-1',
-        modified_by: 'u-1',
-      });
+      expect(holidayRepo.createMany).toHaveBeenCalledWith([
+        {
+          calendar_id: 'cal-new',
+          name: 'New Year',
+          date: '2026-01-01',
+          type: HolidayType.PUBLIC,
+          color: '#00AA00',
+          description: 'First day',
+          organization_id: 'org-1',
+          enterprise_id: 'ent-1',
+          modified_by: 'u-1',
+        },
+      ]);
     });
 
     it('throws NotFoundException if clone_from_calendar_id does not exist in user org', async () => {
@@ -274,7 +277,7 @@ describe('HolidayCalendarService', () => {
       });
 
       expect(res.id).toBe('cal-new');
-      expect(holidayRepo.create).toHaveBeenCalledTimes(1);
+      expect(holidayRepo.createMany).toHaveBeenCalledTimes(1);
       expect(calendarRepo.deactivateOthersInYear).not.toHaveBeenCalled();
     });
 

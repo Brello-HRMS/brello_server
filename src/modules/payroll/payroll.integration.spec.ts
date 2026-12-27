@@ -442,6 +442,19 @@ describe('Payroll Lifecycle & Config (Integration)', () => {
               if (!runItems.includes(i)) runItems.push(i);
               return i;
             }),
+            saveMany: jest.fn(async (items: any[]) => {
+              for (const i of items)
+                if (!runItems.includes(i)) runItems.push(i);
+              return items;
+            }),
+            findByRunKeyedByUser: jest.fn(
+              async (runId: string) =>
+                new Map(
+                  runItems
+                    .filter((i) => i.payroll_run_id === runId)
+                    .map((i) => [i.user_id, i]),
+                ),
+            ),
           },
         },
         {

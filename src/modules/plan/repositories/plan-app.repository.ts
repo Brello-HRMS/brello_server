@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { PlanApp } from '../entities/plan-app.entity';
 import { Status } from '../../../common/enums';
 
@@ -16,20 +16,24 @@ export class PlanAppRepository {
     const newSet = new Set(appIds);
     const existingMap = new Map(all.map((e) => [e.app_id, e]));
 
-    for (const existing of all) {
-      if (!newSet.has(existing.app_id) && existing.is_active) {
-        await this.repository.update(existing.id, { is_active: false });
-      }
+    const toDeactivate = all
+      .filter((e) => !newSet.has(e.app_id) && e.is_active)
+      .map((e) => e.id);
+    if (toDeactivate.length) {
+      await this.repository.update(
+        { id: In(toDeactivate) },
+        { is_active: false },
+      );
     }
 
-    for (const appId of appIds) {
+    const toReactivate: string[] = [];
+    const toCreate: PlanApp[] = [];
+    for (const appId of new Set(appIds)) {
       const existing = existingMap.get(appId);
       if (existing) {
-        if (!existing.is_active) {
-          await this.repository.update(existing.id, { is_active: true });
-        }
+        if (!existing.is_active) toReactivate.push(existing.id);
       } else {
-        await this.repository.save(
+        toCreate.push(
           this.repository.create({
             plan_id: planId,
             app_id: appId,
@@ -38,6 +42,13 @@ export class PlanAppRepository {
         );
       }
     }
+    if (toReactivate.length) {
+      await this.repository.update(
+        { id: In(toReactivate) },
+        { is_active: true },
+      );
+    }
+    if (toCreate.length) await this.repository.save(toCreate);
   }
 
   async getAppsForPlan(planId: string): Promise<PlanApp[]> {

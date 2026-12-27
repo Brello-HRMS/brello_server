@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { RoleApp } from '../entities/role-app.entity';
 
 @Injectable()
@@ -29,6 +29,22 @@ export class RoleAppRepository {
       where: { role_id: roleId },
       relations: ['app'],
     });
+  }
+
+  /** Role apps for many roles in one query, grouped by role id. */
+  async findByRoleIds(roleIds: string[]): Promise<Map<string, RoleApp[]>> {
+    const grouped = new Map<string, RoleApp[]>();
+    if (!roleIds.length) return grouped;
+    const rows = await this.repository.find({
+      where: { role_id: In(roleIds) },
+      relations: ['app'],
+    });
+    for (const row of rows) {
+      const list = grouped.get(row.role_id);
+      if (list) list.push(row);
+      else grouped.set(row.role_id, [row]);
+    }
+    return grouped;
   }
 
   async syncAppsForRole(roleId: string, appIds: string[]): Promise<void> {

@@ -303,8 +303,11 @@ export class RoleService {
       );
     }
     const roles = await this.roleRepository.findPlatformSystemRoles();
+    const roleApps = await this.roleAppRepository.findByRoleIds(
+      roles.map((r) => r.id),
+    );
     for (const role of roles) {
-      role.roleApps = await this.roleAppRepository.findByRoleId(role.id);
+      role.roleApps = roleApps.get(role.id) ?? [];
     }
     return roles;
   }

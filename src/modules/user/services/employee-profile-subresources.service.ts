@@ -266,8 +266,8 @@ export class EmployeeProfileSubresourcesService {
     actorId: string,
   ): Promise<any> {
     const profile = await this.validateProfileAccess(id);
-    for (const doc of dto.documents) {
-      await this.documentRepository.create({
+    await this.documentRepository.createMany(
+      dto.documents.map((doc) => ({
         name: doc.name,
         doc_id: doc.docId,
         category: doc.category || DocumentCategory.OTHER,
@@ -275,8 +275,8 @@ export class EmployeeProfileSubresourcesService {
         enterprise_id: profile.enterprise_id,
         organization_id: profile.organization_id,
         status: Status.ACTIVE,
-      });
-    }
+      })),
+    );
 
     await this.auditLogRepository.save({
       actor_id: actorId,
