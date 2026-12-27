@@ -41,11 +41,26 @@ import {
   todayLocalDate,
 } from './attendance-calc.util';
 import { DataSource } from 'typeorm';
+import { TtlCache } from '../../../common/cache/ttl-cache';
 import { User } from '../../user/entities/user.entity';
 import { Status } from '../../../common/enums';
 
+/**
+ * Org-wide "who is in today" lists are identical for every employee of an
+ * organisation and requested by all of them, so they are shared for a few
+ * seconds. A check-in or check-out in this process clears them at once.
+ */
+const TODAY_BOARD_TTL_MS = 10_000;
+
 @Injectable()
 export class AttendanceService {
+  private readonly teamTodayCache = new TtlCache<
+    Awaited<ReturnType<AttendanceService['loadTeamAttendanceToday']>>
+  >(TODAY_BOARD_TTL_MS);
+  private readonly peersTodayCache = new TtlCache<
+    Awaited<ReturnType<AttendanceRecordRepository['dailyPreview']>>['rows']
+  >(TODAY_BOARD_TTL_MS);
+
   private readonly logger = new Logger(AttendanceService.name);
 
   constructor(
@@ -61,6 +76,8 @@ export class AttendanceService {
   ) {}
 
   private async publishAttendanceUpdatedEvent(user: LoggedInUser) {
+    this.teamTodayCache.deletePrefix(`${user.organizationId}:`);
+    this.peersTodayCache.deletePrefix(`${user.organizationId}:`);
     try {
       const today = await this.getToday(user);
       const channel = `notifications:user:${user.userId}`;
@@ -909,14 +926,19 @@ export class AttendanceService {
   async getPeersToday(user: LoggedInUser) {
     const date = todayLocalDate();
 
-    const filters = {
-      organizationId: user.organizationId,
-      date,
-      page: 1,
-      limit: 50,
-    };
-
-    const { rows } = await this.recordRepo.dailyPreview(filters);
+    const rows = await this.peersTodayCache.get(
+      `${user.organizationId}:${date}`,
+      async () =>
+        (
+          await this.recordRepo.dailyPreview({
+            organizationId: user.organizationId,
+            date,
+            page: 1,
+            limit: 50,
+            skipCount: true,
+          })
+        ).rows,
+    );
 
     const activeStatuses = [
       AttendanceStatus.PRESENT,
@@ -943,26 +965,50 @@ export class AttendanceService {
     return peers;
   }
 
-  async getTeamAttendanceToday(user: LoggedInUser) {
+  getTeamAttendanceToday(user: LoggedInUser) {
     const date = todayLocalDate();
+    return this.teamTodayCache.get(`${user.organizationId}:${date}`, () =>
+      this.loadTeamAttendanceToday(user.organizationId, date),
+    );
+  }
 
-    // 1. Fetch all active employees in organization with profile, department & designation
-    const activeUsers = await this.dataSource.manager
-      .createQueryBuilder(User, 'u')
-      .leftJoinAndSelect('u.user_profile', 'up')
-      .leftJoinAndSelect('u.department', 'd')
-      .leftJoinAndSelect('u.designation', 'des')
-      .where('u.organization_id = :orgId', { orgId: user.organizationId })
-      .andWhere('u.status = :status', { status: Status.ACTIVE })
-      .getMany();
-
-    // 2. Fetch today's attendance records for the organization
-    const records = await this.dataSource.manager
-      .createQueryBuilder(AttendanceRecord, 'ar')
-      .where('ar.organization_id = :orgId', { orgId: user.organizationId })
-      .andWhere('ar.date = :date', { date })
-      .andWhere('ar.is_deleted = false')
-      .getMany();
+  private async loadTeamAttendanceToday(organizationId: string, date: string) {
+    // Active employees (only the columns the board shows) and today's
+    // records, fetched together.
+    const [activeUsers, records] = await Promise.all([
+      this.dataSource.manager
+        .createQueryBuilder(User, 'u')
+        .leftJoin('u.user_profile', 'up')
+        .leftJoin('u.department', 'd')
+        .leftJoin('u.designation', 'des')
+        .select([
+          'u.id',
+          'u.first_name',
+          'u.middle_name',
+          'u.last_name',
+          'up.id',
+          'up.photo_id',
+          'd.id',
+          'd.name',
+          'des.id',
+          'des.title',
+        ])
+        .where('u.organization_id = :orgId', { orgId: organizationId })
+        .andWhere('u.status = :status', { status: Status.ACTIVE })
+        .getMany(),
+      this.dataSource.manager
+        .createQueryBuilder(AttendanceRecord, 'ar')
+        .select([
+          'ar.id',
+          'ar.employee_id',
+          'ar.attendance_status',
+          'ar.first_check_in_at',
+        ])
+        .where('ar.organization_id = :orgId', { orgId: organizationId })
+        .andWhere('ar.date = :date', { date })
+        .andWhere('ar.is_deleted = false')
+        .getMany(),
+    ]);
 
     const recordMap = new Map<string, AttendanceRecord>(
       records.map((r) => [r.employee_id, r]),
@@ -1060,6 +1106,10 @@ export class AttendanceService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
+    const shiftPromise = this.ruleResolver
+      .resolveForEmployee(user.organizationId, user.userId)
+      .then(({ shift }) => shift)
+      .catch(() => null);
     const { data, total } = await this.recordRepo.listForEmployee(
       user.organizationId,
       user.userId,
@@ -1076,16 +1126,11 @@ export class AttendanceService {
     let shiftName: string | null = null;
     let shiftStart: string | null = null;
     let shiftEnd: string | null = null;
-    try {
-      const { shift } = await this.ruleResolver.resolveForEmployee(
-        user.organizationId,
-        user.userId,
-      );
+    const shift = await shiftPromise;
+    if (shift) {
       shiftName = shift.name;
       shiftStart = shift.start_time ?? null;
       shiftEnd = shift.end_time ?? null;
-    } catch {
-      shiftName = null;
     }
 
     const recordIds = data.map((r) => r.id);
@@ -1212,6 +1257,10 @@ export class AttendanceService {
     });
 
     // Fetch all attendance records for this week in one date-range query
+    const rulePromise = this.ruleResolver
+      .resolveForEmployee(user.organizationId, user.userId)
+      .then((resolved) => ({ resolved }))
+      .catch(() => ({ resolved: null }));
     const weekRecords = await this.recordRepo.findWeekRecords(
       user.organizationId,
       user.userId,
@@ -1228,10 +1277,9 @@ export class AttendanceService {
     // Resolve the employee's weekly-off config
     const weeklyOffDays = new Set<string>();
     try {
-      const { rule } = await this.ruleResolver.resolveForEmployee(
-        user.organizationId,
-        user.userId,
-      );
+      const { resolved } = await rulePromise;
+      if (!resolved) throw new Error('no rule');
+      const { rule } = resolved;
 
       // AttendanceRule has a weekly_off_id FK column
       const weeklyOffId = (rule as any).weekly_off_id as string | null;

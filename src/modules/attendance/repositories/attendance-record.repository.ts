@@ -16,6 +16,8 @@ export interface DailyPreviewFilters {
   search?: string;
   page: number;
   limit: number;
+  /** Skip the COUNT query when the caller does not need the total. */
+  skipCount?: boolean;
 }
 
 export interface DailyPreviewRow {
@@ -231,7 +233,9 @@ export class AttendanceRecordRepository {
     }
 
     const result = await qb.getRawAndEntities<RawJoin>();
-    const total = await qb.getCount();
+    const total = filters.skipCount
+      ? result.entities.length
+      : await qb.getCount();
 
     const rows: DailyPreviewRow[] = result.entities.map((record, idx) => {
       const raw: RawJoin = result.raw[idx] ?? {};
