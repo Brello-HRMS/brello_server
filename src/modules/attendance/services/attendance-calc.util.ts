@@ -2,6 +2,11 @@ import { ConflictException } from '@nestjs/common';
 import { DataSource, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { PayrollRun } from '../../payroll/entities/payroll-run.entity';
 import { PayrollRunStatus } from '../../payroll/enums/payroll.enum';
+import { PayrollSetting } from '../../payroll/entities/payroll-setting.entity';
+import {
+  resolveAttendanceWindowEnd,
+  toPayrollDateStr,
+} from '../../payroll/utils/payroll-attendance.util';
 import { AttendanceRule } from '../entities/attendance-rule.entity';
 import { Shift } from '../entities/shift.entity';
 import { WeeklyOff } from '../entities/weekly-off.entity';
@@ -136,6 +141,12 @@ export function combineDateTime(
 /**
  * Checks if the organization has a locked payroll run covering `dateStr`.
  * Gracefully no-ops in lightweight unit tests where DataSource has no repo stub.
+ *
+ * A lock protects only attendance that payroll could have consumed: from the
+ * period start up to the earlier of the attendance cut-off (payroll setting)
+ * and the day the run was locked. Days after that did not exist in the run, so
+ * employees can still clock in for them (e.g. payroll locked on the 26th with
+ * the month ending on the 31st).
  */
 export async function assertPayrollUnlocked(
   dataSource: DataSource | undefined | null,
@@ -153,12 +164,28 @@ export async function assertPayrollUnlocked(
       pay_period_to: MoreThanOrEqual(dateStr as unknown as Date),
     },
   });
+  if (!lockedRun) return;
 
-  if (lockedRun) {
-    throw new ConflictException(
-      `Attendance for ${dateStr} cannot be modified because payroll for this period is locked.`,
-    );
+  // Without a period end we cannot tell which days the lock covers: block.
+  if (lockedRun.pay_period_to) {
+    const settingRepo = dataSource?.getRepository?.(PayrollSetting);
+    const setting =
+      settingRepo && typeof settingRepo.findOne === 'function'
+        ? await settingRepo.findOne({
+            where: { organization_id: organizationId },
+          })
+        : null;
+    let protectedUntil = resolveAttendanceWindowEnd(lockedRun, setting ?? null);
+    if (lockedRun.locked_at) {
+      const lockedOn = toPayrollDateStr(lockedRun.locked_at);
+      if (lockedOn < protectedUntil) protectedUntil = lockedOn;
+    }
+    if (dateStr > protectedUntil) return;
   }
+
+  throw new ConflictException(
+    `Attendance for ${dateStr} cannot be modified because payroll for this period is locked.`,
+  );
 }
 
 export interface ComputedAttendance {
