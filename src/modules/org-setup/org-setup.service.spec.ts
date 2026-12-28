@@ -1,4 +1,3 @@
-import { In, Not } from 'typeorm';
 import { OrgSetupService } from './org-setup.service';
 
 describe('OrgSetupService', () => {
@@ -40,7 +39,7 @@ describe('OrgSetupService', () => {
     );
   });
 
-  it('returns 0% completion when only default/admin records exist and no seeded codes are present', async () => {
+  it('returns 0% completion when nothing is set up', async () => {
     const result = await service.getSetupStatus('org-1');
 
     expect(departmentRepo.count).toHaveBeenCalledWith({
@@ -65,37 +64,16 @@ describe('OrgSetupService', () => {
     });
   });
 
-  it('excludes seeded default department and designation codes from counts', async () => {
-    departmentRepo.find.mockResolvedValue([
-      { code: 'HR' },
-      { code: '' },
-      { code: 'ENG' },
-    ]);
-    designationRepo.find.mockResolvedValue([{ code: 'SWE' }]);
-
+  it('counts seeded default departments and designations like any other', async () => {
     await service.getSetupStatus('org-1');
 
-    expect(departmentRepo.find).toHaveBeenCalledWith({
-      where: { is_default: true, is_deleted: false },
-      select: ['code'],
-    });
-    expect(designationRepo.find).toHaveBeenCalledWith({
-      where: { is_default: true, is_deleted: false },
-      select: ['code'],
-    });
+    expect(departmentRepo.find).not.toHaveBeenCalled();
+    expect(designationRepo.find).not.toHaveBeenCalled();
     expect(departmentRepo.count).toHaveBeenCalledWith({
-      where: {
-        organization_id: 'org-1',
-        is_deleted: false,
-        code: Not(In(['HR', 'ENG'])),
-      },
+      where: { organization_id: 'org-1', is_deleted: false },
     });
     expect(designationRepo.count).toHaveBeenCalledWith({
-      where: {
-        org_id: 'org-1',
-        is_deleted: false,
-        code: Not(In(['SWE'])),
-      },
+      where: { org_id: 'org-1', is_deleted: false },
     });
   });
 

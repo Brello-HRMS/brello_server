@@ -41,9 +41,11 @@ export class RoleController {
     return this.roleService.create(createRoleDto, user);
   }
 
+  // Also open to people who can manage users: the Grant access form needs the
+  // role list, and HR can grant access without being able to edit roles.
   @Get()
   @HttpCode(HttpStatus.OK)
-  @RequirePermission('ACCESS_ROLES', 'view')
+  @RequirePermission(['ACCESS_ROLES', 'ACCESS_USERS'], 'view')
   findAll(
     @LoggedInUser() user: LoggedInUserInterface,
     @Query() query: ListRolesDto,
