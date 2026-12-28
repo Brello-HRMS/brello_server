@@ -1,3 +1,4 @@
+import { Status } from '../../../common/enums';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
@@ -23,11 +24,17 @@ export class UserRoleMapRepository {
   }
 
   getListingQueryBuilder(alias = 'urm'): SelectQueryBuilder<UserRoleMap> {
-    return this.repository
-      .createQueryBuilder(alias)
-      .leftJoinAndSelect(`${alias}.role`, 'role')
-      .leftJoinAndSelect(`${alias}.user`, 'user')
-      .leftJoinAndSelect('user.department', 'dept');
+    return (
+      this.repository
+        .createQueryBuilder(alias)
+        .leftJoinAndSelect(`${alias}.role`, 'role')
+        .leftJoinAndSelect(`${alias}.user`, 'user')
+        .leftJoinAndSelect('user.department', 'dept')
+        // A deleted employee keeps their role rows; keep them off the access list.
+        .where('user.status <> :deletedStatus', {
+          deletedStatus: Status.DELETED,
+        })
+    );
   }
 
   async findAll(
