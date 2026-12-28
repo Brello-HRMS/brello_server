@@ -36,18 +36,10 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
   describe('Payroll notifications & emails', () => {
     it('PayrollReminderCron notifies org admins when attendance, corrections, or leaves are pending', async () => {
       const notificationService = makeMockNotificationService();
-      const todayDay = new Date().getUTCDate();
-      const payoutDay = todayDay + 4 <= 28 ? todayDay + 4 : 28;
-      // Compute setting payout_date so (payout_date - 4) === todayDay unless clamped
-      const setting = {
-        organization_id: 'org-1',
-        payout_date: todayDay <= 24 ? todayDay + 4 : 28,
-      };
-      if (todayDay > 24 && todayDay !== 28) {
-        // Test the exact trigger logic with a fixed Date spy
-        jest.useFakeTimers().setSystemTime(new Date('2026-12-24T00:00:00Z'));
-        setting.payout_date = 28;
-      }
+      // The reminder fires 4 days before the payout date. Pin the clock so the
+      // test does not depend on which day of the month it runs.
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-24T00:00:00Z'));
+      const setting = { organization_id: 'org-1', payout_date: 28 };
 
       const cron = new PayrollReminderCron(
         { find: jest.fn(async () => [setting]) } as any,
@@ -72,7 +64,6 @@ describe('P1 Module Emails (Payroll, Letter Management, Offer Management, Feedba
           event_type: NotificationEventType.PAYROLL_REMINDER,
         }),
       );
-      void payoutDay;
     });
 
     it('PayrollAutoRunCron notifies org admins on draft run creation and on failure', async () => {
