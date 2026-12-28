@@ -68,7 +68,16 @@ export class PayrollPreparationService {
     const existingItems = await this.itemRepo.findByRunKeyedByUser(runId);
     const toSave: PayrollRunItem[] = [];
 
-    for (const emp of employees) {
+    // The employee query can return a user more than once (several profile
+    // rows); each user gets exactly one item per run.
+    const seenUsers = new Set<string>();
+    const uniqueEmployees = employees.filter((e) => {
+      if (seenUsers.has(e.user_id)) return false;
+      seenUsers.add(e.user_id);
+      return true;
+    });
+
+    for (const emp of uniqueEmployees) {
       const item =
         existingItems.get(emp.user_id) ??
         this.itemRepo.create({
@@ -129,16 +138,16 @@ export class PayrollPreparationService {
     }
     await this.itemRepo.saveMany(toSave);
 
-    run.total_employees = employees.length;
+    run.total_employees = uniqueEmployees.length;
     await this.runRepo.save(run);
 
     this.logger.log(
-      `Prepared run ${runId}: ${employees.length} employees (${pending} pending, ${errors} errors)`,
+      `Prepared run ${runId}: ${uniqueEmployees.length} employees (${pending} pending, ${errors} errors)`,
     );
 
     return {
       run_id: runId,
-      total_employees: employees.length,
+      total_employees: uniqueEmployees.length,
       pending,
       errors,
       warnings,

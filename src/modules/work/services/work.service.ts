@@ -625,28 +625,30 @@ export class WorkService {
 
   async getProjectBoard(user: LoggedInUser, projectId: string) {
     const project = await this.assertProject(user, projectId);
-    const statuses = await this.ensureDefaultStatuses(user, projectId);
-    const customFields = await this.fieldRepo.find({
-      where: {
-        project_id: projectId,
-        organization_id: user.organizationId,
-        status: Status.ACTIVE,
-      },
-      order: { position: 'ASC' },
-    });
-    const tasks = await this.taskRepo.find({
-      where: {
-        project_id: projectId,
-        organization_id: user.organizationId,
-        status: Status.ACTIVE,
-      },
-      order: { position: 'ASC', created_at: 'DESC' },
-    });
-
-    const orgUsers = await this.userRepo.find({
-      where: { organization_id: user.organizationId, status: Status.ACTIVE },
-      take: 50,
-    });
+    // Independent reads run together instead of one after another
+    const [statuses, customFields, tasks, orgUsers] = await Promise.all([
+      this.ensureDefaultStatuses(user, projectId),
+      this.fieldRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { position: 'ASC' },
+      }),
+      this.taskRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+        order: { position: 'ASC', created_at: 'DESC' },
+      }),
+      this.userRepo.find({
+        where: { organization_id: user.organizationId, status: Status.ACTIVE },
+        take: 50,
+      }),
+    ]);
 
     const teamMembers = orgUsers.map((u) => ({
       id: u.id,
@@ -838,19 +840,20 @@ export class WorkService {
     const template = dto.template_id
       ? await this.findTemplate(user, projectId, dto.template_id)
       : null;
-    const statuses = await this.ensureDefaultStatuses(user, projectId);
+    const [statuses, fields] = await Promise.all([
+      this.ensureDefaultStatuses(user, projectId),
+      this.fieldRepo.find({
+        where: {
+          project_id: projectId,
+          organization_id: user.organizationId,
+          status: Status.ACTIVE,
+        },
+      }),
+    ]);
     const targetStatus =
       (dto.status_id && statuses.find((s) => s.id === dto.status_id)) ||
       statuses.find((s) => s.is_default) ||
       statuses[0];
-
-    const fields = await this.fieldRepo.find({
-      where: {
-        project_id: projectId,
-        organization_id: user.organizationId,
-        status: Status.ACTIVE,
-      },
-    });
     const customValues = dto.custom_values ?? {};
     this.validateCustomValues(fields, customValues, true);
 
@@ -896,12 +899,15 @@ export class WorkService {
     });
 
     const saved = await this.taskRepo.save(task);
-    await this.logActivity(user, saved.id, 'CREATED', null, null, saved.title);
     void this.notifier?.taskAssigned(this.notifyActor(user), saved);
-    await this.extrasService?.runTaskCreatedAutomations(
-      automationContextFor(user),
-      saved,
-    );
+    // The history entry and the automations do not depend on each other
+    await Promise.all([
+      this.logActivity(user, saved.id, 'CREATED', null, null, saved.title),
+      this.extrasService?.runTaskCreatedAutomations(
+        automationContextFor(user),
+        saved,
+      ),
+    ]);
     if (template && !saved.parent_task_id) {
       for (const subTitle of template.sub_items ?? []) {
         if (!subTitle.trim()) continue;
@@ -1409,13 +1415,16 @@ export class WorkService {
         status: Status.ACTIVE,
       }),
     );
-    await this.logActivity(user, taskId, 'COMMENTED');
     // Commenting on a task means you care about it: keep the author posted.
     const watchers = task.watcher_ids ?? [];
-    if (!watchers.includes(user.userId)) {
-      task.watcher_ids = [...watchers, user.userId];
-      await this.taskRepo.update(task.id, { watcher_ids: task.watcher_ids });
-    }
+    const follow = !watchers.includes(user.userId);
+    if (follow) task.watcher_ids = [...watchers, user.userId];
+    await Promise.all([
+      this.logActivity(user, taskId, 'COMMENTED'),
+      follow
+        ? this.taskRepo.update(task.id, { watcher_ids: task.watcher_ids })
+        : undefined,
+    ]);
     const mentionedIds = extractMentionedUserIds(comment.body);
     void this.notifier?.mentioned(
       this.notifyActor(user),

@@ -205,6 +205,47 @@ describe('PayrollPreparationService', () => {
     });
   });
 
+  it('creates one item per user even when the employee query repeats a user', async () => {
+    runService.getRun.mockResolvedValue({
+      id: 'run-1',
+      run_status: PayrollRunStatus.DRAFT,
+      pay_period_from: new Date('2026-06-01T00:00:00Z'),
+      pay_period_to: new Date('2026-06-30T00:00:00Z'),
+      total_working_days: 30,
+    });
+    sourceRepo.findEligibleEmployees.mockResolvedValue([
+      { user_id: 'emp-1' },
+      { user_id: 'emp-1' },
+      { user_id: 'emp-2' },
+    ]);
+    sourceRepo.getAttendanceSummary.mockResolvedValue({
+      no_data: false,
+      working_days: 26,
+      present_days: 26,
+      absent_days: 0,
+      half_days: 0,
+      pending_approval_days: 0,
+      overtime_minutes: 0,
+      overtime_multiplier: 1,
+      full_day_hours: 8,
+    });
+    sourceRepo.getLeaveSummary.mockResolvedValue({
+      paid_leave_days: 0,
+      unpaid_leave_days: 0,
+      half_day_paid_leave_days: 0,
+    });
+    salaryRepo.findActiveSalary.mockResolvedValue({
+      id: 's-1',
+      version_number: 1,
+      ctc: 600000,
+    });
+
+    const summary = await service.prepare(user, 'run-1');
+
+    expect(summary.total_employees).toBe(2);
+    expect(itemRepo.saveMany.mock.calls[0][0]).toHaveLength(2);
+  });
+
   it('rejects prepare when run is not DRAFT', async () => {
     runService.getRun.mockResolvedValue({
       id: 'run-1',
